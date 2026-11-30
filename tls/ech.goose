@@ -29,13 +29,13 @@ let ECH_INNER: u8 = 1;
 // One ECHConfig as a client uses it: the HPKE suite it picked, the
 // config's id, maximum name length and public name, its public key, and
 // the whole ECHConfig (the HPKE info).
-struct EchConfig {
+struct ParsedEchConfig {
     config_id: u8, kem: i64, kdf: i64, aead: i64, max_name_len: i64,
     public_name: u8[..255], public_key: u8[..2048], raw: u8[..4096],
 }
 
-fn no_ech_config() -> EchConfig {
-    EchConfig { config_id: 0, kem: 0, kdf: 0, aead: 0, max_name_len: 0, public_name: [], public_key: [], raw: [] }
+fn no_ech_config() -> ParsedEchConfig {
+    ParsedEchConfig { config_id: 0, kem: 0, kdf: 0, aead: 0, max_name_len: 0, public_name: [], public_key: [], raw: [] }
 }
 
 fn ech_put16(out: u8[>..]&, v: i64) { out.push((v >> 8) as! u8); out.push(v as! u8); }
@@ -130,7 +130,7 @@ fn ech_aead_ok(aead: i64) -> bool { aead >= bignum::HPKE_AES128GCM && aead <= bi
 // pickECHConfig): a valid public name, no mandatory extension, a KEM this
 // package has with a key of its size, and a suite of HKDF and a sealing
 // AEAD, the first such picked. The reader moves past it.
-fn ech_parse_config(r: EchRd&, b: const u8[:]) -> EchConfig, bool, bool {
+fn ech_parse_config(r: EchRd&, b: const u8[:]) -> ParsedEchConfig, bool, bool {
     var ec = no_ech_config();
     let start = r.pos;
     let version = ech_u16(r, b);
@@ -169,7 +169,7 @@ fn ech_parse_config(r: EchRd&, b: const u8[:]) -> EchConfig, bool, bool {
 
 // The first usable config of an ECHConfigList; false if the list is
 // malformed or has none.
-fn pick_ech_config(list: const u8[:]) -> EchConfig, bool {
+fn pick_ech_config(list: const u8[:]) -> ParsedEchConfig, bool {
     var r = EchRd { pos: 0, end: list.len, bad: false };
     var configs = ech_vec(r, list, 2);
     if r.bad || r.pos != list.len { return no_ech_config(), false; }

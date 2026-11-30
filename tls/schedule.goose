@@ -39,20 +39,20 @@ fn derive_secret(hash: i64, secret: const u8[:], label: const u8[:], th: const u
 fn empty_hash(hash: i64) -> u8[>..] { bignum::hash_bits(hash, "") }
 
 // The running transcript hash over the handshake messages (§4.4.1).
-struct Transcript { hash: i64, s256: bignum::Sha256, s512: bignum::Sha512 }
+struct TranscriptHash { hash: i64, s256: bignum::Sha256, s512: bignum::Sha512 }
 
-fn transcript(hash: i64) -> Transcript {
+fn transcript(hash: i64) -> TranscriptHash {
     assert(hash == 256 || hash == 384);
-    Transcript { hash: hash, s256: bignum::sha256_init(), s512: bignum::sha384_init() }
+    TranscriptHash { hash: hash, s256: bignum::sha256_init(), s512: bignum::sha384_init() }
 }
 
 // Adds whole handshake messages (header included).
-fn transcript_add(t: Transcript&, msg: const u8[:]) {
+fn transcript_add(t: TranscriptHash&, msg: const u8[:]) {
     if t.hash == 256 { bignum::sha256_update(t.s256, msg); } else { bignum::sha512_update(t.s512, msg); }
 }
 
 // The hash so far; the transcript goes on.
-fn transcript_hash(t: const Transcript&) -> u8[>..] {
+fn transcript_hash(t: const TranscriptHash&) -> u8[>..] {
     var out: u8[>..] = [];
     if t.hash == 256 {
         var c = t.s256;
@@ -93,7 +93,7 @@ fn log12_digest(l: const Log12&, hash: i64) -> u8[>..] {
 
 // After a HelloRetryRequest the transcript restarts from message_hash(CH1)
 // (§4.4.1).
-fn transcript_restart_hrr(t: Transcript&) {
+fn transcript_restart_hrr(t: TranscriptHash&) {
     let h1 = transcript_hash(t);
     t = transcript(t.hash);
     let hdr: u8[4] = [HS_MESSAGE_HASH, 0, 0, h1.len as! u8];
