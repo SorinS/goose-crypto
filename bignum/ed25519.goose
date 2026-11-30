@@ -24,7 +24,7 @@ import std;
 import bignum.ct;
 import bignum.sha512;
 import bignum.x25519;
-import entropy;
+import os;
 import bignum.cpu;
 
 struct EdPoint { x: Fe, y: Fe, z: Fe, t: Fe }
@@ -980,7 +980,7 @@ fn ed25519_key(seed: const u8[:]) -> Ed25519Key {
 // A fresh key pair from the OS's entropy: private seed, public key.
 fn ed25519_keypair() -> u8[32], u8[32] {
     var seed: u8[32] = [0; 32];
-    entropy::random_bytes(seed);
+    assert(::random_bytes(seed));
     return seed, ed25519_public(seed);
 }
 

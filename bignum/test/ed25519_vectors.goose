@@ -137,7 +137,7 @@ fn main() {
     ks.push(kmax);
     for i in 20 {
         var kr: u8[32] = [0; 32];
-        entropy::random_bytes(kr);
+        assert(::random_bytes(kr));
         kr[31] = kr[31] & 127;
         ks.push(kr);
     }
@@ -220,7 +220,7 @@ fn main() {
     xs.push(bytes64(bignum::sub(bignum::shl(bignum::one(), 256), bignum::one()))); lens.push(64);
     for i in 20 {
         var x: u8[64] = [0; 64];
-        entropy::random_bytes(x);
+        assert(::random_bytes(x));
         xs.push(x); lens.push(64);
         xs.push(x); lens.push(32);
     }
@@ -231,7 +231,7 @@ fn main() {
     }
     for i in 20 {
         var x: u8[64] = [0; 64];
-        entropy::random_bytes(x);
+        assert(::random_bytes(x));
         // The first time, r = k = a = L - 1: the largest product.
         let lm = bignum::ed_reduce(bytes64(bignum::sub(ell, bignum::one()))[..32]);
         let r2 = if i == 0 { lm } else { bignum::ed_reduce(x[..32]) };
@@ -255,7 +255,7 @@ fn main() {
     hk.push(h252);
     for i in 200 {
         var x: u8[64] = [0; 64];
-        entropy::random_bytes(x);
+        assert(::random_bytes(x));
         hk.push(bignum::ed_reduce(x));
     }
     for k in hk {

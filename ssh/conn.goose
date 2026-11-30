@@ -38,7 +38,7 @@ import bignum;
 import bignum.hmac;
 import bignum.ct;
 import bignum.bcrypt;
-import entropy;
+import os;
 import x509;
 
 let VERSION: const u8[:] = "SSH-2.0-Goose";
@@ -505,7 +505,7 @@ fn send_kexinit_lists(c: Conn&, lists: const u8[:], out: u8[>..]&) {
     var b: u8[>..] = [];
     b.push(MSG_KEXINIT);
     var cookie: u8[16] = [0; 16];
-    entropy::random_bytes(cookie);
+    assert(::random_bytes(cookie));
     b.append(cookie);
     b.append(lists);
     c.my_kexinit.clear();
@@ -927,7 +927,7 @@ fn known_hosts_line(cfg: const ClientConfig&, k: const PublicKey&, hash: bool) -
     let name = known_host_name(cfg);
     if hash {
         var salt: u8[20] = [0; 20];
-        entropy::random_bytes(salt);
+        assert(::random_bytes(salt));
         out.append("|1|");
         base64::encode(out, salt);
         out.push('|');

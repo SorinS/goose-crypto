@@ -4,12 +4,11 @@ The cryptography of [gslib](https://github.com/SorinS/gslib) for
 [Goose](https://github.com/aardappel/goose), as a package of its own:
 arbitrary-precision and constant-time arithmetic and the primitives built
 on it, ASN.1, X.509, TLS and SSH, tested together and versioned together.
-gslib's protocols (http, quic, krb5, jwx, openpgp, mail, ...) are built on
+gslib's protocols (http, krb5, jwx, openpgp, mail, ...) are built on
 it.
 
 | Library | What | |
 |---|---|---|
-| `entropy` | Random bytes for keys from the operating system, as Go's crypto/rand: getentropy, or ProcessPrng on Windows, through goose's os::random_bytes; what every library that makes keys, nonces or salts uses, and a program can swap for its own (a fixed generator for tests, a TPM, an HSM) | [README](entropy/README.md) |
 | `bignum` | Integers of any size, constant-time arithmetic, and cryptography: AES, Camellia, ChaCha20, the SHA-1/2/3 and BLAKE2 hashes, HMAC, CMAC, AES Key Wrap (RFC 3394 and 5649), HKDF, PBKDF2, scrypt, Argon2, bcrypt, RSA, DSA, ECDH and ECDSA (P-224 to P-521, brainpoolP256r1/384r1/512r1), X25519, Ed25519, X448, Ed448, ML-KEM, ML-DSA, SLH-DSA, HPKE, NaCl, the legacy ciphers | [README](bignum/README.md) |
 | `asn1` | DER and BER reading and writing, PEM | [README](asn1/README.md) |
 | `x509` | Certificates: parsing, path building and verification, name constraints, policies, system roots, creating certificates, CSRs and CRLs, OCSP, PKCS #12; brainpool, Ed448 and X448 keys and signatures; post-quantum ML-DSA and SLH-DSA keys and signatures, ML-KEM keys, CMS with ML-DSA, Ed448 and brainpool signers and ML-KEM, X448 and brainpool recipients | [README](x509/README.md) |
@@ -22,7 +21,7 @@ A program declares the package once, in its root file, and imports the
 modules it uses:
 
 ```goose
-import crypto from "SorinS/goose-crypto@v0.9.5";   // or a path: import crypto from "../goose-crypto.git";
+import crypto from "SorinS/goose-crypto@v0.9.6";   // or a path: import crypto from "../goose-crypto.git";
 import crypto.bignum.sha256;
 import crypto.x509;
 
@@ -31,7 +30,7 @@ fn main() {
 }
 ```
 
-The tag pins a release; use v0.9.5 or a later one (`git tag` lists them),
+The tag pins a release; use v0.9.6 or a later one (`git tag` lists them),
 or a commit by its full hash. A program that uses gslib declares this
 package too, at the version that gslib's release asks for: the compiler
 names the line to add when it is missing.
@@ -82,9 +81,9 @@ library's tests. Each library's README lists its examples.
 ## Requirements
 
 goose.git's master from 0df078fe (#345, v2026.4-69) on: bignum copies
-with `copy_from`, which #345 added (it renamed `copy_into`). entropy takes
-its bytes from `os::random_bytes`, which has ProcessPrng on Windows from
-ee261a4c (#346) on.
+with `copy_from`, which #345 added (it renamed `copy_into`). Random bytes
+for keys come from `os::random_bytes`, which has ProcessPrng on Windows
+from ee261a4c (#346) on.
 
 ## Tests
 

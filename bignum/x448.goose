@@ -13,7 +13,7 @@ namespace bignum;
 
 import std;
 import bignum.ct;
-import entropy;
+import os;
 
 struct Fe448 { v: i64[16] }
 
@@ -388,7 +388,7 @@ fn x448_base(scalar: const u8[:]) -> u8[56] {
 // A fresh key pair from the OS's entropy: private, public.
 fn x448_keypair() -> u8[56], u8[56] {
     var sk: u8[56] = [0; 56];
-    entropy::random_bytes(sk);
+    assert(::random_bytes(sk));
     return sk, x448_base(sk);
 }
 

@@ -13,7 +13,6 @@ import crypto.bignum.aes;
 import crypto.bignum.camellia;
 import crypto.bignum.cmac;
 import crypto.bignum.chacha20;
-import crypto.entropy;
 
 fn hex(b: const u8[:]) -> u8[>..] {
     var out: u8[>..] = [];
@@ -32,7 +31,7 @@ fn main() {
         exit(1);
     }
     var key: u8[32] = [0; 32];
-    entropy::random_bytes(key);
+    assert(::random_bytes(key));
     let tag = bignum::hmac(256, key, msg);
     print("hmac-sha256     ", hex(tag));
     print("hmac-sha3-256   ", hex(bignum::hmac(bignum::HASH_SHA3_256, key, msg)));
@@ -46,7 +45,7 @@ fn main() {
     // CMAC over a block cipher: the key is expanded once, and the tag may
     // be cut to its leading bytes (8 here).
     var k16: u8[16] = [0; 16];
-    entropy::random_bytes(k16);
+    assert(::random_bytes(k16));
     let aes = bignum::aes_init(k16);
     let full = bignum::cmac(aes, msg);
     let short = full[..8];
@@ -66,7 +65,7 @@ fn main() {
     // Poly1305 is a one-time MAC: a fresh 32-byte key for every message
     // (ChaCha20-Poly1305 derives one per nonce). It streams too.
     var otk: u8[32] = [0; 32];
-    entropy::random_bytes(otk);
+    assert(::random_bytes(otk));
     let p = bignum::poly1305(otk, msg);
     var st = bignum::poly1305_init(otk);
     bignum::poly1305_update(st, msg[..9]);

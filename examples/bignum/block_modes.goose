@@ -11,7 +11,6 @@ import crypto.bignum;
 import crypto.bignum.aes;
 import crypto.bignum.camellia;
 import crypto.bignum.modes;
-import crypto.entropy;
 
 fn hex(b: const u8[:]) -> u8[>..] {
     var out: u8[>..] = [];
@@ -24,9 +23,9 @@ fn fail(what: const u8[:]) { print("block_modes: ", what); exit(1); }
 fn main() {
     let msg = "Attack at dawn; bring the blue folder and two pencils.";
     var key: u8[32] = [0; 32];
-    entropy::random_bytes(key);
+    assert(::random_bytes(key));
     var iv: u8[16] = [0; 16];
-    entropy::random_bytes(iv);
+    assert(::random_bytes(iv));
     let k = bignum::aes_init(key);           // AES-256: the key size picks it
 
     // CBC takes whole blocks: pad, encrypt in place, decrypt, unpad.
@@ -57,7 +56,7 @@ fn main() {
     // XTS: two keys, a sector number as the tweak, whole 16-byte blocks.
     // The same data in two sectors encrypts differently.
     var k2b: u8[32] = [0; 32];
-    entropy::random_bytes(k2b);
+    assert(::random_bytes(k2b));
     let k2 = bignum::aes_init(k2b);
     var s7: u8[512] = [0x55; 512];
     var s8: u8[512] = [0x55; 512];

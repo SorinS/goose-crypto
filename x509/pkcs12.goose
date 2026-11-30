@@ -28,7 +28,7 @@ import bignum.aes;
 import bignum.des;
 import bignum.rc2;
 import bignum.modes;
-import entropy;
+import os;
 
 let OID_PKCS7_DATA: const u8[:] = "1.2.840.113549.1.7.1";
 let OID_PKCS7_ENCRYPTED: const u8[:] = "1.2.840.113549.1.7.6";
@@ -347,9 +347,9 @@ fn put_pbes2(out: u8[>..]&, salt: const u8[:], iterations: i64, iv: const u8[:])
 // into alg, the ciphertext returned.
 fn pbes2_encrypt(data: const u8[:], password: const u8[:], iterations: i64, alg: u8[>..]&) -> u8[>..] {
     var salt: u8[16] = [0; 16];
-    entropy::random_bytes(salt);
+    assert(::random_bytes(salt));
     var iv: u8[16] = [0; 16];
-    entropy::random_bytes(iv);
+    assert(::random_bytes(iv));
     let key = bignum::pbkdf2(256, password, salt, iterations, 32);
     let c = bignum::aes_init(key);
     var buf = bignum::pkcs7_pad(data, 16);
@@ -457,7 +457,7 @@ fn pkcs12_encode(key: const u8[:], certs: const u8[:], password: const u8[:], it
     asn1::put(ci, asn1::ctx(0, true), as_octets);
     // MacData: SEQUENCE { DigestInfo { sha256, mac }, macSalt, iterations }.
     var salt: u8[16] = [0; 16];
-    entropy::random_bytes(salt);
+    assert(::random_bytes(salt));
     let mk = pkcs12_kdf(256, 3, bmp, salt, iterations, 32);
     let mac = bignum::hmac(256, mk, auth_safe);
     var dalg: u8[>..] = [];

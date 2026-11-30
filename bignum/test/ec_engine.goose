@@ -58,7 +58,7 @@ fn random_scalar(c: const bignum::Curve&) -> u32[..18] {
     var sk: u8[>..] = [];
     sk.resize(c.len, 0);
     loop {
-        entropy::random_bytes(sk);
+        assert(::random_bytes(sk));
         let k, ok = bignum::ec_scalar(c, sk);
         if ok { return k; }
     }
@@ -232,7 +232,7 @@ fn field_values(c: const bignum::Curve&) -> u32[..18][>..] {
         // Below 2^bits (as wide as p), so below 2p: one subtraction.
         var b: u8[>..] = [];
         b.resize(c.len, 0);
-        entropy::random_bytes(b);
+        assert(::random_bytes(b));
         if c.bits % 8 != 0 { b[0] &= ((1 << (c.bits % 8)) - 1) as! u8; }
         v = zero(c);
         bignum::limbs_from_be(v[..], b);

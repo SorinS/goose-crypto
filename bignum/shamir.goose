@@ -30,7 +30,7 @@
 namespace bignum;
 
 import std;
-import entropy;
+import os;
 import bignum;
 import bignum.ct;
 import bignum.mont;
@@ -104,7 +104,7 @@ fn xs_ok(xs: const i64[:], field: i64) -> bool {
 fn coefficients(len: i64) -> u8[>..] {
     var r: u8[>..] = [];
     r.resize(len, 0);
-    entropy::random_bytes(r);
+    assert(::random_bytes(r));
     return r;
 }
 

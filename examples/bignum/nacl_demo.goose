@@ -10,7 +10,6 @@ import crypto from "../..";
 import crypto.bignum;
 import crypto.bignum.nacl;
 import crypto.bignum.ed25519;
-import crypto.entropy;
 
 fn hex(b: const u8[:]) -> u8[>..] {
     var out: u8[>..] = [];
@@ -24,9 +23,9 @@ fn main() {
     // secretbox: XSalsa20-Poly1305 under a 32-byte key; a random 24-byte
     // nonce is safe, and is sent with the box.
     var key: u8[32] = [0; 32];
-    entropy::random_bytes(key);
+    assert(::random_bytes(key));
     var nonce: u8[24] = [0; 24];
-    entropy::random_bytes(nonce);
+    assert(::random_bytes(nonce));
     let sb = bignum::secretbox_seal("meet at noon", nonce, key);
     let sp, sok = bignum::secretbox_open(sb, nonce, key);
     var sbad = copy(sb);
@@ -39,7 +38,7 @@ fn main() {
     // opens with his secret key and her public key.
     let alice_pk, alice_sk = bignum::box_keypair();
     let bob_pk, bob_sk = bignum::box_keypair();
-    entropy::random_bytes(nonce);
+    assert(::random_bytes(nonce));
     let bx = bignum::box_seal("from alice", nonce, bob_pk, alice_sk);
     let bp, bok = bignum::box_open(bx, nonce, alice_pk, bob_sk);
     let eve_pk, eve_sk = bignum::box_keypair();

@@ -39,7 +39,7 @@ reset, which can reach the peer before it has read the alert
   AES-CBC with HMAC.
 
 ```goose
-import crypto from "SorinS/goose-crypto@v0.9.5";   // or a path to goose-crypto.git
+import crypto from "SorinS/goose-crypto@v0.9.6";   // or a path to goose-crypto.git
 import crypto.tls;
 import crypto.tls.schedule;
 import crypto.tls.record;
@@ -339,7 +339,7 @@ KeyUpdate message is refused (QUIC updates its own keys), and an alert
 is not sent but left in `c.alert` for QUIC's CRYPTO_ERROR.
 `quic_secret(c, level, write)` gives the traffic secrets QUIC derives its
 packet keys from, `quic_read_level` and `quic_write_level` where the
-handshake is. gslib's `quic` is built on it.
+handshake is.
 
 ## The key schedule
 

@@ -36,7 +36,7 @@ import bignum.sha3;
 import bignum.ct;
 import bignum.dsa;
 import bignum.hmac;
-import entropy;
+import os;
 
 // A private key of one of the KEY_* types: an EC scalar (big-endian, the
 // curve's length), an Ed25519 or ML-DSA seed, a DSA key, or an RSA key.

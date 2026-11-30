@@ -17,7 +17,7 @@ import time
 
 ROOT = os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
 # Each library's directory, by its name, in the order they build on each other.
-LIBS = {"entropy": "entropy", "asn1": "asn1", "bignum": "bignum", "x509": "x509", "tls": "tls", "ssh": "ssh"}
+LIBS = {"asn1": "asn1", "bignum": "bignum", "x509": "x509", "tls": "tls", "ssh": "ssh"}
 
 
 def main():

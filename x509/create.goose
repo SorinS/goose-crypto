@@ -13,7 +13,7 @@ import asn1;
 import x509.keys;
 import bignum;
 import bignum.sha1;
-import entropy;
+import os;
 
 // --- Names --------------------------------------------------------------------
 
@@ -394,7 +394,7 @@ fn create_certificate<F>(t: const Template&, spki: const u8[:], issuer_der: cons
     serial.append(t.serial);
     if serial.len == 0 {
         serial.resize(16, 0);
-        entropy::random_bytes(serial);
+        assert(::random_bytes(serial));
         serial[0] = (serial[0] & 0x7f) | 0x01;               // positive, and 16 bytes long
     }
     let alg_id = sig_alg_id(alg, h);

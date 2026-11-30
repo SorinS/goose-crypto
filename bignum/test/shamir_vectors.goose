@@ -10,7 +10,7 @@ import std;
 import crypto from "../..";
 import crypto.bignum;
 import crypto.bignum.shamir;
-import crypto.entropy;
+import os;
 
 var failures = 0;
 var checks = 0;
@@ -35,7 +35,7 @@ fn unhex(s: const u8[:]) -> u8[>..] {
 fn random(n: i64) -> u8[>..] {
     var r: u8[>..] = [];
     r.resize(n, 0);
-    entropy::random_bytes(r);
+    assert(::random_bytes(r));
     return r;
 }
 

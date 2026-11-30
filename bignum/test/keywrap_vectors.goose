@@ -6,7 +6,7 @@ import std;
 import crypto from "../..";
 import crypto.bignum;
 import crypto.bignum.keywrap;
-import crypto.entropy;
+import os;
 
 var failures = 0;
 var checks = 0;
@@ -103,11 +103,11 @@ fn vectors() {
     for kl in [16, 24, 32] {
         var kek: u8[>..] = [];
         kek.resize(kl, 0);
-        entropy::random_bytes(kek);
+        assert(::random_bytes(kek));
         for n in 1..65 {
             var key: u8[>..] = [];
             key.resize(n, 0);
-            entropy::random_bytes(key);
+            assert(::random_bytes(key));
             let wp, okp = bignum::aes_key_wrap_pad(kek, key);
             check(str("KWP wrap ", kl, "/", n), okp && wp.len == (n + 7) / 8 * 8 + 8);
             let bp, okb = bignum::aes_key_unwrap_pad(kek, wp);

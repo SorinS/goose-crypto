@@ -24,7 +24,7 @@ import bignum.gcm;
 import bignum.chacha20;
 import bignum.bcrypt;
 import bignum.ct;
-import entropy;
+import os;
 import asn1;
 import x509;
 import x509.keys;
@@ -443,13 +443,13 @@ fn generate_key(kind: i64, bits: i64 = 3072) -> PrivateKey {
     var key = x509::empty_key();
     key.kind = kind;
     if kind == x509::KEY_ED25519 {
-        entropy::random_bytes(key.seed);
+        assert(::random_bytes(key.seed));
     } else if is_ecdsa(kind) {
         let c = curve_of(kind);
         var sk: u8[>..] = [];
         sk.resize(c.len, 0);
         loop {
-            entropy::random_bytes(sk);
+            assert(::random_bytes(sk));
             let s, ok = bignum::ec_scalar(c, sk);
             if ok { break; }
         }
@@ -648,7 +648,7 @@ fn marshal_private_key(k: const PrivateKey&, passphrase: const u8[:] = "", ciphe
     var b: u8[>..] = [];
     b.append(OPENSSH_MAGIC);
     if passphrase.len > 0 {
-        entropy::random_bytes(salt);
+        assert(::random_bytes(salt));
         put_string(b, cipher);
         put_string(b, "bcrypt");
         let mark = begin_string(b);
@@ -664,7 +664,7 @@ fn marshal_private_key(k: const PrivateKey&, passphrase: const u8[:] = "", ciphe
     put_string(b, k.public.blob);
     var p: u8[>..] = [];
     var check: u8[4] = [0; 4];
-    entropy::random_bytes(check);
+    assert(::random_bytes(check));
     p.append(check);
     p.append(check);
     put_string(p, key_type(k.key.kind));

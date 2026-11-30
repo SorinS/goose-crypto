@@ -89,13 +89,12 @@ language, written in Goose: a foundation for cryptography.
 - **`bignum.bcrypt`**: bcrypt password hashes, as Go's x/crypto/bcrypt, and
   bcrypt_pbkdf (OpenBSD's KDF for OpenSSH's encrypted keys).
 - **`bignum.argon2`**: Argon2id, Argon2i and Argon2d (RFC 9106).
-- Random bytes for keys come from the `entropy` package (`entropy::random_bytes`:
-  getentropy, or BCryptGenRandom on Windows), which bignum imports by name
-  only, so a program can declare another package of that name in its root.
+- Random bytes for keys come from goose's `os::random_bytes` (getentropy, or
+  ProcessPrng on Windows).
 
 ```goose
 import std;
-import crypto from "SorinS/goose-crypto@v0.9.5";   // or a path to goose-crypto.git
+import crypto from "SorinS/goose-crypto@v0.9.6";   // or a path to goose-crypto.git
 import crypto.bignum;
 
 fn main() {
@@ -108,7 +107,7 @@ fn main() {
 ```
 
 ```goose
-import crypto from "SorinS/goose-crypto@v0.9.5";   // or a path to goose-crypto.git
+import crypto from "SorinS/goose-crypto@v0.9.6";   // or a path to goose-crypto.git
 import crypto.bignum;
 import crypto.bignum.x25519;
 
@@ -117,7 +116,7 @@ let secret, ok = bignum::x25519_shared(sk, peer_pk);   // ok is false for a low-
 ```
 
 ```goose
-import crypto from "SorinS/goose-crypto@v0.9.5";   // or a path to goose-crypto.git
+import crypto from "SorinS/goose-crypto@v0.9.6";   // or a path to goose-crypto.git
 import crypto.bignum;
 import crypto.bignum.rsa;
 import crypto.bignum.gcm;
@@ -134,7 +133,7 @@ let opened, ok2 = bignum::aes_gcm_open(key32, nonce12, aad, sealed);  // ok2 fal
 ```
 
 ```goose
-import crypto from "SorinS/goose-crypto@v0.9.5";   // or a path to goose-crypto.git
+import crypto from "SorinS/goose-crypto@v0.9.6";   // or a path to goose-crypto.git
 import crypto.bignum;
 import crypto.bignum.ec;
 import crypto.bignum.ed25519;
@@ -1227,7 +1226,7 @@ In `examples/bignum/`, run from the repository's top as `goose examples/bignum/<
   binary splitting.
 - `bigint_basics.goose`: BigInt parsing and bases, arithmetic, truncating and floor division,
   gcd, modinv and modpow, bits and bytes.
-- `random_bytes.goose`: entropy's random bytes for keys and nonces, a token, a big number below a bound.
+- `random_bytes.goose`: the OS's random bytes for keys and nonces, a token, a big number below a bound.
 - `hashes.goose`: SHA-2, SHA-3, SHAKE and cSHAKE, BLAKE2, and the legacy hashes.
 - `mac.goose`: HMAC, CMAC and Poly1305, tags checked in constant time.
 - `derive_keys.goose`: HKDF, PBKDF2 and scrypt.

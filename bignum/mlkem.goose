@@ -17,7 +17,7 @@ namespace bignum;
 import std;
 import bignum.ct;
 import bignum.sha3;
-import entropy;
+import os;
 
 let MLKEM_Q: i16 = 3329;
 
@@ -596,7 +596,7 @@ fn mlkem_keys_from_seed(k: i64, seed: const u8[:]) -> u8[>..], u8[>..] {
 fn mlkem_keygen(k: i64) -> u8[>..], u8[>..] {
     var seed: u8[>..] = [];
     seed.resize(64, 0);
-    entropy::random_bytes(seed);
+    assert(::random_bytes(seed));
     let ek, dk = mlkem_keys_from_seed(k, seed);
     return seed, ek;
 }
@@ -629,7 +629,7 @@ fn mlkem_encaps_with(k: i64, ek: const u8[:], m: const u8[:]) -> u8[>..], u8[>..
 
 fn mlkem_encaps(k: i64, ek: const u8[:]) -> u8[>..], u8[>..], bool {
     var m: u8[32] = [0; 32];
-    entropy::random_bytes(m);
+    assert(::random_bytes(m));
     return mlkem_encaps_with(k, ek, m);
 }
 

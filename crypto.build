@@ -12,7 +12,6 @@ c_sources = ["bignum/src/cpu.c"];
 exclude = [
     "examples",
     "scripts",
-    "entropy/test", "entropy/scripts",
     "asn1/test", "asn1/scripts",
     "bignum/test", "bignum/tools", "bignum/scripts",
     "x509/test", "x509/tools", "x509/scripts",

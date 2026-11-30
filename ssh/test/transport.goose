@@ -26,13 +26,13 @@ fn pair(cipher: const u8[:], mac: const u8[:]) -> ssh::PacketCipher, ssh::Packet
     let h, ml, etm, okm = ssh::mac_sizes(mac);
     var key: u8[>..] = [];
     key.resize(kl, 0);
-    entropy::random_bytes(key);
+    assert(::random_bytes(key));
     var iv: u8[>..] = [];
     iv.resize(il, 0);
-    entropy::random_bytes(iv);
+    assert(::random_bytes(iv));
     var mk: u8[>..] = [];
     mk.resize(ml, 0);
-    entropy::random_bytes(mk);
+    assert(::random_bytes(mk));
     let a = ssh::packet_cipher(cipher, mac, key, iv, mk);
     let b = ssh::packet_cipher(cipher, mac, key, iv, mk);
     return a, b;

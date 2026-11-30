@@ -37,7 +37,7 @@ import bignum;
 import bignum.ct;
 import bignum.mont;
 import bignum.hmac;
-import entropy;
+import os;
 import bignum.cpu;
 import bignum.p256_table;
 
@@ -1911,7 +1911,7 @@ fn ec_keypair(c: const Curve&) -> u8[>..], u8[>..] {
     var sk: u8[>..] = [];
     sk.resize(c.len, 0);
     loop {
-        entropy::random_bytes(sk);
+        assert(::random_bytes(sk));
         let k, ok = ec_scalar(c, sk);
         if ok { break; }
     }

@@ -42,7 +42,6 @@ import bignum.ed25519;
 import bignum.rsa;
 import bignum.mlkem;
 import bignum.hmac;
-import entropy;
 import asn1;
 import x509;
 import x509.verify;
@@ -309,7 +308,7 @@ fn server_config(chain: const u8[:], key_der: const u8[:]) -> ServerConfig, bool
         suites12: [], alpn: [], seed: 0, now: 0, tickets: 1, ticket_key: [0; 32], chain: [],
         client_auth: NO_CLIENT_CERT, ech_keys: [], client_cas: x509::new_pool(),
     };
-    entropy::random_bytes(s.ticket_key);
+    assert(::random_bytes(s.ticket_key));
     s.suites12.append(DEFAULT_SUITES12);
     if chain.len > s.chain.cap { return s, false; }
     s.chain.append(chain);
@@ -425,7 +424,7 @@ fn new_conn(is_server: bool, seed: u64) -> Conn {
     };
     var seed_bytes: u8[32] = [0; 32];
     if seed == 0 {
-        entropy::random_bytes(seed_bytes);
+        assert(::random_bytes(seed_bytes));
     } else {
         for i in 8 { seed_bytes[i] = (seed >> (8 * i)) as! u8; }
     }
