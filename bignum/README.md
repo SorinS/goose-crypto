@@ -223,6 +223,12 @@ table by scanning all 16 entries, and `ct_mod_inv` (1/a mod an odd m by
 Möller's constant-time binary Euclid, GMP's `mpn_sec_invert`: 64 steps per
 limb whatever the values).
 
+`ct_barrier_u32(v)` and `ct_barrier_u64(v)` return v through an empty
+assembly statement (a volatile under MSVC), so that the C compiler cannot
+prove a mask is 0 or all ones and turn the arithmetic on it back into a
+branch on the secret. `ct_mask`, `ct_is_zero_u32` and `ct_lt_u32` pass their
+results through it.
+
 `ct_zeroize(b)` sets a `u8[:]`, `u32[:]` or `u64[:]` to zero in a way the C
 compiler cannot remove: a plain loop over a local that is about to die is
 a dead store, and at -O2 clang drops it. It goes through the `cpu`

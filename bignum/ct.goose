@@ -12,17 +12,25 @@ namespace bignum;
 import std;
 import bignum.cpu;
 
+// v unchanged, but the C compiler no longer knows anything about it: a
+// mask it could otherwise prove to be 0 or all ones, and turn the
+// arithmetic on it back into a branch on the secret. The masks and bits
+// below pass through it. Through the cpu module's C (an empty assembly
+// statement; a volatile under MSVC and TinyCC).
+inline fn ct_barrier_u32(v: u32) -> u32 { cpu_detail::barrier32(v) }
+inline fn ct_barrier_u64(v: u64) -> u64 { cpu_detail::barrier64(v) }
+
 // 0 -> 0, 1 -> 0xffffffff.
-fn ct_mask(bit: u32) -> u32 { 0 - (bit & 1) }
+fn ct_mask(bit: u32) -> u32 { ct_barrier_u32(0 - (bit & 1)) }
 
 // 1 if x == 0, else 0.
-fn ct_is_zero_u32(x: u32) -> u32 { ((x | (0 - x)) >> 31) ^ 1 }
+fn ct_is_zero_u32(x: u32) -> u32 { ct_barrier_u32(((x | (0 - x)) >> 31) ^ 1) }
 
 // 1 if a == b, else 0.
 fn ct_eq_u32(a: u32, b: u32) -> u32 { ct_is_zero_u32(a ^ b) }
 
 // 1 if a < b, else 0.
-fn ct_lt_u32(a: u32, b: u32) -> u32 { (a ^ ((a ^ b) | ((a - b) ^ b))) >> 31 }
+fn ct_lt_u32(a: u32, b: u32) -> u32 { ct_barrier_u32((a ^ ((a ^ b) | ((a - b) ^ b))) >> 31) }
 
 // mask ? a : b
 fn ct_select_u32(mask: u32, a: u32, b: u32) -> u32 { b ^ (mask & (a ^ b)) }

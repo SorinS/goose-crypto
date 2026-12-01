@@ -143,6 +143,9 @@ fn main() {
     check("zeroize u64", b64[0] == 7 && b64[8] == 7 && b64[1..8].all() { it == 0 });
     bignum::ct_zeroize(b64[4..4]);
     check("zeroize empty", b64[0] == 7);
+    // ct_barrier: the value through unchanged.
+    check("barrier_u32", bignum::ct_barrier_u32(0xdeadbeef) == 0xdeadbeef && bignum::ct_barrier_u32(0) == 0);
+    check("barrier_u64", bignum::ct_barrier_u64(0x0123456789abcdef) == 0x0123456789abcdef);
     // ct_scrub_stack: any size runs, the over-large one capped at 256 KiB;
     // scripts/stack_scrub.py checks what it wipes.
     bignum::ct_scrub_stack();

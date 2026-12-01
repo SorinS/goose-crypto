@@ -64,6 +64,9 @@ extern fn cpu_detail::sha512_blocks(state: u64&, blocks: const u8[:]) = "gslc_sh
 extern fn cpu_detail::zeroize8(b: u8[:]) = "gslc_zeroize8";
 extern fn cpu_detail::zeroize32(p: u32&, n: i64) = "gslc_zeroize32";
 extern fn cpu_detail::zeroize64(p: u64&, n: i64) = "gslc_zeroize64";
+// v unchanged, where the C compiler cannot see it (bignum::ct_barrier_u32/u64).
+extern fn cpu_detail::barrier32(v: u32) -> u32 = "gslc_barrier32";
+extern fn cpu_detail::barrier64(v: u64) -> u64 = "gslc_barrier64";
 // The n bytes of stack below the caller set to zero (bignum::ct_scrub_stack).
 extern fn cpu_detail::scrub_stack(n: i64) = "gslc_scrub_stack";
 inline fn aes_enc(s: u64[2], k: u64[2]) -> u64[2] { var r = s; cpu_detail::aes_enc(r[0], k[0]); return r; }

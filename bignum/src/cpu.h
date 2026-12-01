@@ -2685,6 +2685,29 @@ GSLC_STATIC void gslc_zeroize8(sl_u8 b) { gslc_zeroize(b.data, b.len); }
 GSLC_STATIC void gslc_zeroize32(gs_u32 *p, gs_i64 n) { gslc_zeroize(p, 4 * n); }
 GSLC_STATIC void gslc_zeroize64(gs_u64 *p, gs_i64 n) { gslc_zeroize(p, 8 * n); }
 
+/* bignum's ct_barrier: v, unchanged, through an empty assembly statement
+   that may have changed it, so the compiler cannot know a mask is 0 or all
+   ones and turn the arithmetic on it back into a branch. Elsewhere (MSVC,
+   TinyCC): through a volatile. */
+GSLC_STATIC GSLC_INLINE gs_u32 gslc_barrier32(gs_u32 v) {
+#if (defined(__GNUC__) || defined(__clang__)) && !defined(__TINYC__)
+    __asm__("" : "+r"(v));
+    return v;
+#else
+    volatile gs_u32 t = v;
+    return t;
+#endif
+}
+GSLC_STATIC GSLC_INLINE gs_u64 gslc_barrier64(gs_u64 v) {
+#if (defined(__GNUC__) || defined(__clang__)) && !defined(__TINYC__)
+    __asm__("" : "+r"(v));
+    return v;
+#else
+    volatile gs_u64 t = v;
+    return t;
+#endif
+}
+
 /* bignum's ct_scrub_stack: the n bytes of stack just below the caller set
    to zero, where the calls it has made, and that have returned, left their
    locals and spills. One block from alloca rather than a chain of fixed
