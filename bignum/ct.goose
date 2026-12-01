@@ -241,3 +241,13 @@ fn ct_div_exact(r: u32[:], a: const u32[:], e: u32) {
 fn ct_zeroize(b: u8[:]) { cpu_detail::zeroize8(b); }
 fn ct_zeroize(b: u32[:]) { if b.len > 0 { cpu_detail::zeroize32(b[0], b.len); } }
 fn ct_zeroize(b: u64[:]) { if b.len > 0 { cpu_detail::zeroize64(b[0], b.len); } }
+
+// The n bytes of stack below the caller set to zero, at most 256 KiB: the
+// frames of the calls it has made, which have returned, with the keys and
+// intermediate values they left there. Call it from the function that made
+// the secret operation, right after it returns. The default is more than
+// twice the deepest operation here (ecdh_shared on P-256, 49 KiB with GCC
+// 14; see the README). Values of variable size live on Goose's data stacks,
+// not here: wipe those with ct_zeroize. inline, so that no frame of its own
+// sits between the caller and the wiped block.
+inline fn ct_scrub_stack(n: i64 = 131072) { cpu_detail::scrub_stack(n); }

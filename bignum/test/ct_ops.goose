@@ -143,6 +143,14 @@ fn main() {
     check("zeroize u64", b64[0] == 7 && b64[8] == 7 && b64[1..8].all() { it == 0 });
     bignum::ct_zeroize(b64[4..4]);
     check("zeroize empty", b64[0] == 7);
+    // ct_scrub_stack: any size runs, the over-large one capped at 256 KiB;
+    // scripts/stack_scrub.py checks what it wipes.
+    bignum::ct_scrub_stack();
+    bignum::ct_scrub_stack(0);
+    bignum::ct_scrub_stack(-1);
+    bignum::ct_scrub_stack(100);
+    bignum::ct_scrub_stack(1 << 40);
+    check("scrub_stack leaves the caller's locals", b64[0] == 7 && b8[2] == 0xa5);
     print("ct: ", checks, " checks, ", failures, " failed");
     assert(failures == 0);
 }

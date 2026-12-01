@@ -2510,4 +2510,28 @@ GSLC_STATIC void gslc_zeroize8(sl_u8 b) { gslc_zeroize(b.data, b.len); }
 GSLC_STATIC void gslc_zeroize32(gs_u32 *p, gs_i64 n) { gslc_zeroize(p, 4 * n); }
 GSLC_STATIC void gslc_zeroize64(gs_u64 *p, gs_i64 n) { gslc_zeroize(p, 8 * n); }
 
+/* bignum's ct_scrub_stack: the n bytes of stack just below the caller set
+   to zero, where the calls it has made, and that have returned, left their
+   locals and spills. One block from alloca rather than a chain of fixed
+   frames, which would leave the gaps between them unwiped. n is capped at
+   256 KiB, well inside a Goose thread's 8 MiB and Windows' 1 MiB main
+   thread. */
+#if defined(_MSC_VER) && !defined(__clang__)
+#include <malloc.h>
+#define GSLC_ALLOCA _alloca
+#elif (defined(__GNUC__) || defined(__clang__)) && !defined(__TINYC__)
+#define GSLC_ALLOCA __builtin_alloca
+#elif defined(_WIN32)
+#include <malloc.h>
+#define GSLC_ALLOCA alloca
+#else
+#include <alloca.h>
+#define GSLC_ALLOCA alloca
+#endif
+GSLC_STATIC GSLC_NOINLINE void gslc_scrub_stack(gs_i64 n) {
+    if (n <= 0) return;
+    if (n > ((gs_i64)256 << 10)) n = (gs_i64)256 << 10;
+    gslc_zeroize(GSLC_ALLOCA((size_t)n), n);
+}
+
 #endif

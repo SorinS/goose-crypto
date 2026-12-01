@@ -232,6 +232,40 @@ memory; volatile stores under MSVC and TinyCC). `aes_zeroize(k)` and
 GHASH's powers of H. HMAC wipes its pads and inner hash with it, and TLS
 its key schedule, record keys and private keys when a connection ends.
 
+`ct_scrub_stack(n = 131072)` wipes the n bytes of native stack just below
+its caller, at most 256 KiB: what the calls the caller has made, and that
+have returned, left there in their fixed-size locals and register spills.
+Call it from the function that ran the secret operation, right after it
+returns:
+
+```goose
+let sig = bignum::ed25519_sign(seed, msg);
+bignum::ct_scrub_stack();
+```
+
+It wipes one block (alloca) rather than a chain of fixed frames, which
+would leave the gaps between frames as they were. The default is more than
+twice the deepest operation measured below main at -O2:
+
+| | macOS arm64, clang | Linux x86-64, clang 17 | Linux x86-64, GCC 14.1 |
+|---|---:|---:|---:|
+| ed25519_sign | 2.4 KiB | 5.1 KiB | 9.2 KiB |
+| ecdsa_sign (P-256 … P-521) | 31.3–31.7 KiB | 30.9–31.4 KiB | 44.2–46.6 KiB |
+| ecdh_shared, P-256 | 11.5 KiB | 32.0 KiB | 49.3 KiB |
+| rsa_generate 2048 | 27.1 KiB | 27.5 KiB | 32.3 KiB |
+| rsa_sign_pss 2048 | 15.6 KiB | 14.3 KiB | 22.1 KiB |
+| ML-KEM-768 decaps | 9.6 KiB | 9.4 KiB | 16.8 KiB |
+
+`scripts/stack_scrub.py` measures these on a machine and C compiler (GCC
+and clang; not MSVC) and checks that nothing of them is left after the
+scrub. On the M1 the default takes 1.7 µs, against 27 µs for an Ed25519
+signature and 1.5 ms for an RSA-2048 one.
+
+The scrub covers the native stack only. Values of variable size (a
+`u8[>..]` result, a slice built at run time) live on Goose's data stacks,
+and leaving their scope only moves the stack's top back: wipe those with
+`ct_zeroize` before they go.
+
 Every other module may call `BigInt` only on public values, and
 `scripts/ct_audit.py` (run by `run_tests.py`) holds the list of the
 functions that do, each with its reason; a new call fails it until it is
@@ -1008,9 +1042,13 @@ chunk by chunk, in quadratic time.
 - Compressed points are read on every curve but P-224 (P-224's
   square root would need Tonelli-Shanks). TLS 1.3 sends only uncompressed
   points; krb5's SPAKE sends compressed ones.
-- Wiping is what `ct_zeroize` covers (above): copies the C compiler keeps
-  in registers or spills to the stack are not scrubbed, and `BigInt`
-  values (public by the rule above) are never wiped.
+- Wiping is what `ct_zeroize` and `ct_scrub_stack` cover (above), and
+  only where they are called: the library wipes its key schedules, HMAC
+  pads and TLS secrets, but does not scrub the stack after its operations.
+  Not covered: registers; the caller's own frame; values of variable size
+  on Goose's data stacks (a `u8[>..]` result, the temporaries of ECDSA's
+  nonce derivation, RSA and ML-KEM), which leaving scope does not erase;
+  and `BigInt` values (public by the rule above), which are never wiped.
 - This code has not been audited.
 
 ## Tests
