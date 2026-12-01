@@ -478,7 +478,7 @@ fn ec_curve(nl: i64, bits: i64, hash: i64, p: const u8[:], a: const u8[:], n: co
 }
 
 // secp224r1 (FIPS 186-4 D.1.2.2), signing with SHA-224.
-fn p224() -> Curve {
+fn ec_build_p224() -> Curve {
     ec_curve(8, 224, 224,
         "ffffffffffffffffffffffffffffffff000000000000000000000001",
         "",
@@ -502,9 +502,14 @@ fn p224() -> Curve {
          "c813132f4c07e91c29819435d2c6ac38f36ff8a1d8b17048ab3e1c7b1e28ebf18562bcf5426ba5cc967408781030579fea2891425503b11f",
          "f1aef351497c58ff17036691a97306cd91d28b5e4c9f31997cc864ebeea7471f96255874a684435bd693dead073b1402dbdd1f2d600564ff"])
 }
+// Each curve is built once, before main, and p224() and the rest hand out
+// copies: building one parses its hex and converts its constants and comb
+// table to Montgomery form, about 7 us for P-256.
+let EC_P224: Curve = ec_build_p224();
+fn p224() -> Curve { EC_P224 }
 
 // secp256r1 (FIPS 186-4 D.1.2.3), signing with SHA-256.
-fn p256() -> Curve {
+fn ec_build_p256() -> Curve {
     ec_curve(8, 256, 256,
         "ffffffff00000001000000000000000000000000ffffffffffffffffffffffff",
         "",
@@ -528,9 +533,11 @@ fn p256() -> Curve {
          "1eddbae2c802e41a123202a8f62bff7aafdf5cc08526a7a474346c10a1d4cfac43104d86560ebcfc0c45f45273db33a036e06b7e4c7019178fa0af2dd603f844",
          "b48e26b484f7a21c0a4a46fb6aaf363a66b0de3225c4744b9615b5110d1d78e5fac015404d4d3dab64131bcdfed6f668c004e4048b7b0f9806ebb0f621a01b2d"])
 }
+let EC_P256: Curve = ec_build_p256();
+fn p256() -> Curve { EC_P256 }
 
 // secp384r1 (FIPS 186-4 D.1.2.4), signing with SHA-384.
-fn p384() -> Curve {
+fn ec_build_p384() -> Curve {
     ec_curve(12, 384, 384,
         "fffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffeffffffff0000000000000000ffffffff",
         "",
@@ -554,9 +561,11 @@ fn p384() -> Curve {
          "b03dfa54c52afa2d14dafc3981a73dc7df459ea1c42bf748ef98fdde8fd8d8171a29f8ef6c8f83d3ac3a78d0d265a91c2ce2885a0e6d85f2aafd1fcfce6d908af5f8a2d18accf229ef5d900678f602ddcd120b2b41fd72cacc406f6e6c0d2ce7",
          "1264cb335766c96a59cfca7155977d234bc2fdcff983ac6ca8206169c48b5ab0c8c12e757ffcd01e89109a0ec62666de119ebeeea1a1a376d94ad8fac53b4f69b66717a065a5f248cbf7190cffb1975831d28707e4483ec56b6913812e014b4b"])
 }
+let EC_P384: Curve = ec_build_p384();
+fn p384() -> Curve { EC_P384 }
 
 // secp521r1 (FIPS 186-4 D.1.2.5), signing with SHA-512.
-fn p521() -> Curve {
+fn ec_build_p521() -> Curve {
     ec_curve(18, 521, 512,
         "01ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
         "",
@@ -580,9 +589,11 @@ fn p521() -> Curve {
          "0168bfb571e072655e0bc162794eb3515e7b265189f495a572f05dbdf5adb6f77cdb7701d45dd58b839de9294eedf655f6fa997140b5cd708dcdfe96299d52007e41010fcbca551a361898a88e3c01281d7a8550a7e3fc72955392f010a9851376a392d4c01ef0affa4e6c06bab9995a700fcd7b3df5b283390a9cc7f0d2b863bda82a6b",
          "004ec2e66fa950341cdef80974c4aa27c499782bc8006e202211da3424806b358bbf32d2ea645377b7141be20f6aabd9b426b783170dbcb9b55bc8a4cd403ab7111501e1db046c59d588100560e889ce50858bce2b17d66c64a01186ef14ea68342f218f616f505eae1fe06384b739ce6205256bd4b80af483ad7484082cb95b24ae60c3"])
 }
+let EC_P521: Curve = ec_build_p521();
+fn p521() -> Curve { EC_P521 }
 
 // brainpoolP256r1 (RFC 5639 §3.4), signing with SHA-256.
-fn bp256() -> Curve {
+fn ec_build_bp256() -> Curve {
     ec_curve(8, 256, 256,
         "a9fb57dba1eea9bc3e660a909d838d726e3bf623d52620282013481d1f6e5377",
         "7d5a0975fc2c3057eef67530417affe7fb8055c126dc5c6ce94a4b44f330b5d9",
@@ -606,9 +617,11 @@ fn bp256() -> Curve {
          "451526a2ff450a63175ce68bbb67e3bb0b0f69892032f4b5e1dc213dd4644ffe38145cde070860a87b6370e7e6eaaec11614e4a92ecd9cfe09c73fc886947736",
          "a4b52856c983c6932e7fb5a75803674bae09ba6c975793ca2f58a4ca21eb5b3a0f7396335764f7be5a880ffbf0f9d7f554f04b66bd4457158fde187dbee52c7c"])
 }
+let EC_BP256: Curve = ec_build_bp256();
+fn bp256() -> Curve { EC_BP256 }
 
 // brainpoolP384r1 (RFC 5639 §3.6), signing with SHA-384.
-fn bp384() -> Curve {
+fn ec_build_bp384() -> Curve {
     ec_curve(12, 384, 384,
         "8cb91e82a3386d280f5d6f7e50e641df152f7109ed5456b412b1da197fb71123acd3a729901d1a71874700133107ec53",
         "7bc382c63d8c150c3c72080ace05afa0c2bea28e4fb22787139165efba91f90f8aa5814a503ad4eb04a8c7dd22ce2826",
@@ -632,9 +645,11 @@ fn bp384() -> Curve {
          "05b9fa42bef913f70a5f77025ca9c6cc15e494356934b32868053ad66892a9e05ee22a459ce667925918f6cf12111b804799853bee32cfd3d54135dbeb33d1f4d5d759fd1f3e8413c8985ebef81f2990b9c5d55b8483127075f13a39ef4da8e6",
          "5b8b71a56d6cd7ee673e466f7aaa6b2bf69f98ccfa99d76969ea1a33d45a9a4c7b70362885dc27abf3a0a04a4f468f3e12944ab64ef0d878aee40cab4bd8e44bdf22719acd4226ca3cc2febbe04d2a0aaf142b0e7da6cde6b318cc18276b43a5"])
 }
+let EC_BP384: Curve = ec_build_bp384();
+fn bp384() -> Curve { EC_BP384 }
 
 // brainpoolP512r1 (RFC 5639 §3.7), signing with SHA-512.
-fn bp512() -> Curve {
+fn ec_build_bp512() -> Curve {
     ec_curve(16, 512, 512,
         "aadd9db8dbe9c48b3fd4e6ae33c9fc07cb308db3b3c9d20ed6639cca703308717d4d9b009bc66842aecda12ae6a380e62881ff2f2d82c68528aa6056583a48f3",
         "7830a3318b603b89e2327145ac234cc594cbdd8d3df91610a83441caea9863bc2ded5d5aa8253aa10a2ef1c98b9ac8b57f1117a72bf2c7b9e7c1ac4d77fc94ca",
@@ -658,10 +673,12 @@ fn bp512() -> Curve {
          "19a5d4a26afa749f5c3a1577008ca781db612d456cceb6499aa5214ffd6085edf0e76eebae0e6dcfb2e63657be53f322368770bec985e9b1411d11eed527fa0e9bc3707c9cecff173832b28b04f569b499ea8ad127dfd3659ecee8c5c73ed56e3e333f32abddf444da26d2b0868c4a4e1bba67273cf2a84cfd7cfe8243f71c7e",
          "0b046d327d6c29d8026185faf05cc5144ffb21d49a1cad9c4f96cd0da511b948d63ae1938a087addb0e2b047d1de6f879cd0907a00d5ce7149057f95a66ad7bf2247d12429f6ca5aa1cc42501f9b96d4cb747a812b551030b68a0fe6c9f02d28433343c956f40de6eed0012ee290ca9df5d2865dc4975110f99efc87c89c243d"])
 }
+let EC_BP512: Curve = ec_build_bp512();
+fn bp512() -> Curve { EC_BP512 }
 
 // secp256k1 (SEC 2 §2.4.1), a = 0, signing with SHA-256: Bitcoin's
 // curve, which KMIP's Recommended Curve names.
-fn secp256k1() -> Curve {
+fn ec_build_secp256k1() -> Curve {
     ec_curve(8, 256, 256,
         "fffffffffffffffffffffffffffffffffffffffffffffffffffffffefffffc2f",
         "00",
@@ -685,6 +702,8 @@ fn secp256k1() -> Curve {
          "d89460540efd22c9c4749dc96205647cc0045d337497bb15b8f996f83ea01ea7af8a741269c3645cca281d35235de1a9cb13f3108be06e3a062dcb0912774ad5",
          "52de253afbb83870b6fffffcddeb356b0262b204ea0dda768808ca5fbeb8b1e23a270d6fd36fb8db0ff834d738e421ea89686278002f03ed961f40c08f8d21ea"])
 }
+let EC_SECP256K1: Curve = ec_build_secp256k1();
+fn secp256k1() -> Curve { EC_SECP256K1 }
 
 fn ec_infinity(c: const Curve&) -> EcPoint {
     var y = ec_zero(c);
