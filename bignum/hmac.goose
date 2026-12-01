@@ -217,10 +217,10 @@ fn hmac_sha256_3(key: const u8[:], a: const u8[:], b: const u8[:], c: const u8[:
     sha256_update(outer, opad);
     sha256_update(outer, ih);
     let out = sha256_final(outer);
-    for &v in kpad { v = 0; }
-    for &v in ipad { v = 0; }
-    for &v in opad { v = 0; }
-    for &v in ih { v = 0; }
+    ct_zeroize(kpad[..]);
+    ct_zeroize(ipad[..]);
+    ct_zeroize(opad[..]);
+    ct_zeroize(ih[..]);
     return out;
 }
 
@@ -254,10 +254,10 @@ fn hmac_sha512_3(bits: i64, key: const u8[:], a: const u8[:], b: const u8[:], c:
     sha512_update(outer, opad);
     sha512_update(outer, ih[..hl]);
     let out = sha512_final_64(outer);
-    for &v in kpad { v = 0; }
-    for &v in ipad { v = 0; }
-    for &v in opad { v = 0; }
-    for &v in ih { v = 0; }
+    ct_zeroize(kpad[..]);
+    ct_zeroize(ipad[..]);
+    ct_zeroize(opad[..]);
+    ct_zeroize(ih[..]);
     return out;
 }
 
@@ -269,7 +269,7 @@ fn hmac_sha384_48(key: const u8[:], msg: const u8[:]) -> u8[48] {
     var full = hmac_sha512_3(384, key, msg, "", "");
     var out: u8[48] = [0; 48];
     for i in 48 { out[i] = full[i]; }
-    for &v in full { v = 0; }
+    ct_zeroize(full[..]);
     return out;
 }
 
@@ -330,7 +330,7 @@ fn hkdf_expand_into(bits: i64, prk: const u8[:], info: const u8[:], out: u8[:]) 
             pos += n;
             counter++;
         }
-        for &v in prev { v = 0; }
+        ct_zeroize(prev[..]);
         return true;
     }
     let okm = hkdf_expand(bits, prk, info, out.len);

@@ -17,6 +17,7 @@ namespace bignum;
 
 import std;
 import bignum.cpu;
+import bignum.ct;
 
 // The S-box on the eight bit planes of q (q[0] the low bit), for planes of
 // any width: u32 for the key schedule (and Camellia), u64 for the rounds.
@@ -397,6 +398,14 @@ inline fn aes_ark64(q: u64[8]&, sk: const u64[:], u: i64) {
 // backwards, the middle ones through InvMixColumns, and lk the last round
 // key XOR the first (see modes.goose's chained modes). sk is then unused.
 struct Aes { rounds: i64, sk: u64[120], hw: bool, ek: u64[2][15], dk: u64[2][15], lk: u64[2] }
+
+// The key schedule (both forms) wiped, as ct_zeroize does: for an Aes about
+// to go out of use. It encrypts nothing useful after.
+fn aes_zeroize(k: Aes&) {
+    ct_zeroize(k.sk[..]);
+    for i in 15 { ct_zeroize(k.ek[i][..]); ct_zeroize(k.dk[i][..]); }
+    ct_zeroize(k.lk[..]);
+}
 
 // Set to make aes_init (and gcm_init) take the bitsliced code whatever the
 // CPU has: for tests and comparisons.

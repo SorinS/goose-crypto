@@ -2491,4 +2491,23 @@ GSLC_STATIC gs_i64 gslc_sha256_avx2(gs_u32 *st, sl_u8 p) { (void)st; (void)p; re
 GSLC_STATIC gs_i64 gslc_sha512_avx2(gs_u64 *st, sl_u8 p) { (void)st; (void)p; return 0; }
 #endif
 
+/* bignum's ct_zeroize: n bytes at p set to zero, as stores the C compiler
+   keeps even when the memory is about to die, where it may drop a plain
+   loop or memset as dead stores. GCC and clang: memset, then an empty
+   assembly statement that may read the memory, so the stores must happen
+   before it. Elsewhere (MSVC, TinyCC): volatile stores. */
+GSLC_STATIC GSLC_NOINLINE void gslc_zeroize(void *p, gs_i64 n) {
+    if (n <= 0) return;
+#if (defined(__GNUC__) || defined(__clang__)) && !defined(__TINYC__)
+    memset(p, 0, (size_t)n);
+    __asm__ __volatile__("" : : "r"(p) : "memory");
+#else
+    volatile uint8_t *q = (volatile uint8_t *)p;
+    for (gs_i64 i = 0; i < n; i++) q[i] = 0;
+#endif
+}
+GSLC_STATIC void gslc_zeroize8(sl_u8 b) { gslc_zeroize(b.data, b.len); }
+GSLC_STATIC void gslc_zeroize32(gs_u32 *p, gs_i64 n) { gslc_zeroize(p, 4 * n); }
+GSLC_STATIC void gslc_zeroize64(gs_u64 *p, gs_i64 n) { gslc_zeroize(p, 8 * n); }
+
 #endif

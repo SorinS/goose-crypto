@@ -97,6 +97,10 @@ fn main() {
         bignum::aes_soft_only = soft;
         vectors();
     }
+    var k = bignum::aes_init("0123456789abcdef0123456789abcdef");
+    bignum::aes_zeroize(k);
+    check("aes_zeroize", k.sk.all() { it == 0 } && k.ek.all() { it[0] == 0 && it[1] == 0 }
+                         && k.dk.all() { it[0] == 0 && it[1] == 0 } && k.lk[0] == 0 && k.lk[1] == 0);
     print("aes vectors: ", checks, " checks, ", failures, " failed");
     assert(failures == 0);
 }

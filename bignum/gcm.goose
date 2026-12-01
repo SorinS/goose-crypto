@@ -22,6 +22,12 @@ import bignum.cpu;
 // ghash_hw_acc.
 struct AesGcm { aes: Aes, hp: u64[24], hw: bool }
 
+// The AES key schedule and GHASH's powers of H wiped (aes_zeroize).
+fn gcm_zeroize(g: AesGcm&) {
+    aes_zeroize(g.aes);
+    ct_zeroize(g.hp[..]);
+}
+
 // The low 64 bits of the carry-less product x * y. Each lane keeps every
 // fourth bit, so the carries of a lane's sums land in the holes and are
 // masked off; the only sum that would reach the next lane's bit falls

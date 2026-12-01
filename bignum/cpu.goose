@@ -60,6 +60,10 @@ extern fn cpu_detail::clmul(a: u64, b: u64, hi: u64&) -> u64 = "gslc_clmul";
 extern fn cpu_detail::sha1_blocks(state: u32&, blocks: const u8[:]) = "gslc_sha1_blocks";
 extern fn cpu_detail::sha256_blocks(state: u32&, blocks: const u8[:]) = "gslc_sha256_blocks";
 extern fn cpu_detail::sha512_blocks(state: u64&, blocks: const u8[:]) = "gslc_sha512_blocks";
+// Zeroing the compiler keeps (bignum::ct_zeroize): b, or n words from p.
+extern fn cpu_detail::zeroize8(b: u8[:]) = "gslc_zeroize8";
+extern fn cpu_detail::zeroize32(p: u32&, n: i64) = "gslc_zeroize32";
+extern fn cpu_detail::zeroize64(p: u64&, n: i64) = "gslc_zeroize64";
 inline fn aes_enc(s: u64[2], k: u64[2]) -> u64[2] { var r = s; cpu_detail::aes_enc(r[0], k[0]); return r; }
 inline fn aes_enc_last(s: u64[2], k: u64[2]) -> u64[2] { var r = s; cpu_detail::aes_enc_last(r[0], k[0]); return r; }
 inline fn aes_dec(s: u64[2], k: u64[2]) -> u64[2] { var r = s; cpu_detail::aes_dec(r[0], k[0]); return r; }

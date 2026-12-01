@@ -109,6 +109,9 @@ fn main() {
         bignum::aes_soft_only = soft;
         vectors();
     }
+    var g = bignum::gcm_init("0123456789abcdef");
+    bignum::gcm_zeroize(g);
+    check("gcm_zeroize", g.hp.all() { it == 0 } && g.aes.sk.all() { it == 0 });
     print("gcm vectors: ", checks, " checks, ", failures, " failed");
     assert(failures == 0);
 }

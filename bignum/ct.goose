@@ -10,6 +10,7 @@
 namespace bignum;
 
 import std;
+import bignum.cpu;
 
 // 0 -> 0, 1 -> 0xffffffff.
 fn ct_mask(bit: u32) -> u32 { 0 - (bit & 1) }
@@ -232,3 +233,11 @@ fn ct_div_exact(r: u32[:], a: const u32[:], e: u32) {
         borrow = ((qq * ee) >> 32) + (t >> 63);
     }
 }
+
+// b set to zero, where the C compiler cannot drop the stores as dead: for
+// wiping keys and other secrets out of memory about to be released or
+// left (a plain loop on a local that dies at the return is a dead store
+// the optimizer may remove). Through the cpu module's C.
+fn ct_zeroize(b: u8[:]) { cpu_detail::zeroize8(b); }
+fn ct_zeroize(b: u32[:]) { if b.len > 0 { cpu_detail::zeroize32(b[0], b.len); } }
+fn ct_zeroize(b: u64[:]) { if b.len > 0 { cpu_detail::zeroize64(b[0], b.len); } }

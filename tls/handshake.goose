@@ -612,7 +612,7 @@ fn send_ccs(c: Conn&, out: u8[>..]&) {
     c.ccs_sent = true;
 }
 
-fn zero(b: u8[:]) { for i in b.len { b[i] = 0; } }
+fn zero(b: u8[:]) { bignum::ct_zeroize(b); }
 
 // The read keys, forgotten: the peer sent close_notify (the
 // close_notify back still needs the write keys).

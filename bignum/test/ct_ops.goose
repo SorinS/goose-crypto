@@ -131,6 +131,18 @@ fn main() {
             check("shr1", bignum::eq(bignum::big_of(s4), bignum::shr(av, 1)));
         }
     }
+    // ct_zeroize: every element zero, nothing beyond the slice touched.
+    var b8: u8[40] = [0xa5; 40];
+    bignum::ct_zeroize(b8[3..37]);
+    check("zeroize u8", b8[2] == 0xa5 && b8[37] == 0xa5 && b8[3..37].all() { it == 0 });
+    var b32: u32[9] = [7; 9];
+    bignum::ct_zeroize(b32[1..8]);
+    check("zeroize u32", b32[0] == 7 && b32[8] == 7 && b32[1..8].all() { it == 0 });
+    var b64: u64[9] = [7; 9];
+    bignum::ct_zeroize(b64[1..8]);
+    check("zeroize u64", b64[0] == 7 && b64[8] == 7 && b64[1..8].all() { it == 0 });
+    bignum::ct_zeroize(b64[4..4]);
+    check("zeroize empty", b64[0] == 7);
     print("ct: ", checks, " checks, ", failures, " failed");
     assert(failures == 0);
 }
