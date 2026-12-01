@@ -122,6 +122,13 @@ fn main() {
     var last: u8[64] = [0; 64];
     bignum::chacha20_xor(k32, 0xffffffff, k32[..12], last);
     check("last block", last == bignum::chacha20_block(k32, 0xffffffff, k32[..12]));
+    // chacha20_try_xor: false, data untouched, where chacha20_xor aborts.
+    var two: u8[65] = [7; 65];
+    check("try: wraps", !bignum::chacha20_try_xor(k32, 0xffffffff, k32[..12], two) && two[0] == 7 && two[64] == 7);
+    check("try: bad key, bad nonce", !bignum::chacha20_try_xor(k32[..16], 0, k32[..12], two)
+                                     && !bignum::chacha20_try_xor(k32, 0, k32[..8], two) && two[0] == 7);
+    var one: u8[64] = [0; 64];
+    check("try: last block", bignum::chacha20_try_xor(k32, 0xffffffff, k32[..12], one) && one == last);
     print("chacha20 vectors: ", checks, " checks, ", failures, " failed");
     assert(failures == 0);
 }

@@ -116,6 +116,14 @@ fn chacha20_blocks4(s: const u32[16]&, counter: u32, ks: u32[64]&) {
     }
 }
 
+// chacha20_xor, or false, with data untouched, where it would abort: a
+// key or nonce of the wrong length, or a counter that would wrap.
+fn chacha20_try_xor(key: const u8[:], counter: u32, nonce: const u8[:], data: u8[:]) -> bool {
+    if key.len != 32 || nonce.len != 12 || !chacha20_fits(counter, data.len) { return false; }
+    chacha20_xor(key, counter, nonce, data);
+    return true;
+}
+
 // data ^= the keystream starting at block `counter` (RFC 8439 §2.4).
 // Aborts, before touching data, if the counter would wrap. The bulk in
 // cpu::chacha20_blocks (eight blocks at once in AVX2, four in NEON) where
