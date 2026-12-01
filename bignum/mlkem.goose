@@ -637,6 +637,40 @@ fn mlkem_encaps(k: i64, ek: const u8[:]) -> u8[>..], u8[>..], bool {
 // secret, or for a ciphertext that does not re-encrypt to itself the
 // implicit rejection key J(z || c), chosen in constant time. False only
 // for malformed lengths or a dk whose hash of ek does not match.
+// The same three into the caller's buffers: ek (mlkem_ek_len) and dk
+// (mlkem_dk_len); the key (32 bytes) and the ciphertext (mlkem_ct_len);
+// the key. False, with nothing written, for buffers of other lengths or
+// where the functions above refuse.
+fn mlkem_keys_from_seed_into(k: i64, seed: const u8[:], ek_out: u8[:], dk_out: u8[:]) -> bool {
+    if (k != 2 && k != 3 && k != 4) || seed.len != 64 || ek_out.len != mlkem_ek_len(k) || dk_out.len != mlkem_dk_len(k) {
+        return false;
+    }
+    var ek, dk = mlkem_keys_from_seed(k, seed);
+    for i in ek.len { ek_out[i] = ek[i]; }
+    for i in dk.len { dk_out[i] = dk[i]; }
+    ct_zeroize(dk[..]);
+    return true;
+}
+
+fn mlkem_encaps_with_into(k: i64, ek: const u8[:], m: const u8[:], key_out: u8[:], ct_out: u8[:]) -> bool {
+    if (k != 2 && k != 3 && k != 4) || key_out.len != 32 || ct_out.len != mlkem_ct_len(k) { return false; }
+    var key, c, ok = mlkem_encaps_with(k, ek, m);
+    if !ok { return false; }
+    for i in 32 { key_out[i] = key[i]; }
+    for i in c.len { ct_out[i] = c[i]; }
+    ct_zeroize(key[..]);
+    return true;
+}
+
+fn mlkem_decaps_dk_into(k: i64, dk: const u8[:], c: const u8[:], key_out: u8[:]) -> bool {
+    if (k != 2 && k != 3 && k != 4) || key_out.len != 32 { return false; }
+    var key, ok = mlkem_decaps_dk(k, dk, c);
+    if !ok { return false; }
+    for i in 32 { key_out[i] = key[i]; }
+    ct_zeroize(key[..]);
+    return true;
+}
+
 fn mlkem_decaps_dk(k: i64, dk: const u8[:], c: const u8[:]) -> u8[>..], bool {
     var out: u8[>..] = [];
     if dk.len != mlkem_dk_len(k) || c.len != mlkem_ct_len(k) { return out, false; }

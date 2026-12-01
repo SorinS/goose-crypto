@@ -272,6 +272,16 @@ fn sha3(bits: i64, data: const u8[:]) -> u8[>..] {
     return sha3_final(s);
 }
 
+// SHA3-bits of data into out (bits / 8 bytes), or false for an out of
+// another length.
+fn sha3_into(bits: i64, data: const u8[:], out: u8[:]) -> bool {
+    var s = sha3_init(bits);
+    if out.len != s.outlen { return false; }
+    sha3_update(s, data);
+    shake_read(s, out);
+    return true;
+}
+
 fn shake(bits: i64, data: const u8[:], n: i64) -> u8[>..] {
     var s = shake_init(bits);
     sha3_update(s, data);

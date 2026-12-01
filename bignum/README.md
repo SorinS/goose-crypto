@@ -710,6 +710,23 @@ half of its first pass, read memory at positions that do not depend on
 the password. Argon2d, Argon2id after that, and scrypt read at
 password-dependent positions, as their designs intend.
 
+### Into the caller's buffers
+
+Where a function returns a growable `u8[>..]`, an `_into` form writes the
+same bytes into a slice the caller owns (a ring buffer, a fixed array) and
+returns false, writing nothing, for a slice of the wrong length or an
+input the original refuses (where the original aborts on a bad key, the
+`_into` form returns false instead): `ec_public_key_into(c, sk, out)`,
+`ecdh_shared_into(c, sk, peer, out)`, `ecdsa_sign_into(c, sk, msg, out)`,
+`ecdsa_sign_digest_into`, `ecdsa_sig_from_der_into(c, der, out)`,
+`ecdsa_sig_to_der_into(raw, out) -> length` (−1 if out is too short;
+raw.len + 9 bytes always suffice), `sha3_into(bits, data, out)`,
+`mlkem_keys_from_seed_into(k, seed, ek, dk)`, `mlkem_encaps_with_into(k,
+ek, m, key, ct)` and `mlkem_decaps_dk_into(k, dk, ct, key)`, alongside
+`hkdf_extract_into` and `hkdf_expand_into`. The working values inside
+ECDSA's nonce derivation and ML-KEM still live in growable arrays; the
+ML-KEM forms copy out and wipe their own copies of the secrets.
+
 ### The CPU's instructions: the `cpu` module
 
 `cpu.goose` and `src/cpu.h` give this package what goose's std does not

@@ -1919,10 +1919,24 @@ fn ec_scalar(c: const Curve&, sk: const u8[:]) -> u32[..18], bool {
 
 // The public key for a private key: 1 + 2 * len bytes.
 fn ec_public_key(c: const Curve&, sk: const u8[:]) -> u8[>..] {
+    var out: u8[>..] = [];
+    out.resize(1 + 2 * c.len, 0);
+    assert(ec_public_key_into(c, sk, out));
+    return out;
+}
+
+// ec_public_key into out (1 + 2 c.len bytes): false, out untouched, for a
+// key ec_public_key refuses or an out of another length.
+fn ec_public_key_into(c: const Curve&, sk: const u8[:], out: u8[:]) -> bool {
     let k, ok = ec_scalar(c, sk);
-    assert(ok);
+    if !ok || out.len != 1 + 2 * c.len { return false; }
     let pt = ec_mul_base(c, k[..]);
-    return ec_encode(c, pt);
+    let x, y, oka = ec_affine(c, pt);
+    assert(oka);
+    out[0] = 4;
+    be_from_limbs(out[1..1 + c.len], x[..]);
+    be_from_limbs(out[1 + c.len..], y[..]);
+    return true;
 }
 
 // A fresh key pair from the OS's entropy: private (len bytes), public.
@@ -1941,15 +1955,22 @@ fn ec_keypair(c: const Curve&) -> u8[>..], u8[>..] {
 // peer's key is not a valid point or the private key is out of range.
 fn ecdh_shared(c: const Curve&, sk: const u8[:], peer: const u8[:]) -> u8[>..], bool {
     var out: u8[>..] = [];
+    out.resize(c.len, 0);
+    if !ecdh_shared_into(c, sk, peer, out) { var none: u8[>..] = []; return none, false; }
+    return out, true;
+}
+
+// ecdh_shared into out (c.len bytes), or false.
+fn ecdh_shared_into(c: const Curve&, sk: const u8[:], peer: const u8[:], out: u8[:]) -> bool {
+    if out.len != c.len { return false; }
     let q, okq = ec_decode(c, peer);
     let k, okk = ec_scalar(c, sk);
-    if !okq || !okk { return out, false; }
+    if !okq || !okk { return false; }
     let pt = ec_mul(c, k[..], q);
     let x, y, ok = ec_affine(c, pt);
-    if !ok { return out, false; }
-    out.resize(c.len, 0);
+    if !ok { return false; }
     be_from_limbs(out, x[..]);
-    return out, true;
+    return true;
 }
 
 // The leftmost bits of a string, as many as the order has, as a scalar
@@ -1977,14 +1998,27 @@ fn ecdsa_sign(c: const Curve&, sk: const u8[:], msg: const u8[:]) -> u8[>..] {
     return ecdsa_sign_digest(c, sk, h, c.hash);
 }
 
+// ecdsa_sign into out (r || s, 2 c.len bytes), or false for a key or an
+// out ecdsa_sign would refuse.
+fn ecdsa_sign_into(c: const Curve&, sk: const u8[:], msg: const u8[:], out: u8[:]) -> bool {
+    let h = hash_bits(c.hash, msg);
+    return ecdsa_sign_digest_into(c, sk, h, c.hash, out);
+}
+
 // ECDSA over a digest made by the hash `hash_id` (a bignum.hmac id), which
 // RFC 6979's HMAC-DRBG then uses too. A digest of another length (a
 // caller's own, as PKCS #11's CKM_ECDSA takes) is taken as bits2int
 // takes any: its leftmost bits, as many as the order has.
 fn ecdsa_sign_digest(c: const Curve&, sk: const u8[:], h: const u8[:], hash_id: i64) -> u8[>..] {
+    var sig: u8[>..] = [];
+    sig.resize(2 * c.len, 0);
+    assert(ecdsa_sign_digest_into(c, sk, h, hash_id, sig));
+    return sig;
+}
+
+fn ecdsa_sign_digest_into(c: const Curve&, sk: const u8[:], h: const u8[:], hash_id: i64, out: u8[:]) -> bool {
     let d, okd = ec_scalar(c, sk);
-    assert(okd);
-    assert(h.len > 0);
+    if !okd || h.len == 0 || out.len != 2 * c.len { return false; }
     let e = nreduce(c, ec_bits2int(c, h)[..]);
     let hl = hash_len(hash_id);
     var h1: u8[>..] = [];
@@ -2023,11 +2057,9 @@ fn ecdsa_sign_digest(c: const Curve&, sk: const u8[:], h: const u8[:], hash_id: 
             if ct_is_zero(r[..]) == 0 {
                 let s = nmul(c, ninv(c, kk[..])[..], nadd(c, e[..], nmul(c, r[..], d[..])[..])[..]);
                 if ct_is_zero(s[..]) == 0 {
-                    var sig: u8[>..] = [];
-                    sig.resize(2 * c.len, 0);
-                    be_from_limbs(sig[..c.len], r[..]);
-                    be_from_limbs(sig[c.len..], s[..]);
-                    return sig;
+                    be_from_limbs(out[..c.len], r[..]);
+                    be_from_limbs(out[c.len..], s[..]);
+                    return true;
                 }
             }
         }
@@ -2084,6 +2116,17 @@ fn der_uint(out: u8[>..]&, v: const u8[:]) {
     out.append(v[i..]);
 }
 
+// ecdsa_sig_to_der into the front of out: the DER's length, or -1 for a
+// raw signature ecdsa_sig_to_der refuses or an out too short (raw.len + 9
+// bytes always suffice).
+fn ecdsa_sig_to_der_into(raw: const u8[:], out: u8[:]) -> i64 {
+    if raw.len % 2 != 0 || raw.len > 132 { return -1; }
+    let der = ecdsa_sig_to_der(raw);
+    if der.len > out.len { return -1; }
+    for i in der.len { out[i] = der[i]; }
+    return der.len;
+}
+
 fn ecdsa_sig_to_der(raw: const u8[:]) -> u8[>..] {
     assert(raw.len % 2 == 0 && raw.len <= 132);
     let half = raw.len / 2;
@@ -2120,6 +2163,14 @@ fn der_read_uint(der: const u8[:], at: i64, out: u8[:]) -> i64 {
 fn ecdsa_sig_from_der(c: const Curve&, der: const u8[:]) -> u8[>..], bool {
     let raw, ok = sig_from_der(c.len, der);
     return raw, ok;
+}
+
+// ecdsa_sig_from_der into out (2 c.len bytes), or false.
+fn ecdsa_sig_from_der_into(c: const Curve&, der: const u8[:], out: u8[:]) -> bool {
+    let raw, ok = sig_from_der(c.len, der);
+    if !ok || out.len != raw.len { return false; }
+    for i in raw.len { out[i] = raw[i]; }
+    return true;
 }
 
 // The same for any width of r and s.
