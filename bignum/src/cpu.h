@@ -1329,19 +1329,45 @@ GSLC_STATIC GSLC_INLINE uint32_t gslc_le32(const uint8_t *p) {
     return (uint32_t)p[0] | (uint32_t)p[1] << 8 | (uint32_t)p[2] << 16 | (uint32_t)p[3] << 24;
 }
 
-#if GSLC_CRYPTO_X86 && (defined(__GNUC__) || defined(__clang__))
+#if GSLC_CRYPTO_X86
 #include <immintrin.h>
 #define GSLC_CC_AVX2 1
+/* MSVC takes AVX2 intrinsics in any function, whatever /arch says. */
+#if defined(_MSC_VER) && !defined(__clang__)
+#define GSLC_CC_AVX2_TARGET
+#else
+#define GSLC_CC_AVX2_TARGET __attribute__((target("avx2")))
+#endif
 
-/* AVX2 where the CPU has it (CPUID 7: EBX bit 5) and the OS saves the
-   registers (gslc_cpu_avx). */
+/* AVX2 where the CPU has it (CPUID 7: EBX bit 5) and the OS saves the YMM
+   registers (CPUID 1: ECX bits 27 OSXSAVE and 28 AVX; XCR0 bits 1 and 2). */
 GSLC_STATIC int gslc_cpu_avx2(void) {
     static volatile int f;
     int r = f;
     if (!r) {
+        uint32_t c1, b7;
+        int os = 0;
+#if defined(_MSC_VER) && !defined(__clang__)
+        int q[4];
+        __cpuid(q, 1);
+        c1 = (uint32_t)q[2];
+        __cpuidex(q, 7, 0);
+        b7 = (uint32_t)q[1];
+        if (((c1 >> 27) & 1) && ((c1 >> 28) & 1)) os = (_xgetbv(0) & 6) == 6;
+#else
         uint32_t a, b, c, d;
+        __asm__("cpuid" : "=a"(a), "=b"(b), "=c"(c), "=d"(d) : "a"(1), "c"(0));
+        c1 = c;
         __asm__("cpuid" : "=a"(a), "=b"(b), "=c"(c), "=d"(d) : "a"(7), "c"(0));
-        r = gslc_cpu_avx() && ((b >> 5) & 1) ? 1 : 2;
+        b7 = b;
+        if (((c1 >> 27) & 1) && ((c1 >> 28) & 1)) {
+            uint32_t lo, hi;
+            __asm__("xgetbv" : "=a"(lo), "=d"(hi) : "c"(0));
+            os = (lo & 6) == 6;
+            (void)hi;
+        }
+#endif
+        r = os && ((b7 >> 5) & 1) ? 1 : 2;
         f = r;
     }
     return r == 1;
@@ -1377,7 +1403,7 @@ GSLC_STATIC int gslc_cpu_avx2(void) {
         GSLC_CC_ST((d) + 32, _mm256_xor_si256(GSLC_CC_LD((d) + 32), _mm256_permute2x128_si256(q2, q3, sel))); \
     } while (0)
 
-GSLC_STATIC __attribute__((target("avx2"))) GSLC_NOINLINE void
+GSLC_STATIC GSLC_CC_AVX2_TARGET GSLC_NOINLINE void
 gslc_chacha20_avx2(const uint32_t *s, uint8_t *p, gs_i64 n8) {
     const __m256i rot16 = _mm256_set_epi8(13, 12, 15, 14, 9, 8, 11, 10, 5, 4, 7, 6, 1, 0, 3, 2,
                                           13, 12, 15, 14, 9, 8, 11, 10, 5, 4, 7, 6, 1, 0, 3, 2);
@@ -1779,6 +1805,119 @@ GSLC_STATIC void gslc_poly_padded(struct gslc_poly *st, const uint8_t *p, int64_
 }
 #endif
 
+/* The 64-byte ChaCha20 block of state s, plainly: the one-time key and the
+   tail. */
+GSLC_STATIC void gslc_chacha_block(const uint32_t *s, uint8_t *out) {
+    uint32_t x[16];
+    int i, r;
+    for (i = 0; i < 16; i++) x[i] = s[i];
+#define GSLC_R(v, n) (((v) << (n)) | ((v) >> (32 - (n))))
+#define GSLC_Q(a, b, c, d)                                                           \
+    x[a] += x[b]; x[d] = GSLC_R(x[d] ^ x[a], 16); x[c] += x[d]; x[b] = GSLC_R(x[b] ^ x[c], 12); \
+    x[a] += x[b]; x[d] = GSLC_R(x[d] ^ x[a], 8); x[c] += x[d]; x[b] = GSLC_R(x[b] ^ x[c], 7)
+    for (r = 0; r < 10; r++) {
+        GSLC_Q(0, 4, 8, 12); GSLC_Q(1, 5, 9, 13); GSLC_Q(2, 6, 10, 14); GSLC_Q(3, 7, 11, 15);
+        GSLC_Q(0, 5, 10, 15); GSLC_Q(1, 6, 11, 12); GSLC_Q(2, 7, 8, 13); GSLC_Q(3, 4, 9, 14);
+    }
+#undef GSLC_Q
+#undef GSLC_R
+    for (i = 0; i < 16; i++) {
+        uint32_t v = x[i] + s[i];
+        out[4 * i] = (uint8_t)v; out[4 * i + 1] = (uint8_t)(v >> 8);
+        out[4 * i + 2] = (uint8_t)(v >> 16); out[4 * i + 3] = (uint8_t)(v >> 24);
+    }
+}
+
+#if !GSLC_HAVE_U128 && defined(_MSC_VER) && !defined(__clang__) && defined(_M_X64)
+#define GSLC_POLY64 1
+/* Poly1305 on MSVC x64, which has no 128-bit integers: GSLC_POLY_BLOCK's
+   arithmetic in 64-bit halves, through _umul128 and _addcarry_u64. */
+struct gslc_poly64 {
+    uint64_t h0, h1, h2, r0, r1, s1;
+};
+
+GSLC_STATIC void gslc_poly64_init(struct gslc_poly64 *st, const uint8_t *otk) {
+    st->r0 = gslc_le64(otk) & 0x0ffffffc0fffffffULL;
+    st->r1 = gslc_le64(otk + 8) & 0x0ffffffc0ffffffcULL;
+    st->s1 = st->r1 + (st->r1 >> 2);
+    st->h0 = st->h1 = st->h2 = 0;
+}
+
+/* The 16-byte blocks at p, n a multiple of 16. */
+GSLC_STATIC void gslc_poly64_blocks(struct gslc_poly64 *st, const uint8_t *p, gs_i64 n) {
+    uint64_t h0 = st->h0, h1 = st->h1, h2 = st->h2, r0 = st->r0, r1 = st->r1, s1 = st->s1;
+    uint64_t lo0, hi0, lo1, hi1, d0l, d0h, d1l, d1h, c;
+    unsigned char k;
+    for (; n >= 16; n -= 16, p += 16) {
+        k = _addcarry_u64(0, h0, gslc_le64(p), &h0);
+        k = _addcarry_u64(k, h1, gslc_le64(p + 8), &h1);
+        h2 += (uint64_t)k + 1;
+        /* d0 = h0 r0 + h1 s1, d1 = h0 r1 + h1 r0 + h2 s1, d2 = h2 r0 */
+        lo0 = _umul128(h0, r0, &hi0);
+        lo1 = _umul128(h1, s1, &hi1);
+        k = _addcarry_u64(0, lo0, lo1, &d0l);
+        (void)_addcarry_u64(k, hi0, hi1, &d0h);
+        lo0 = _umul128(h0, r1, &hi0);
+        lo1 = _umul128(h1, r0, &hi1);
+        k = _addcarry_u64(0, lo0, lo1, &d1l);
+        (void)_addcarry_u64(k, hi0, hi1, &d1h);
+        k = _addcarry_u64(0, d1l, h2 * s1, &d1l);
+        (void)_addcarry_u64(k, d1h, 0, &d1h);
+        h2 = h2 * r0;
+        h0 = d0l;
+        k = _addcarry_u64(0, d1l, d0h, &h1);
+        (void)_addcarry_u64(k, d1h, 0, &d1h);
+        h2 += d1h;
+        /* the bits from 2^130 up, times 5, back in at the bottom */
+        c = (h2 >> 2) + (h2 & ~(uint64_t)3);
+        h2 &= 3;
+        k = _addcarry_u64(0, h0, c, &h0);
+        k = _addcarry_u64(k, h1, 0, &h1);
+        h2 += k;
+    }
+    st->h0 = h0; st->h1 = h1; st->h2 = h2;
+}
+
+/* n bytes at p, the last block padded with zeros (RFC 8439 2.8). */
+GSLC_STATIC void gslc_poly64_padded(struct gslc_poly64 *st, const uint8_t *p, gs_i64 n) {
+    gs_i64 whole = n & ~(gs_i64)15;
+    gslc_poly64_blocks(st, p, whole);
+    if (n > whole) {
+        uint8_t b[16] = {0};
+        memcpy(b, p + whole, (size_t)(n - whole));
+        gslc_poly64_blocks(st, b, 16);
+    }
+}
+
+/* The lengths block, then the tag: h mod 2^130 - 5, plus the one-time
+   key's second half (otk + 16), mod 2^128. */
+GSLC_STATIC void gslc_poly64_tag(struct gslc_poly64 *st, const uint8_t *otk, gs_i64 aadlen, gs_i64 ctlen,
+                                 uint8_t *tag) {
+    uint8_t lens[16];
+    uint64_t g0, g1, g2, m;
+    unsigned char k;
+    int i;
+    for (i = 0; i < 8; i++) {
+        lens[i] = (uint8_t)((uint64_t)aadlen >> (8 * i));
+        lens[8 + i] = (uint8_t)((uint64_t)ctlen >> (8 * i));
+    }
+    gslc_poly64_blocks(st, lens, 16);
+    /* h + 5 reaching 2^130 means h was at least p. */
+    k = _addcarry_u64(0, st->h0, 5, &g0);
+    k = _addcarry_u64(k, st->h1, 0, &g1);
+    g2 = st->h2 + k;
+    m = 0 - (g2 >> 2);
+    g0 = (st->h0 & ~m) | (g0 & m);
+    g1 = (st->h1 & ~m) | (g1 & m);
+    k = _addcarry_u64(0, g0, gslc_le64(otk + 16), &g0);
+    (void)_addcarry_u64(k, g1, gslc_le64(otk + 24), &g1);
+    for (i = 0; i < 8; i++) {
+        tag[i] = (uint8_t)(g0 >> (8 * i));
+        tag[8 + i] = (uint8_t)(g1 >> (8 * i));
+    }
+}
+#endif
+
 GSLC_STATIC gs_i64 gslc_chacha_poly_tag(uint8_t *otk, sl_u8 aad, sl_u8 ct, uint8_t *tag) {
 #if GSLC_HAVE_U128
     struct gslc_poly st;
@@ -1814,6 +1953,13 @@ GSLC_STATIC gs_i64 gslc_chacha_poly_tag(uint8_t *otk, sl_u8 aad, sl_u8 ct, uint8
         tag[i] = (uint8_t)(g0 >> (8 * i));
         tag[8 + i] = (uint8_t)(g1 >> (8 * i));
     }
+    return 16;
+#elif GSLC_POLY64
+    struct gslc_poly64 st;
+    gslc_poly64_init(&st, otk);
+    gslc_poly64_padded(&st, aad.data, aad.len);
+    gslc_poly64_padded(&st, ct.data, ct.len);
+    gslc_poly64_tag(&st, otk, aad.len, ct.len, tag);
     return 16;
 #else
     (void)otk; (void)aad; (void)ct; (void)tag;
@@ -1857,29 +2003,6 @@ GSLC_STATIC gs_i64 gslc_chacha_poly_tag(uint8_t *otk, sl_u8 aad, sl_u8 ct, uint8
         h1 = (uint64_t)d1_;                                                           \
         h2 += (uint64_t)(d1_ >> 64);                                                  \
     } while (0)
-
-/* The 64-byte ChaCha20 block of state s, plainly: the one-time key and the
-   tail. */
-GSLC_STATIC void gslc_chacha_block(const uint32_t *s, uint8_t *out) {
-    uint32_t x[16];
-    int i, r;
-    for (i = 0; i < 16; i++) x[i] = s[i];
-#define GSLC_R(v, n) (((v) << (n)) | ((v) >> (32 - (n))))
-#define GSLC_Q(a, b, c, d)                                                           \
-    x[a] += x[b]; x[d] = GSLC_R(x[d] ^ x[a], 16); x[c] += x[d]; x[b] = GSLC_R(x[b] ^ x[c], 12); \
-    x[a] += x[b]; x[d] = GSLC_R(x[d] ^ x[a], 8); x[c] += x[d]; x[b] = GSLC_R(x[b] ^ x[c], 7)
-    for (r = 0; r < 10; r++) {
-        GSLC_Q(0, 4, 8, 12); GSLC_Q(1, 5, 9, 13); GSLC_Q(2, 6, 10, 14); GSLC_Q(3, 7, 11, 15);
-        GSLC_Q(0, 5, 10, 15); GSLC_Q(1, 6, 11, 12); GSLC_Q(2, 7, 8, 13); GSLC_Q(3, 4, 9, 14);
-    }
-#undef GSLC_Q
-#undef GSLC_R
-    for (i = 0; i < 16; i++) {
-        uint32_t v = x[i] + s[i];
-        out[4 * i] = (uint8_t)v; out[4 * i + 1] = (uint8_t)(v >> 8);
-        out[4 * i + 2] = (uint8_t)(v >> 16); out[4 * i + 3] = (uint8_t)(v >> 24);
-    }
-}
 
 #if GSLC_CC_AVX2
 #define GSLC_CC_ROTV(x, n) _mm256_or_si256(_mm256_slli_epi32((x), (n)), _mm256_srli_epi32((x), 32 - (n)))
@@ -2148,6 +2271,35 @@ lengths:
         tag[i] = (uint8_t)(g0 >> (8 * i));
         tag[8 + i] = (uint8_t)(g1 >> (8 * i));
     }
+    for (i = 0; i < 64; i++) blk[i] = 0;
+    return 16;
+#elif GSLC_POLY64
+    /* MSVC x64: the AVX2 kernel (gslc_chacha20_blocks) for whole batches
+       and block by block for the rest, in a pass of its own; Poly1305 over
+       the ciphertext before decrypting or after encrypting. */
+    uint32_t s[16];
+    uint8_t blk[64];
+    struct gslc_poly64 st;
+    int64_t done, off;
+    int i;
+    s[0] = 0x61707865; s[1] = 0x3320646e; s[2] = 0x79622d32; s[3] = 0x6b206574;
+    for (i = 0; i < 8; i++) s[4 + i] = gslc_le32(key + 4 * i);
+    s[12] = 0;
+    for (i = 0; i < 3; i++) s[13 + i] = gslc_le32(nonce + 4 * i);
+    gslc_chacha_block(s, blk);
+    gslc_poly64_init(&st, blk);
+    gslc_poly64_padded(&st, aad.data, aad.len);
+    if (decrypt) gslc_poly64_padded(&st, data.data, data.len);
+    done = gslc_chacha20_blocks(key, 1, nonce, data);
+    s[12] = 1 + (uint32_t)(done / 64);
+    for (off = done; off < data.len; off += 64, s[12]++) {
+        uint8_t ks[64];
+        int64_t k, n = data.len - off < 64 ? data.len - off : 64;
+        gslc_chacha_block(s, ks);
+        for (k = 0; k < n; k++) data.data[off + k] ^= ks[k];
+    }
+    if (!decrypt) gslc_poly64_padded(&st, data.data, data.len);
+    gslc_poly64_tag(&st, blk, aad.len, data.len, tag);
     for (i = 0; i < 64; i++) blk[i] = 0;
     return 16;
 #else
