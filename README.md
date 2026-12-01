@@ -21,7 +21,7 @@ A program declares the package once, in its root file, and imports the
 modules it uses:
 
 ```goose
-import crypto from "SorinS/goose-crypto@v0.9.6";   // or a path: import crypto from "../goose-crypto.git";
+import crypto from "SorinS/goose-crypto@v0.9.8";   // or a path: import crypto from "../goose-crypto.git";
 import crypto.bignum.sha256;
 import crypto.x509;
 
@@ -30,7 +30,7 @@ fn main() {
 }
 ```
 
-The tag pins a release; use v0.9.6 or a later one (`git tag` lists them),
+The tag pins a release; use v0.9.8 or a later one (`git tag` lists them),
 or a commit by its full hash. A program that uses gslib declares this
 package too, at the version that gslib's release asks for: the compiler
 names the line to add when it is missing.

@@ -6,7 +6,7 @@ It is the base of [x509](../x509), and works as well for keys,
 CSRs, CMS or anything else in DER.
 
 ```goose
-import crypto from "SorinS/goose-crypto@v0.9.6";   // or a path to goose-crypto.git
+import crypto from "SorinS/goose-crypto@v0.9.8";   // or a path to goose-crypto.git
 import crypto.asn1;
 
 let ders, ok = asn1::pem_decode(text, "CERTIFICATE");

@@ -7,7 +7,7 @@
 // os::random_bytes. A program declares the package once and imports
 // the modules it uses; each keeps its own namespace:
 //
-//   import crypto from "SorinS/goose-crypto@v0.9.6";
+//   import crypto from "SorinS/goose-crypto@v0.9.8";
 //   import crypto.bignum.sha256;          // bignum::sha256, ...
 //   import crypto.tls.handshake;          // tls::client, tls::server, ...
 //
@@ -18,4 +18,4 @@
 
 namespace crypto;
 
-let VERSION: const u8[:] = "0.9.6";
+let VERSION: const u8[:] = "0.9.8";

@@ -39,7 +39,7 @@ reset, which can reach the peer before it has read the alert
   AES-CBC with HMAC.
 
 ```goose
-import crypto from "SorinS/goose-crypto@v0.9.6";   // or a path to goose-crypto.git
+import crypto from "SorinS/goose-crypto@v0.9.8";   // or a path to goose-crypto.git
 import crypto.tls;
 import crypto.tls.schedule;
 import crypto.tls.record;
