@@ -343,7 +343,7 @@ struct Conn {
     version: u16,                     // the version negotiated (0 until known)
     alert: u8,                        // the alert sent on failure, or received
     error: i64,                       // the x509 error behind a certificate alert
-    suite: Suite, sch: Schedule, th: TranscriptHash,
+    suite: Suite, sch: Schedule, th: Transcript,
     read: RecordKeys, write: RecordKeys, read_protected: bool, write_protected: bool,
     drbg_k: u8[32], drbg_v: u8[32],
     random: u8[32], session_id: u8[..32],
@@ -377,7 +377,7 @@ struct Conn {
     ech_ctx: bignum::HpkeContext, ech_kdf: u16, ech_aead: u16, ech_config_id: u8, ech_max_name: i64,
     ech_public_name: u8[..255], ech_enc: u8[..2048], outer_random: u8[32], ech_retry: u8[..8192],
     ech_retry_ok: bool,               // the public name's handshake succeeded: ech_retry is authenticated
-    th_inner: TranscriptHash,         // the client's inner transcript
+    th_inner: Transcript,             // the client's inner transcript
     // TLS 1.2: the client offers TLS 1.2 and 1.3, and its TLS 1.2 session;
     // the master secret, extended or not; the peer's random; the peer
     // supports secure renegotiation; a NewSessionTicket comes (the
@@ -1185,7 +1185,7 @@ fn hello_message(c: const Conn&, cfg: const ClientConfig&, sni: const u8[:], ran
 // The binder of a ClientHello that offers the session: over the
 // transcript so far (`prior`, after a HelloRetryRequest) and the
 // ClientHello up to its binders.
-fn set_binder(c: const Conn&, cfg: const ClientConfig&, msg: u8[>..]&, prior: const TranscriptHash&) {
+fn set_binder(c: const Conn&, cfg: const ClientConfig&, msg: u8[>..]&, prior: const Transcript&) {
     let st, oks = suite(cfg.session.suite);
     let hl = hash_len(st);
     var th = if c.hrr { prior } else { transcript(st.hash) };
