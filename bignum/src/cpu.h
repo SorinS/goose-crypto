@@ -46,6 +46,21 @@
 #define GSLC_STATIC static
 #endif
 
+/* The registers a kernel used, zeroed as it returns, so that the key
+   material it held does not stay there: on the kernels that hold keys,
+   where the compiler has the attribute (GCC 11 and clang 15 on). */
+#if defined(__has_attribute) && !defined(__TINYC__)
+#if __has_attribute(zero_call_used_regs)
+#define GSLC_ZERO_REGS __attribute__((zero_call_used_regs("used")))
+#endif
+#endif
+#ifndef GSLC_ZERO_REGS
+#define GSLC_ZERO_REGS
+#endif
+
+/* bignum's ct_zeroize (below), for the kernels' own wipes. */
+GSLC_STATIC GSLC_NOINLINE void gslc_zeroize(void *p, gs_i64 n);
+
 #if defined(__SIZEOF_INT128__) && !defined(__TINYC__)
 #define GSLC_HAVE_U128 1
 #else
@@ -300,7 +315,7 @@ GSLC_STATIC void gslc_aes_mix(uint8_t b[16], int inverse) {
 
 /* One round of either direction, as the x86 instruction: (Inv)ShiftRows
    and (Inv)SubBytes, (Inv)MixColumns unless last, then the key. */
-GSLC_STATIC GSLC_NOINLINE uint64_t gslc_aes_round_soft(uint64_t s0, uint64_t s1, uint64_t k0, uint64_t k1, gs_u64 *hi,
+GSLC_STATIC GSLC_NOINLINE GSLC_ZERO_REGS uint64_t gslc_aes_round_soft(uint64_t s0, uint64_t s1, uint64_t k0, uint64_t k1, gs_u64 *hi,
                                   int inverse, int last) {
     uint8_t a[16], b[16];
     int r, c;
@@ -318,13 +333,13 @@ GSLC_STATIC GSLC_NOINLINE uint64_t gslc_aes_round_soft(uint64_t s0, uint64_t s1,
         return l ^ k0;
     }
 }
-GSLC_STATIC GSLC_NOINLINE uint64_t gslc_aes_imc_soft(uint64_t s0, uint64_t s1, gs_u64 *hi) {
+GSLC_STATIC GSLC_NOINLINE GSLC_ZERO_REGS uint64_t gslc_aes_imc_soft(uint64_t s0, uint64_t s1, gs_u64 *hi) {
     uint8_t b[16];
     gslc_aes_unpack(b, s0, s1);
     gslc_aes_mix(b, 1);
     return gslc_aes_pack(b, hi);
 }
-GSLC_STATIC GSLC_NOINLINE uint64_t gslc_clmul_soft(uint64_t a, uint64_t b, gs_u64 *hi) {
+GSLC_STATIC GSLC_NOINLINE GSLC_ZERO_REGS uint64_t gslc_clmul_soft(uint64_t a, uint64_t b, gs_u64 *hi) {
     uint64_t lo = 0, h = 0;
     int i;
     for (i = 0; i < 64; i++) {
@@ -1085,12 +1100,12 @@ GSLC_STATIC GSLC_INLINE void gslc_ghash_reduce(uint64_t v0, uint64_t v1, uint64_
     return 16 * nb;
 
 #if defined(__GNUC__) || defined(__clang__)
-GSLC_STATIC __attribute__((target("avx,aes,pclmul"))) GSLC_NOINLINE gs_i64
+GSLC_STATIC __attribute__((target("avx,aes,pclmul"))) GSLC_NOINLINE GSLC_ZERO_REGS gs_i64
 gslc_gcm_blocks6_avx(gs_u64 *rk, gs_i64 rounds, uint8_t *ctr, gs_u64 *hp, gs_u64 *y, uint8_t *p, gs_i64 nb,
                      gs_i64 decrypt) {
     GSLC_X_BODY
 }
-GSLC_STATIC __attribute__((target("sse4.1,aes,pclmul"))) GSLC_NOINLINE gs_i64
+GSLC_STATIC __attribute__((target("sse4.1,aes,pclmul"))) GSLC_NOINLINE GSLC_ZERO_REGS gs_i64
 gslc_gcm_blocks6_sse(gs_u64 *rk, gs_i64 rounds, uint8_t *ctr, gs_u64 *hp, gs_u64 *y, uint8_t *p, gs_i64 nb,
                      gs_i64 decrypt) {
     GSLC_X_BODY
@@ -1116,7 +1131,7 @@ GSLC_STATIC int gslc_cpu_avx(void) {
 }
 #else
 /* MSVC: one build, VEX encodings where /arch says so. */
-GSLC_STATIC GSLC_NOINLINE gs_i64 gslc_gcm_blocks6_sse(gs_u64 *rk, gs_i64 rounds, uint8_t *ctr, gs_u64 *hp,
+GSLC_STATIC GSLC_NOINLINE GSLC_ZERO_REGS gs_i64 gslc_gcm_blocks6_sse(gs_u64 *rk, gs_i64 rounds, uint8_t *ctr, gs_u64 *hp,
                                                      gs_u64 *y, uint8_t *p, gs_i64 nb, gs_i64 decrypt) {
     GSLC_X_BODY
 }
@@ -1217,7 +1232,7 @@ GSLC_STATIC GSLC_INLINE uint64x2_t gslc_a_bswap(uint8x16_t v) {
                                                               (poly64_t)hp[3 * (p) + 2]))); \
     } while (0)
 
-GSLC_STATIC GSLC_NOINLINE gs_i64 gslc_gcm_blocks8_arm(gs_u64 *rk, gs_i64 rounds, uint8_t *ctr, gs_u64 *hp,
+GSLC_STATIC GSLC_NOINLINE GSLC_ZERO_REGS gs_i64 gslc_gcm_blocks8_arm(gs_u64 *rk, gs_i64 rounds, uint8_t *ctr, gs_u64 *hp,
                                                      gs_u64 *y, uint8_t *p, gs_i64 nb, gs_i64 decrypt) {
     gs_i64 n8 = nb / 8, k = nb % 8;
     uint32_t c = (uint32_t)ctr[12] << 24 | (uint32_t)ctr[13] << 16 | (uint32_t)ctr[14] << 8 | ctr[15];
@@ -1403,7 +1418,7 @@ GSLC_STATIC int gslc_cpu_avx2(void) {
         GSLC_CC_ST((d) + 32, _mm256_xor_si256(GSLC_CC_LD((d) + 32), _mm256_permute2x128_si256(q2, q3, sel))); \
     } while (0)
 
-GSLC_STATIC GSLC_CC_AVX2_TARGET GSLC_NOINLINE void
+GSLC_STATIC GSLC_CC_AVX2_TARGET GSLC_NOINLINE GSLC_ZERO_REGS void
 gslc_chacha20_avx2(const uint32_t *s, uint8_t *p, gs_i64 n8) {
     const __m256i rot16 = _mm256_set_epi8(13, 12, 15, 14, 9, 8, 11, 10, 5, 4, 7, 6, 1, 0, 3, 2,
                                           13, 12, 15, 14, 9, 8, 11, 10, 5, 4, 7, 6, 1, 0, 3, 2);
@@ -1485,7 +1500,7 @@ gslc_chacha20_avx2(const uint32_t *s, uint8_t *p, gs_i64 n8) {
 
 #define GSLC_CC_X(d, v) vst1q_u8((d), veorq_u8(vld1q_u8(d), vreinterpretq_u8_u32(v)))
 
-GSLC_STATIC GSLC_NOINLINE void gslc_chacha20_neon(const uint32_t *s, uint8_t *p, gs_i64 n4) {
+GSLC_STATIC GSLC_NOINLINE GSLC_ZERO_REGS void gslc_chacha20_neon(const uint32_t *s, uint8_t *p, gs_i64 n4) {
     static const uint8_t rot8_tab[16] = {3, 0, 1, 2, 7, 4, 5, 6, 11, 8, 9, 10, 15, 12, 13, 14};
     const uint8x16_t rot8 = vld1q_u8(rot8_tab);
     const uint32x4_t lanes = {0, 1, 2, 3};
@@ -1531,8 +1546,9 @@ GSLC_STATIC GSLC_NOINLINE void gslc_chacha20_neon(const uint32_t *s, uint8_t *p,
 #undef GSLC_CC_ROTN
 #endif
 
-GSLC_STATIC gs_i64 gslc_chacha20_blocks(uint8_t *key, gs_u32 counter, uint8_t *nonce, sl_u8 data) {
+GSLC_STATIC GSLC_ZERO_REGS gs_i64 gslc_chacha20_blocks(uint8_t *key, gs_u32 counter, uint8_t *nonce, sl_u8 data) {
     uint32_t s[16];
+    gs_i64 done = 0;
     int i;
     s[0] = 0x61707865; s[1] = 0x3320646e; s[2] = 0x79622d32; s[3] = 0x6b206574;
     for (i = 0; i < 8; i++) s[4 + i] = gslc_le32(key + 4 * i);
@@ -1541,16 +1557,16 @@ GSLC_STATIC gs_i64 gslc_chacha20_blocks(uint8_t *key, gs_u32 counter, uint8_t *n
 #if GSLC_CC_AVX2
     if (data.len >= 512 && gslc_cpu_avx2()) {
         gslc_chacha20_avx2(s, data.data, data.len / 512);
-        return data.len / 512 * 512;
+        done = data.len / 512 * 512;
     }
 #elif GSLC_CC_NEON
     if (data.len >= 256) {
         gslc_chacha20_neon(s, data.data, data.len / 256);
-        return data.len / 256 * 256;
+        done = data.len / 256 * 256;
     }
 #endif
-    (void)s;
-    return 0;
+    gslc_zeroize(s, sizeof(s));
+    return done;
 }
 
 /* The ChaCha20-Poly1305 tag (RFC 8439 2.8) of aad and ciphertext ct
@@ -1697,7 +1713,7 @@ GSLC_STATIC GSLC_INLINE void gslc_p_split(uint64_t h0, uint64_t h1, uint64_t h2,
 
 /* The vector loop over n (a multiple of 64, at least 128) bytes of whole
    blocks; st's h in and out, r^1 to r^4 in limbs from the caller. */
-GSLC_STATIC __attribute__((target("avx2"))) GSLC_NOINLINE void
+GSLC_STATIC __attribute__((target("avx2"))) GSLC_NOINLINE GSLC_ZERO_REGS void
 gslc_poly_avx2(uint64_t *h, const uint64_t rl[4][5], const uint8_t *p, int64_t n) {
     const __m256i m26 = _mm256_set1_epi64x(0x3ffffff), bit128 = _mm256_set1_epi64x(1 << 24);
     __m256i a0, a1, a2, a3, a4, m0, m1, m2, m3, m4;
@@ -1918,7 +1934,7 @@ GSLC_STATIC void gslc_poly64_tag(struct gslc_poly64 *st, const uint8_t *otk, gs_
 }
 #endif
 
-GSLC_STATIC gs_i64 gslc_chacha_poly_tag(uint8_t *otk, sl_u8 aad, sl_u8 ct, uint8_t *tag) {
+GSLC_STATIC GSLC_ZERO_REGS gs_i64 gslc_chacha_poly_tag(uint8_t *otk, sl_u8 aad, sl_u8 ct, uint8_t *tag) {
 #if GSLC_HAVE_U128
     struct gslc_poly st;
     uint8_t lens[16];
@@ -1953,6 +1969,7 @@ GSLC_STATIC gs_i64 gslc_chacha_poly_tag(uint8_t *otk, sl_u8 aad, sl_u8 ct, uint8
         tag[i] = (uint8_t)(g0 >> (8 * i));
         tag[8 + i] = (uint8_t)(g1 >> (8 * i));
     }
+    gslc_zeroize(&st, sizeof(st));
     return 16;
 #elif GSLC_POLY64
     struct gslc_poly64 st;
@@ -1960,6 +1977,7 @@ GSLC_STATIC gs_i64 gslc_chacha_poly_tag(uint8_t *otk, sl_u8 aad, sl_u8 ct, uint8
     gslc_poly64_padded(&st, aad.data, aad.len);
     gslc_poly64_padded(&st, ct.data, ct.len);
     gslc_poly64_tag(&st, otk, aad.len, ct.len, tag);
+    gslc_zeroize(&st, sizeof(st));
     return 16;
 #else
     (void)otk; (void)aad; (void)ct; (void)tag;
@@ -2031,7 +2049,7 @@ GSLC_STATIC gs_i64 gslc_chacha_poly_tag(uint8_t *otk, sl_u8 aad, sl_u8 ct, uint8
 /* n8 batches of 512 bytes at p: ChaCha20 from s (counter s[12]) and
    Poly1305 into st over the ciphertext, the 32 blocks of a batch spread
    over its ten double rounds. */
-GSLC_STATIC __attribute__((target("avx2,bmi2"))) GSLC_NOINLINE void
+GSLC_STATIC __attribute__((target("avx2,bmi2"))) GSLC_NOINLINE GSLC_ZERO_REGS void
 gslc_ccp_avx2(const uint32_t *s, struct gslc_poly *st, uint8_t *p, gs_i64 n8, int decrypt) {
     const __m256i rot16 = _mm256_set_epi8(13, 12, 15, 14, 9, 8, 11, 10, 5, 4, 7, 6, 1, 0, 3, 2,
                                           13, 12, 15, 14, 9, 8, 11, 10, 5, 4, 7, 6, 1, 0, 3, 2);
@@ -2120,7 +2138,7 @@ gslc_ccp_avx2(const uint32_t *s, struct gslc_poly *st, uint8_t *p, gs_i64 n8, in
 
 /* n4 batches of 256 bytes: four blocks in NEON lanes, the 16 Poly1305
    blocks of a batch spread over the ten double rounds. */
-GSLC_STATIC GSLC_NOINLINE void gslc_ccp_neon(const uint32_t *s, struct gslc_poly *st, uint8_t *p, gs_i64 n4,
+GSLC_STATIC GSLC_NOINLINE GSLC_ZERO_REGS void gslc_ccp_neon(const uint32_t *s, struct gslc_poly *st, uint8_t *p, gs_i64 n4,
                                             int decrypt) {
     static const uint8_t rot8_tab[16] = {3, 0, 1, 2, 7, 4, 5, 6, 11, 8, 9, 10, 15, 12, 13, 14};
     const uint8x16_t rot8 = vld1q_u8(rot8_tab);
@@ -2178,7 +2196,7 @@ GSLC_STATIC GSLC_NOINLINE void gslc_ccp_neon(const uint32_t *s, struct gslc_poly
 #undef GSLC_POLY_BLOCK
 #endif
 
-GSLC_STATIC gs_i64 gslc_chacha20_poly1305(uint8_t *key, uint8_t *nonce, sl_u8 aad, sl_u8 data, uint8_t *tag,
+GSLC_STATIC GSLC_ZERO_REGS gs_i64 gslc_chacha20_poly1305(uint8_t *key, uint8_t *nonce, sl_u8 aad, sl_u8 data, uint8_t *tag,
                                          gs_i64 decrypt) {
 #if GSLC_HAVE_U128
     uint32_t s[16];
@@ -2265,20 +2283,23 @@ lengths:
         t = (gslc_u128)g0 + gslc_le64(b0 + 16);
         g0 = (uint64_t)t;
         g1 = g1 + gslc_le64(b0 + 24) + (uint64_t)(t >> 64);
-        for (i = 0; i < 64; i++) b0[i] = 0;
+        gslc_zeroize(b0, sizeof(b0));
+        gslc_zeroize(s0, sizeof(s0));
     }
     for (i = 0; i < 8; i++) {
         tag[i] = (uint8_t)(g0 >> (8 * i));
         tag[8 + i] = (uint8_t)(g1 >> (8 * i));
     }
-    for (i = 0; i < 64; i++) blk[i] = 0;
+    gslc_zeroize(blk, sizeof(blk));
+    gslc_zeroize(s, sizeof(s));
+    gslc_zeroize(&st, sizeof(st));
     return 16;
 #elif GSLC_POLY64
     /* MSVC x64: the AVX2 kernel (gslc_chacha20_blocks) for whole batches
        and block by block for the rest, in a pass of its own; Poly1305 over
        the ciphertext before decrypting or after encrypting. */
     uint32_t s[16];
-    uint8_t blk[64];
+    uint8_t blk[64], ks[64];
     struct gslc_poly64 st;
     int64_t done, off;
     int i;
@@ -2293,14 +2314,16 @@ lengths:
     done = gslc_chacha20_blocks(key, 1, nonce, data);
     s[12] = 1 + (uint32_t)(done / 64);
     for (off = done; off < data.len; off += 64, s[12]++) {
-        uint8_t ks[64];
         int64_t k, n = data.len - off < 64 ? data.len - off : 64;
         gslc_chacha_block(s, ks);
         for (k = 0; k < n; k++) data.data[off + k] ^= ks[k];
     }
     if (!decrypt) gslc_poly64_padded(&st, data.data, data.len);
     gslc_poly64_tag(&st, blk, aad.len, data.len, tag);
-    for (i = 0; i < 64; i++) blk[i] = 0;
+    gslc_zeroize(blk, sizeof(blk));
+    gslc_zeroize(ks, sizeof(ks));
+    gslc_zeroize(s, sizeof(s));
+    gslc_zeroize(&st, sizeof(st));
     return 16;
 #else
     (void)key; (void)nonce; (void)aad; (void)data; (void)tag; (void)decrypt;
@@ -2459,7 +2482,7 @@ GSLC_STATIC int gslc_cpu_shax(void) {
         st[4] += e; st[5] += f; st[6] += g; st[7] += h;                                \
     }
 
-GSLC_STATIC GSLC_SHAX_TARGET GSLC_NOINLINE void gslc_sha256_x8(uint32_t *st, const uint8_t *p, gs_i64 nb) {
+GSLC_STATIC GSLC_SHAX_TARGET GSLC_NOINLINE GSLC_ZERO_REGS void gslc_sha256_x8(uint32_t *st, const uint8_t *p, gs_i64 nb) {
     __m256i w[64];
     uint32_t wk[64 * 8];
     const __m256i bs = _mm256_setr_epi8(3, 2, 1, 0, 7, 6, 5, 4, 11, 10, 9, 8, 15, 14, 13, 12,
@@ -2531,7 +2554,7 @@ GSLC_STATIC gs_i64 gslc_sha256_avx2(gs_u32 *st, sl_u8 p) {
 
 #define GSLC_ROTV64(x, n) _mm256_or_si256(_mm256_srli_epi64((x), (n)), _mm256_slli_epi64((x), 64 - (n)))
 
-GSLC_STATIC GSLC_SHAX_TARGET GSLC_NOINLINE void gslc_sha512_x4(uint64_t *st, const uint8_t *p, gs_i64 nb) {
+GSLC_STATIC GSLC_SHAX_TARGET GSLC_NOINLINE GSLC_ZERO_REGS void gslc_sha512_x4(uint64_t *st, const uint8_t *p, gs_i64 nb) {
     __m256i w[80];
     uint64_t wk[80 * 4];
     const __m256i bs = _mm256_setr_epi8(7, 6, 5, 4, 3, 2, 1, 0, 15, 14, 13, 12, 11, 10, 9, 8,
@@ -2608,7 +2631,7 @@ GSLC_STATIC gs_i64 gslc_sha512_avx2(gs_u64 *st, sl_u8 p) {
     }
 #define GSLC_S1_K(t) ((t) < 20 ? 0x5a827999u : (t) < 40 ? 0x6ed9eba1u : (t) < 60 ? 0x8f1bbcdcu : 0xca62c1d6u)
 
-GSLC_STATIC GSLC_SHAX_TARGET GSLC_NOINLINE void gslc_sha1_x8(uint32_t *st, const uint8_t *p, gs_i64 nb) {
+GSLC_STATIC GSLC_SHAX_TARGET GSLC_NOINLINE GSLC_ZERO_REGS void gslc_sha1_x8(uint32_t *st, const uint8_t *p, gs_i64 nb) {
     __m256i w[80];
     uint32_t wk[80 * 8];
     const __m256i bs = _mm256_setr_epi8(3, 2, 1, 0, 7, 6, 5, 4, 11, 10, 9, 8, 15, 14, 13, 12,
