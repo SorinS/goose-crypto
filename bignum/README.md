@@ -223,6 +223,15 @@ table by scanning all 16 entries, and `ct_mod_inv` (1/a mod an odd m by
 Möller's constant-time binary Euclid, GMP's `mpn_sec_invert`: 64 steps per
 limb whatever the values).
 
+`ct_zeroize(b)` sets a `u8[:]`, `u32[:]` or `u64[:]` to zero in a way the C
+compiler cannot remove: a plain loop over a local that is about to die is
+a dead store, and at -O2 clang drops it. It goes through the `cpu`
+module's C (memset and an empty assembly statement that may read the
+memory; volatile stores under MSVC and TinyCC). `aes_zeroize(k)` and
+`gcm_zeroize(g)` wipe an `Aes` key schedule and an `AesGcm`'s, with
+GHASH's powers of H. HMAC wipes its pads and inner hash with it, and TLS
+its key schedule, record keys and private keys when a connection ends.
+
 Every other module may call `BigInt` only on public values, and
 `scripts/ct_audit.py` (run by `run_tests.py`) holds the list of the
 functions that do, each with its reason; a new call fails it until it is
@@ -406,7 +415,7 @@ and `poly1305` one-shot or streaming. A message is at most
 `CHACHA20_POLY1305_MAX` bytes ((2^32 − 1) · 64, RFC 8439): encrypting more
 aborts and opening more fails. `chacha20_xor` aborts, before touching the
 data, if its 32-bit block counter would wrap; `chacha20_fits(counter, n)`
-says whether it would. In Goose, Poly1305 keeps three limbs of 44, 44
+says whether it would, and `chacha20_try_xor` returns false instead. In Goose, Poly1305 keeps three limbs of 44, 44
 and 42 bits (after poly1305-donna-64), and its final reduction is a
 masked select. Where the CPU allows, the C kernels of the `cpu` module
 (below) do the work: ChaCha20 eight blocks at once in AVX2, four in NEON,
@@ -481,7 +490,14 @@ does not decode), and `ed25519_verify_key(key, msg, sig)` verifies under it
 without decoding A again, as Rust's `VerifyingKey` does.
 Verification uses the cofactored equation
 [8]SB = [8]R + [8]kA. It rejects S ≥ L and non-canonical encodings of A
-and R. `ed25519_sign_ctx(seed, msg, ctx)` / `ed25519_verify_ctx` are
+and R. As RFC 8032 allows, it accepts a public key of small order, under
+which an R of small order and S = 0 verify any message.
+`ed25519_verify_strict(pk, msg, sig)` (and `ed25519_verify_key_strict`)
+is the check of libsodium and of dalek's `verify_strict`: A and R must
+not be of small order (`ed25519_public_key(pk).small_order` says whether
+a key is), and SB − kA must be R itself. Use it where every verifier has
+to agree on every signature, or a key an attacker picks must not verify
+anything. `ed25519_sign_ctx(seed, msg, ctx)` / `ed25519_verify_ctx` are
 Ed25519ctx, with a context of 1 to 255 bytes. `ed25519_sign_ph(seed,
 digest, ctx = "")` / `ed25519_verify_ph` are Ed25519ph. As in Go, they
 take the message's SHA-512 digest, not the message.
@@ -973,7 +989,9 @@ chunk by chunk, in quadratic time.
 - Compressed points are read on every curve but P-224 (P-224's
   square root would need Tonelli-Shanks). TLS 1.3 sends only uncompressed
   points; krb5's SPAKE sends compressed ones.
-- Secrets are not wiped from memory.
+- Wiping is what `ct_zeroize` covers (above): copies the C compiler keeps
+  in registers or spills to the stack are not scrubbed, and `BigInt`
+  values (public by the rule above) are never wiped.
 - This code has not been audited.
 
 ## Tests
