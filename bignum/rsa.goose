@@ -137,6 +137,52 @@ fn rsa_key_from_bytes(n: const u8[:], e: const u8[:], d: const u8[:], p: const u
     return rsa_key_from_limbs(nl, el, dl, pl, ql);
 }
 
+// A private key from n, e and d alone, for keys that come without their
+// primes (a JWK with only "n", "e" and "d", RFC 7518 §6.3.2): no CRT, so
+// each private operation is one exponentiation mod n, about four times
+// the CRT's work. e is needed for blinding and for the check of every
+// result. False when n and e are not a public key, d is not below n or is
+// too short, or d fails a test operation (not the inverse of e).
+fn rsa_key_from_nd(n, e, d) -> RsaPrivateKey, bool {
+    if n.neg || e.neg || d.neg {
+        return RsaPrivateKey { n: [], e: [], d: [], p: [], q: [], dp: [], dq: [], qinv: [] }, false;
+    }
+    return rsa_key_from_nd_limbs(n.mag, e.mag, d.mag);
+}
+
+fn rsa_key_from_bytes_nd(n: const u8[:], e: const u8[:], d: const u8[:]) -> RsaPrivateKey, bool {
+    let nl = be_limbs(n);
+    let el = be_limbs(e);
+    let dl = be_limbs(d);
+    return rsa_key_from_nd_limbs(nl, el, dl);
+}
+
+// Whether a key has its primes, and so a CRT (rsa_key_from_nd's have not):
+// PKCS #1 and OpenSSH need them to write the key.
+fn rsa_has_primes(key: const RsaPrivateKey&) -> bool { key.p.len > 0 }
+
+fn rsa_key_from_nd_limbs(n: const u32[:], e: const u32[:], d: const u32[:]) -> RsaPrivateKey, bool {
+    var k = RsaPrivateKey { n: [], e: [], d: [], p: [], q: [], dp: [], dq: [], qinv: [] };
+    let pub, ok = rsa_public_from(big_of(n), big_of(e));
+    if !ok { return k, false; }
+    let nl = pub.n.len;
+    var dn = zero_limbs(nl);
+    put_limbs(dn, d);
+    let good = ct_zero_above(d, nl) & ct_lt(dn, pub.n);
+    if good == 0 || ct_bit_len(dn) <= mag_bit_len(pub.n) / 2 { return k, false; }
+    for v in pub.n { k.n.push(v); }
+    for v in pub.e { k.e.push(v); }
+    for v in dn { k.d.push(v); }
+    for v in pub.r2 { k.r2.push(v); }
+    // One operation, checked against e, refuses a d that is not e's
+    // inverse (as rsa_key_from_limbs's pairwise test).
+    var c = zero_limbs(nl);
+    c[0] = 2;
+    var m = zero_limbs(nl);
+    if rsa_private_checked(k, m, c) == 0 { return k, false; }
+    return k, true;
+}
+
 // Big-endian bytes as limbs, every byte read: leading zero bytes (a DER
 // INTEGER's sign byte) give zero top limbs.
 fn be_limbs(b: const u8[:]) -> u32[>..] {
@@ -533,22 +579,11 @@ fn rsa_blind_inverse(rinv: u32[:], r: const u32[:], n: const u32[:], n0i: u32, r
 // if out^e == c, else 0 (a fault: out is then not to be released).
 fn rsa_private_checked(key, out: u32[:], c: const u32[:]) -> u32 {
     let nl = key.n.len;
-    let pl = key.p.len;
-    let ql = key.q.len;
     let n = key.n[..];
-    let p = key.p[..];
-    let q = key.q[..];
     let n0i = mont_m0i(n[0]);
-    let p0i = mont_m0i(p[0]);
-    let q0i = mont_m0i(q[0]);
     var r2n = zero_limbs(nl);
-    var r2p = zero_limbs(pl);
-    var r2q = zero_limbs(ql);
     r2_of(r2n, key.r2[..], n);
-    r2_of(r2p, key.r2p[..], p);
-    r2_of(r2q, key.r2q[..], q);
     var tn = zero_limbs(nl + 2);
-    var tp = zero_limbs(pl + 2);
 
     // Blinding: cb = c * r^e mod n for a random r, undone with 1/r at the
     // end (rsa_blind_inverse). (An r with no inverse shares a factor with
@@ -565,6 +600,38 @@ fn rsa_private_checked(key, out: u32[:], c: const u32[:]) -> u32 {
     var cb = zero_limbs(nl);
     mont_mul(tmp, c, re, n, n0i, tn);
     mont_mul(cb, tmp, r2n, n, n0i, tn);
+
+    var mb = zero_limbs(nl);
+    if key.p.len == 0 {
+        // A key without its primes (rsa_key_from_nd): cb^d mod n, about
+        // four times the work of the CRT.
+        mont_modexp(mb, cb, key.d[..], n, n0i, r2n);
+    } else {
+        rsa_crt(key, mb, cb);
+    }
+
+    // Unblind, then check m^e == c before letting m out.
+    mont_mul(tmp, mb, rinvl, n, n0i, tn);
+    mont_mul(out, tmp, r2n, n, n0i, tn);
+    var check = zero_limbs(nl);
+    mont_modexp_public(check, out, key.e[..], n, n0i, r2n);
+    return ct_eq(check, c);
+}
+
+// mb = cb^d mod n through the primes (Garner's CRT), cb < n at n's width.
+fn rsa_crt(key, mb: u32[:], cb: const u32[:]) {
+    let nl = key.n.len;
+    let pl = key.p.len;
+    let ql = key.q.len;
+    let p = key.p[..];
+    let q = key.q[..];
+    let p0i = mont_m0i(p[0]);
+    let q0i = mont_m0i(q[0]);
+    var r2p = zero_limbs(pl);
+    var r2q = zero_limbs(ql);
+    r2_of(r2p, key.r2p[..], p);
+    r2_of(r2q, key.r2q[..], q);
+    var tp = zero_limbs(pl + 2);
 
     // The two halves.
     var cp = zero_limbs(pl);
@@ -595,15 +662,7 @@ fn rsa_private_checked(key, out: u32[:], c: const u32[:]) -> u32 {
         carry = t >> 32;
     }
     // prod < n, so it fits n's width.
-    var mb = zero_limbs(nl);
     for i in nl { mb[i] = prod[i]; }
-
-    // Unblind, then check m^e == c before letting m out.
-    mont_mul(tmp, mb, rinvl, n, n0i, tn);
-    mont_mul(out, tmp, r2n, n, n0i, tn);
-    var check = zero_limbs(nl);
-    mont_modexp_public(check, out, key.e[..], n, n0i, r2n);
-    return ct_eq(check, c);
 }
 
 // The raw RSA functions on k-byte big-endian strings (k = rsa_size): x^e

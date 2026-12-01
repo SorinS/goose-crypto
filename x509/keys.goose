@@ -443,6 +443,7 @@ fn marshal_public_key(k: const PrivateKey&) -> u8[>..] {
 // RSAPrivateKey (MarshalPKCS1PrivateKey).
 fn marshal_pkcs1(k: const PrivateKey&) -> u8[>..] {
     assert(k.kind == KEY_RSA);
+    assert(bignum::rsa_has_primes(k.rsa));        // PKCS #1 holds the primes
     var body: u8[>..] = [];
     asn1::put_i64(body, 0);
     put_limbs_uint(body, k.rsa.n);

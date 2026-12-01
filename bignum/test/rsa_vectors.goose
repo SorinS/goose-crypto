@@ -72,6 +72,7 @@ fn rsa8192() {
 
 fn main() {
     var key = bignum::RsaPrivateKey { n: [], e: [], d: [], p: [], q: [], dp: [], dq: [], qinv: [] };
+    var nd = key;                                // the same key from n, e and d alone
     for line in split(embed_file("vectors/rsa.txt"), '\n') {
         let w = words(line);
         if w.len == 0 { continue; }
@@ -79,6 +80,11 @@ fn main() {
             let k, ok = bignum::rsa_key_from(num(w[2]), num(w[3]), num(w[4]), num(w[5]), num(w[6]));
             check(line, ok);
             key = k;
+            let kd, okd = bignum::rsa_key_from_nd(num(w[2]), num(w[3]), num(w[4]));
+            check("nd key", okd && !bignum::rsa_has_primes(kd) && bignum::rsa_has_primes(k));
+            nd = kd;
+            let kx, okx = bignum::rsa_key_from_nd(num(w[2]), num(w[3]), bignum::add(num(w[4]), bignum::one()));
+            check("nd key, wrong d", !okx);
             continue;
         }
         let pub = bignum::rsa_public(key);
@@ -89,6 +95,8 @@ fn main() {
                 let sig = unhex(w[3]);
                 let sg, oks = bignum::rsa_sign_pkcs1(key, msg, bits);
                 check(line, oks && sg == sig);
+                let sn, okn = bignum::rsa_sign_pkcs1(nd, msg, bits);
+                check("nd pkcs1", okn && sn == sig);
                 check(line, bignum::rsa_verify_pkcs1(pub, msg, sig, bits));
                 // The same signature under another hash does not verify.
                 check("pkcs1 other hash", !bignum::rsa_verify_pkcs1(pub, msg, sig, if bits == 256 { 384 } else { 256 }));
@@ -97,6 +105,8 @@ fn main() {
                 let sig = unhex(w[4]);
                 let sg, oks = bignum::rsa_sign_pss_with_salt(key, msg, salt, bits);
                 check(line, oks && sg == sig);
+                let sn, okn = bignum::rsa_sign_pss_with_salt(nd, msg, salt, bits);
+                check("nd pss", okn && sn == sig);
                 check(line, bignum::rsa_verify_pss(pub, msg, sig, salt.len, bits));
                 check("pss other hash", !bignum::rsa_verify_pss(pub, msg, sig, salt.len, if bits == 512 { 384 } else { 512 }));
                 let fresh, ok_fresh = bignum::rsa_sign_pss(key, msg, -1, bits);
@@ -139,6 +149,8 @@ fn main() {
             check(line, bignum::rsa_encrypt_oaep_with_seed(pub, msg, label, seed) == ct);
             let m, ok = bignum::rsa_decrypt_oaep(key, ct, label);
             check(line, ok && m == msg);
+            let mn, okn = bignum::rsa_decrypt_oaep(nd, ct, label);
+            check("nd oaep", okn && mn == msg);
             var other = copy(label);
             other.push(0x41);
             let m2, ok2 = bignum::rsa_decrypt_oaep(key, ct, other);

@@ -242,7 +242,7 @@ as Go's do.
 
 | Group | Functions |
 |---|---|
-| Keys | `rsa_generate(bits, e = 65537)` (1024 to 8192, a multiple of 64; e odd, 3 to 2^31 − 1), `rsa_key_from(n, e, d, p, q) -> key, bool`, `rsa_key_from_bytes(n, e, d, p, q)` (big-endian, as PKCS #1 holds them), `rsa_public_from(n, e) -> pub, bool` (n 1024 to 8192 bits, Go's limit for TLS peers' keys; e odd, 3 to 2^31 − 1, as in Go), `rsa_public(key)`, `rsa_bits`, `rsa_size` |
+| Keys | `rsa_generate(bits, e = 65537)` (1024 to 8192, a multiple of 64; e odd, 3 to 2^31 − 1), `rsa_key_from(n, e, d, p, q) -> key, bool`, `rsa_key_from_bytes(n, e, d, p, q)` (big-endian, as PKCS #1 holds them), `rsa_key_from_nd(n, e, d)` and `rsa_key_from_bytes_nd` (a key without its primes, such as a JWK with only n, e and d; `rsa_has_primes(key)` is false for it), `rsa_public_from(n, e) -> pub, bool` (n 1024 to 8192 bits, Go's limit for TLS peers' keys; e odd, 3 to 2^31 − 1, as in Go), `rsa_public(key)`, `rsa_bits`, `rsa_size` |
 | PKCS #1 v1.5 | `rsa_sign_pkcs1(key, msg, hash = 256) -> sig, bool`, `rsa_verify_pkcs1(pub, msg, sig, hash = 256)`; over a digest, `rsa_sign_pkcs1_digest(key, digest, hash = 256)` and `rsa_verify_pkcs1_digest(pub, digest, sig, hash = 256)` |
 | PSS | `rsa_sign_pss(key, msg, salt_len = -1, hash = 256) -> sig, bool`, `rsa_sign_pss_with_salt(key, msg, salt, hash = 256) -> sig, bool`, `rsa_verify_pss(pub, msg, sig, salt_len = -1, hash = 256)`; a salt_len of -1 means the hash's length; over a digest, `rsa_sign_pss_digest(key, digest, salt_len = -1, hash = 256)`, `rsa_sign_pss_digest_with_salt` and `rsa_verify_pss_digest(pub, digest, sig, salt_len = -1, hash = 256)` |
 | OAEP | `rsa_encrypt_oaep(pub, msg, label = "", hash = 256, mgf = 0)`, `rsa_encrypt_oaep_with_seed`, `rsa_decrypt_oaep(key, ct, label = "", hash = 256, mgf = 0) -> msg, bool`, `rsa_oaep_max(key, hash = 256)`; `mgf` names MGF1's hash when it is not the label's (Go's OAEPOptions.MGFHash) |
@@ -253,7 +253,9 @@ as Go's do.
 runs MGF1 on the same hash; OAEP does too unless `mgf` names another. A key is fixed-size limb
 arrays (`u32[..256]`, so at most 8192 bits), and every function that only
 needs the public half accepts a private key as well. The private operation
-works by CRT. It blinds its input with r^e for a random r (r and 1/r drawn
+works by CRT, or for a key without its primes by one exponentiation mod
+n, about four times slower (such a key signs and decrypts like any other,
+but cannot be written as PKCS #1 or an OpenSSH key). It blinds its input with r^e for a random r (r and 1/r drawn
 and computed in constant time), and checks the result against the public
 exponent before releasing it, so a fault in one CRT half cannot leak a
 prime. A result that fails the check is never released: signing then

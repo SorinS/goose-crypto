@@ -679,6 +679,7 @@ fn marshal_private_key(k: const PrivateKey&, passphrase: const u8[:] = "", ciphe
         put_string(p, k.public.point);
         put_mpint(p, k.key.ec_sk);
     } else {
+        assert(bignum::rsa_has_primes(k.key.rsa));    // OpenSSH's format holds the primes
         put_mpint(p, k.public.n);
         put_mpint(p, k.public.e);
         put_mpint(p, limbs_be(k.key.rsa.d));
