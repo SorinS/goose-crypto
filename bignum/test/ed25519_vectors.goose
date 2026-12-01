@@ -84,6 +84,8 @@ fn main() {
         let vk = bignum::ed25519_public_key(pk);
         check("verify with a decoded key", vk.ok && bignum::ed25519_verify_key(vk, msg, sig));
         check("decoded key, other message", !bignum::ed25519_verify_key(vk, other, sig));
+        check("strict: valid", bignum::ed25519_verify_strict(pk, msg, sig) && bignum::ed25519_verify_key_strict(vk, msg, sig));
+        check("strict: other message", !bignum::ed25519_verify_strict(pk, other, sig));
         var badr = copy(sig);
         badr[5] ^= 1;
         check("changed R", !bignum::ed25519_verify(pk, msg, badr));
@@ -292,6 +294,30 @@ fn main() {
         let vk = bignum::ed25519_public_key(pk);
         check("R + T: with a decoded key", bignum::ed25519_verify_key(vk, msg, sig));
         check("R + T: halves", halves_agree(pk, msg, sig));
+        check("R + T: strict refuses", !bignum::ed25519_verify_strict(pk, msg, sig));
+    }
+    // A small-order A with R of small order and S = 0 passes the cofactored
+    // check for any message ([8] of each is O); the strict one refuses it.
+    {
+        let orders = ["0100000000000000000000000000000000000000000000000000000000000000",
+                      "ecffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff7f",
+                      "0000000000000000000000000000000000000000000000000000000000000000",
+                      "0000000000000000000000000000000000000000000000000000000000000080",
+                      "c7176a703d4dd84fba3c0b760d10670f2a2053fa2c39ccc64ec7fd7792ac037a",
+                      "c7176a703d4dd84fba3c0b760d10670f2a2053fa2c39ccc64ec7fd7792ac03fa",
+                      "26e8958fc2b227b045c3f489f2ef98f0d5dfac05d3c63339b13802886d53fc05",
+                      "26e8958fc2b227b045c3f489f2ef98f0d5dfac05d3c63339b13802886d53fc85"];
+        for h in orders {
+            let a = unhex(h);
+            let key = bignum::ed25519_public_key(a);
+            check("small order: decodes and is flagged", key.ok && key.small_order);
+            var sig: u8[64] = [0; 64];
+            for i in 32 { sig[i] = a[i]; }
+            check("small order, S = 0: cofactored check accepts", bignum::ed25519_verify(a, "any message", sig));
+            check("small order, S = 0: strict refuses", !bignum::ed25519_verify_strict(a, "any message", sig));
+        }
+        let base_key = bignum::ed25519_public_key(bignum::ed25519_public(unhex(words(split(embed_file("vectors/ed25519.txt"), '\n')[0])[1])));
+        check("an ordinary key is not small order", base_key.ok && !base_key.small_order);
     }
     let seed, pk = bignum::ed25519_keypair();
     let s2 = bignum::ed25519_sign(seed, "fresh");

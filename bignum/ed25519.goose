@@ -1339,17 +1339,28 @@ fn sc_sub_vartime(a: const u64[4]&, b: const u64[4]&) -> u64[4] {
 // Go's ed25519.PublicKey is decoded per call but Rust's VerifyingKey is
 // not): the encoding, and the odd multiples of -A that verification adds.
 // ok is false for an encoding ed_decode refuses; nothing verifies then.
-struct Ed25519PublicKey { pk: u8[32], neg_a: EdCached[8], ok: bool }
+struct Ed25519PublicKey { pk: u8[32], neg_a: EdCached[8], ok: bool, small_order: bool }
+
+// Whether [8] p is the identity: p is one of the eight points of small
+// order, whose multiples never reach beyond them.
+fn ed_small_order(p: const EdPoint&) -> bool {
+    let p2 = ed_dbl(p);
+    let p4 = ed_dbl(p2);
+    let p8 = ed_dbl(p4);
+    let zero: u8[32] = [0; 32];
+    return fe_to_bytes(p8.x) == zero && fe_eq(p8.y, p8.z);
+}
 
 fn ed25519_public_key(pk: const u8[:]) -> Ed25519PublicKey {
     let id = EdCached { yp: fe_one(), ym: fe_one(), z: fe_one(), t2d: fe_zero() };
-    var key = Ed25519PublicKey { pk: [0; 32], neg_a: [id; 8], ok: false };
+    var key = Ed25519PublicKey { pk: [0; 32], neg_a: [id; 8], ok: false, small_order: false };
     if pk.len != 32 { return key; }
     let a, ok = ed_decode(pk);
     if !ok { return key; }
     for i in 32 { key.pk[i] = pk[i]; }
     let na = ed_neg(a);
     key.neg_a = ed_odd_multiples(na);
+    key.small_order = ed_small_order(a);
     key.ok = true;
     return key;
 }
@@ -1388,6 +1399,21 @@ fn ed_verify_key_dom(key: const Ed25519PublicKey&, dom: const u8[:], msg: const 
     return ed_check_full_vartime(k, key.neg_a, r, sig[32..]);
 }
 
+// The strict check, as libsodium's and dalek's verify_strict: A and R not
+// of small order, S < L, and [S]B - [k]A == R itself (cofactorless). It
+// refuses what the cofactored check lets through for small-order keys and
+// R, such as any message under a small-order A with S = 0.
+fn ed_verify_strict_key_dom(key: const Ed25519PublicKey&, dom: const u8[:], msg: const u8[:], sig: const u8[:]) -> bool {
+    if !key.ok || key.small_order || sig.len != 64 { return false; }
+    let r, okr = ed_decode(sig[..32]);
+    if !okr || ed_small_order(r) { return false; }
+    let s = le_limbs(sig[32..]);
+    if ct_lt(s, ED_L) == 0 { return false; }
+    let k = ed_hram(dom, sig[..32], key.pk, msg);
+    let q = ed_double_mul_tab_vartime(k, key.neg_a, sig[32..]);
+    return ed_encode(q)[..] == sig[..32];
+}
+
 fn ed_verify_dom(pk: const u8[:], dom: const u8[:], msg: const u8[:], sig: const u8[:]) -> bool {
     let key = ed25519_public_key(pk);
     return ed_verify_key_dom(key, dom, msg, sig);
@@ -1401,6 +1427,19 @@ fn ed25519_verify(pk: const u8[:], msg: const u8[:], sig: const u8[:]) -> bool {
 // again.
 fn ed25519_verify_key(key: const Ed25519PublicKey&, msg: const u8[:], sig: const u8[:]) -> bool {
     ed_verify_key_dom(key, "", msg, sig)
+}
+
+// RFC 8032's cofactored check, which ed25519_verify is, accepts what
+// batch verification would; ed25519_verify_strict is for where two
+// verifiers must agree on every signature, or a small-order key must not
+// verify anything.
+fn ed25519_verify_strict(pk: const u8[:], msg: const u8[:], sig: const u8[:]) -> bool {
+    let key = ed25519_public_key(pk);
+    return ed_verify_strict_key_dom(key, "", msg, sig);
+}
+
+fn ed25519_verify_key_strict(key: const Ed25519PublicKey&, msg: const u8[:], sig: const u8[:]) -> bool {
+    ed_verify_strict_key_dom(key, "", msg, sig)
 }
 
 fn ed25519_verify_ctx(pk: const u8[:], msg: const u8[:], sig: const u8[:], ctx: const u8[:]) -> bool {
