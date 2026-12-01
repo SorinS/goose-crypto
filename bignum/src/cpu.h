@@ -2710,26 +2710,28 @@ GSLC_STATIC GSLC_INLINE gs_u64 gslc_barrier64(gs_u64 v) {
 
 /* bignum's ct_scrub_stack: the n bytes of stack just below the caller set
    to zero, where the calls it has made, and that have returned, left their
-   locals and spills. One block from alloca rather than a chain of fixed
-   frames, which would leave the gaps between them unwiped. n is capped at
-   256 KiB, well inside a Goose thread's 8 MiB and Windows' 1 MiB main
-   thread. */
+   locals and spills. One block, from alloca (a variable-length array under
+   TinyCC), rather than a chain of fixed frames, which would leave the gaps
+   between them unwiped. n is capped at 256 KiB, well inside a Goose
+   thread's 8 MiB and Windows' 1 MiB main thread. */
 #if defined(_MSC_VER) && !defined(__clang__)
 #include <malloc.h>
 #define GSLC_ALLOCA _alloca
 #elif (defined(__GNUC__) || defined(__clang__)) && !defined(__TINYC__)
 #define GSLC_ALLOCA __builtin_alloca
-#elif defined(_WIN32)
-#include <malloc.h>
-#define GSLC_ALLOCA alloca
-#else
-#include <alloca.h>
-#define GSLC_ALLOCA alloca
 #endif
 GSLC_STATIC GSLC_NOINLINE void gslc_scrub_stack(gs_i64 n) {
     if (n <= 0) return;
     if (n > ((gs_i64)256 << 10)) n = (gs_i64)256 << 10;
+#ifdef GSLC_ALLOCA
     gslc_zeroize(GSLC_ALLOCA((size_t)n), n);
+#else
+    {
+        /* TinyCC (goose run): no alloca.h, but variable-length arrays. */
+        uint8_t block[n];
+        gslc_zeroize(block, n);
+    }
+#endif
 }
 
 #endif
