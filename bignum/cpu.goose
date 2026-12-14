@@ -1,11 +1,11 @@
-// bignum.cpu: the CPU's crypto and wide-arithmetic instructions, until
-// goose's std has them. These are the functions goose's
-// benchmark-crypto_instructions.patch and benchmark-limbs64.patch add to
-// std, with std's names and meaning, called here as cpu::aes_enc,
-// cpu::mul_wide and so on. Their C is src/cpu.h, a c_headers file of goose-crypto's,
-// so that it compiles into each program and inlines into the loops that
-// call it. When std has them, this module goes and the calls drop cpu::
-// (qualified, they cannot clash with std's in the meantime).
+// bignum.cpu: the CPU's crypto and wide-arithmetic instructions. goose
+// keeps these out of std, as a package's business (goose #576, #577), so
+// they live here, with the names and meaning those PRs gave them, called
+// as cpu::aes_enc, cpu::mul_wide and so on. Their C is src/cpu.h, a
+// c_headers file of goose-crypto's, whose small functions compile into
+// each program and inline into the loops that call them, and src/cpu.c,
+// which holds the kernels (the SHA functions, AES-GCM, ChaCha20 and
+// Poly1305) and, for goose run, everything natively compiled.
 //
 // A 128-bit block is a u64[2] holding its bytes 0-7 (little-endian) and
 // 8-15, as two 8-byte loads find them. aes_enc, aes_enc_last, aes_dec and
@@ -57,6 +57,13 @@ extern fn cpu_detail::xor_block(a: u64&, b: const u64&) = "gslc_xor_block";
 extern fn cpu_detail::load_block(p: const u8&, x: u64&) = "gslc_load_block";
 extern fn cpu_detail::store_block(p: u8&, x: const u64&) = "gslc_store_block";
 extern fn cpu_detail::clmul(a: u64, b: u64, hi: u64&) -> u64 = "gslc_clmul";
+// The portable AES round, InvMixColumns and carry-less product that the
+// instructions replace, which test/cpu.goose compares them with: declared
+// here so that goose run's table of the package's C functions has them.
+extern fn cpu_detail::aes_round_soft(s0: u64, s1: u64, k0: u64, k1: u64, hi: u64&, inverse: i32, last: i32) -> u64
+    = "gslc_aes_round_soft";
+extern fn cpu_detail::aes_imc_soft(s0: u64, s1: u64, hi: u64&) -> u64 = "gslc_aes_imc_soft";
+extern fn cpu_detail::clmul_soft(a: u64, b: u64, hi: u64&) -> u64 = "gslc_clmul_soft";
 extern fn cpu_detail::sha1_blocks(state: u32&, blocks: const u8[:]) = "gslc_sha1_blocks";
 extern fn cpu_detail::sha256_blocks(state: u32&, blocks: const u8[:]) = "gslc_sha256_blocks";
 extern fn cpu_detail::sha512_blocks(state: u64&, blocks: const u8[:]) = "gslc_sha512_blocks";
