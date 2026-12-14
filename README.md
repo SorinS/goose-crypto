@@ -42,9 +42,10 @@ are one identifier, so each library keeps its own (`bignum::`, `x509::`,
 <lib>.<m>;`, which the compiler resolves within the package. Only the
 modules a program imports are compiled.
 
-The only C is bignum's cpu module (`bignum/src/cpu.h`): the CPU's AES,
-carry-less multiply, SHA and 64-bit limb instructions, until goose's std
-has them, named in `crypto.build`.
+The only C is bignum's cpu module (`bignum/src/cpu.h` and `cpu.c`, named
+in `crypto.build`): the CPU's AES, carry-less multiply, SHA and 64-bit
+limb instructions, which goose leaves to packages, and the kernels built
+on them.
 
 ## Layout
 

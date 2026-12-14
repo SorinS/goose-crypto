@@ -701,13 +701,15 @@ public lengths, for TLS's CBC records (Lucky13), as OpenSSL's
 `hkdf_extract`, `hkdf_expand` and `hkdf` cover HKDF. TLS 1.3's HKDF-Expand-Label is a
 few lines on top of `hkdf_expand` and is not included.
 
-SHA-1, SHA-256 and SHA-512 compress on arm64's SHA instructions (its
-crypto extensions) where the CPU has them. x86-64's (SHA-NI) are not used
-yet: there, a message of eight blocks or more (four for SHA-512) goes
-through the `cpu` module's AVX2 kernels, a batch at a time, the batch's
-message schedules in vector lanes and then each block's rounds with
-BMI2's `rorx` and `andn`. On a Core i7-8700 (clang 17) that made SHA-1
-15% faster, SHA-256 13% and SHA-512 27%.
+SHA-1, SHA-256 and SHA-512 compress on the CPU's SHA instructions where
+it has them: arm64's (its crypto extensions), and for SHA-1 and SHA-256
+x86-64's SHA extensions (Intel from Goldmont and Ice Lake, AMD from Zen).
+Where x86-64 has none for the hash (for SHA-512, always), a message of
+eight blocks or more (four for SHA-512) goes through the `cpu` module's
+AVX2 kernels, a batch at a time, the batch's message schedules in vector
+lanes and then each block's rounds with BMI2's `rorx` and `andn`. On a
+Core i7-8700 (clang 17) that made SHA-1 15% faster, SHA-256 13% and
+SHA-512 27%.
 
 ### Go's x/crypto extras
 
@@ -769,20 +771,25 @@ ML-KEM forms copy out and wipe their own copies of the secrets.
 
 ### The CPU's instructions: the `cpu` module
 
-`cpu.goose` and `src/cpu.h` give this package what goose's std does not
-have yet: the AES rounds (`cpu::aes_enc` and kin), the carry-less multiply
-(`cpu::clmul`), the SHA compression functions (`cpu::sha256_blocks` and
-kin) and 64-bit limb arithmetic (`cpu::mul_wide`, `add_carry`,
-`sub_borrow`), with `cpu::hardware_aes()` and the others saying which the
-CPU has. They are C in a `c_headers` header, so that each call inlines
-into the loop that makes it, and `src/cpu.c` compiles the same for `goose
-run`; where the compiler or the CPU lacks an instruction, the same
-function is portable, constant-time C. When goose's std gains them, the
-module goes and the calls lose their `cpu::`.
+`cpu.goose`, `src/cpu.h` and `src/cpu.c` give this package the CPU
+instructions goose leaves to packages (goose #576 and #577 offered them
+to its std, which keeps them out so that programs without crypto do not
+compile them): the AES rounds (`cpu::aes_enc` and kin), the carry-less
+multiply (`cpu::clmul`), the SHA compression functions
+(`cpu::sha256_blocks` and kin) and 64-bit limb arithmetic
+(`cpu::mul_wide`, `add_carry`, `sub_borrow`), with `cpu::hardware_aes()`
+and the others saying which the CPU has. The small functions are C in a
+`c_headers` header, so that each call inlines into the loop that makes
+it. `src/cpu.c`, a `c_sources` file, holds the kernels below, and for
+`goose run` compiles everything natively, so that the JIT runs on the
+instructions too. Where the compiler or the CPU lacks an instruction, the
+same function is portable, constant-time C. x86-64 asks CPUID once.
+arm64 compilers that target the crypto extensions (Apple's default) use
+them outright; on Linux, whose default target lacks them, the C asks
+`getauxval` and reaches them through inline assembly.
 
 Its second half is whole algorithms in C, where single calls from Goose
-cannot keep the CPU's units busy, and stays when std has the
-instructions:
+cannot keep the CPU's units busy:
 
 - `cpu::gcm_blocks`: AES-GCM's bulk in one pass, the AES rounds of six
   counter blocks (eight on arm64) interleaved with the carry-less products

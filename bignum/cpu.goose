@@ -19,12 +19,14 @@
 // `blocks` (64, 64 and 128 bytes).
 //
 // hardware_aes() and the others say whether these are the instructions
-// (AES-NI and PCLMULQDQ on x86-64; AES, PMULL and SHA on arm64). Where they
-// are not (another CPU, TinyCC), they are portable C computing the same,
-// the AES rounds and clmul in constant time but slowly: hardware_aes() is
-// the test that picks between them and a bitsliced AES. xor_block,
-// load_block and store_block move blocks without splitting them into u64s,
-// which keeps them in vector registers for the rounds.
+// (AES-NI, PCLMULQDQ and, for SHA-1 and SHA-256, the SHA extensions on
+// x86-64; AES, PMULL and SHA on arm64, asked of Linux at run time where
+// the compiler does not target them). Where they are not (another CPU, or
+// a compiler the C has no path for), they are portable C computing the
+// same, the AES rounds and clmul in constant time but slowly:
+// hardware_aes() is the test that picks between them and a bitsliced AES.
+// xor_block, load_block and store_block move blocks without splitting them
+// into u64s, which keeps them in vector registers for the rounds.
 //
 // mul_hi(a, b) is the high half of the 128-bit product, mul_wide(a, b)
 // both halves (high, low); add_carry(a, b, c) is a + b + c with its carry
@@ -135,9 +137,9 @@ fn sub_borrow(a: u64, b: u64, c: u64) -> u64, u64 {
     return d, k;
 }
 
-// The second tier: whole algorithms in C (src/cpu.h's second half), where
-// single instructions called from Goose cannot keep the registers and
-// units busy enough. These stay when std gains the instructions.
+// The second tier: whole algorithms in C (src/cpu.h's second half,
+// compiled into src/cpu.c only), where single instructions called from
+// Goose cannot keep the registers and units busy enough.
 
 // AES-GCM's bulk in one pass: AES-CTR and GHASH interleaved, so that the
 // CPU's AES unit and its multiplier work at once. Over every whole 16-byte
