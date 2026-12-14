@@ -190,6 +190,8 @@ GSLC_STATIC uint64_t gslc_sub_borrow(uint64_t a, uint64_t b, uint64_t c, gs_u64 
      keeps the helpers from inlining into code built for the baseline) and
      MSVC (intrinsics), when CPUID reports AES-NI and PCLMULQDQ; the test
      is a const function, so the C compiler hoists it out of loops;
+   - x86-64's SHA extensions for SHA-1 and SHA-256, where CPUID reports
+     them (Intel from Goldmont and Ice Lake, AMD from Zen);
    - arm64 under GCC and clang when the compiler targets the crypto
      extensions (__ARM_FEATURE_AES, __ARM_FEATURE_SHA2, __ARM_FEATURE_SHA512:
      Apple's default target has all three), with no run-time test; and on
@@ -373,18 +375,30 @@ GSLC_STATIC GSLC_INLINE uint64x2_t gslc_a_sha512su1(uint64x2_t a, uint64x2_t b, 
 
 #if GSLC_CRYPTO_X86
 GSLC_STATIC GSLC_NOINLINE uint32_t gslc_crypto_detect(void) {
-    uint32_t c;
+    uint32_t c, top, b7 = 0, f;
 #if defined(__GNUC__) || defined(__clang__)
     uint32_t a, b, d;
+    __asm__("cpuid" : "=a"(top), "=b"(b), "=c"(c), "=d"(d) : "a"(0), "c"(0));
+    if (top >= 7) __asm__("cpuid" : "=a"(a), "=b"(b7), "=c"(c), "=d"(d) : "a"(7), "c"(0));
     __asm__("cpuid" : "=a"(a), "=b"(b), "=c"(c), "=d"(d) : "a"(1), "c"(0));
 #else
     int r[4];
+    __cpuid(r, 0);
+    top = (uint32_t)r[0];
+    if (top >= 7) {
+        __cpuidex(r, 7, 0);
+        b7 = (uint32_t)r[1];
+    }
     __cpuid(r, 1);
     c = (uint32_t)r[2];
 #endif
-    /* AES-NI (bit 25) and PCLMULQDQ (bit 1) both, or neither; and SSE4.1
-       (bit 19), which the GCM kernel also takes, as bit 6. */
-    return (((c >> 25) & (c >> 1) & 1) ? 3u : 0u) | (((c >> 19) & 1) ? 64u : 0u);
+    /* AES-NI (bit 25) and PCLMULQDQ (bit 1) both, or neither; SSE4.1 (bit
+       19), which the GCM kernel also takes, as bit 6; and the SHA
+       extensions (leaf 7, EBX bit 29), with the SSSE3 (bit 9) and SSE4.1
+       their code takes, as SHA-1 and SHA-256 (bits 2 and 3). */
+    f = (((c >> 25) & (c >> 1) & 1) ? 3u : 0u) | (((c >> 19) & 1) ? 64u : 0u);
+    if (((b7 >> 29) & 1) && ((c >> 9) & 1) && ((c >> 19) & 1)) f |= 12u;
+    return f;
 }
 
 /* Detected at the first call and kept: every thread computes the same, so
@@ -1054,6 +1068,114 @@ GSLC_STATIC void gslc_sha512_arm(uint64_t h[8], const uint8_t *p, int64_t n) {
 #undef GSLC_SHA512_STEP
 #endif
 
+#if GSLC_CRYPTO_X86
+/* SHA-1 and SHA-256 on x86's SHA extensions (Intel from Goldmont and Ice
+   Lake, AMD from Zen), Intel's arrangement of them (Gulley et al., "Intel
+   SHA Extensions", 2013). SHA-256: the state as ABEF and CDGH, two rounds
+   a sha256rnds2, the message schedule four words at a time (sha256msg1,
+   then sha256msg2 with the words seven back added between). SHA-1: ABCD
+   and E, four rounds a sha1rnds4 whose immediate picks the round function,
+   E carried into the next four by sha1nexte, the schedule by sha1msg1, an
+   XOR and sha1msg2. */
+#if defined(__GNUC__) || defined(__clang__)
+#include <immintrin.h>
+#define GSLC_SHANI_FN __attribute__((target("sha,sse4.1")))
+#else
+#define GSLC_SHANI_FN
+#endif
+/* Block p's 16 bytes from i * 16, as the kernel's byte order wants them. */
+#define GSLC_SHANI_LD(i) _mm_shuffle_epi8(_mm_loadu_si128((const __m128i *)(const void *)(p + 16 * (i))), bswap)
+/* Rounds 4 g to 4 g + 3 of SHA-256 on words w, plus their constants: two
+   a sha256rnds2, the second on the upper half. */
+#define GSLC_S256N_R(w, g)                                                                    \
+    k = _mm_add_epi32(w, _mm_loadu_si128((const __m128i *)(const void *)(gslc_sha256_k + 4 * (g)))); \
+    s1 = _mm_sha256rnds2_epu32(s1, s0, k);                                                    \
+    s0 = _mm_sha256rnds2_epu32(s0, s1, _mm_shuffle_epi32(k, 0x0e));
+/* The next four words into a, the oldest of the last 16 in a, b, c, d. */
+#define GSLC_S256N_W(a, b, c, d) \
+    a = _mm_sha256msg2_epu32(_mm_add_epi32(_mm_sha256msg1_epu32(a, b), _mm_alignr_epi8(d, c, 4)), d);
+#define GSLC_S256N_G4(g)                                            \
+    GSLC_S256N_W(m0, m1, m2, m3) GSLC_S256N_R(m0, g)                 \
+    GSLC_S256N_W(m1, m2, m3, m0) GSLC_S256N_R(m1, (g) + 1)           \
+    GSLC_S256N_W(m2, m3, m0, m1) GSLC_S256N_R(m2, (g) + 2)           \
+    GSLC_S256N_W(m3, m0, m1, m2) GSLC_S256N_R(m3, (g) + 3)
+GSLC_STATIC GSLC_SHANI_FN GSLC_NOINLINE GSLC_ZERO_REGS void gslc_sha256_shani(uint32_t h[8], const uint8_t *p,
+                                                                             int64_t n) {
+    const __m128i bswap = _mm_set_epi64x(0x0c0d0e0f08090a0bLL, 0x0405060700010203LL);
+    __m128i s0, s1, t, m0, m1, m2, m3, k;
+    t = _mm_loadu_si128((const __m128i *)(const void *)h);           /* DCBA */
+    s1 = _mm_loadu_si128((const __m128i *)(const void *)(h + 4));    /* HGFE */
+    t = _mm_shuffle_epi32(t, 0xb1);                                   /* CDAB */
+    s1 = _mm_shuffle_epi32(s1, 0x1b);                                 /* EFGH */
+    s0 = _mm_alignr_epi8(t, s1, 8);                                   /* ABEF */
+    s1 = _mm_blend_epi16(s1, t, 0xf0);                                /* CDGH */
+    for (; n >= 64; n -= 64, p += 64) {
+        __m128i abef = s0, cdgh = s1;
+        m0 = GSLC_SHANI_LD(0);
+        m1 = GSLC_SHANI_LD(1);
+        m2 = GSLC_SHANI_LD(2);
+        m3 = GSLC_SHANI_LD(3);
+        GSLC_S256N_R(m0, 0) GSLC_S256N_R(m1, 1) GSLC_S256N_R(m2, 2) GSLC_S256N_R(m3, 3)
+        GSLC_S256N_G4(4) GSLC_S256N_G4(8) GSLC_S256N_G4(12)
+        s0 = _mm_add_epi32(s0, abef);
+        s1 = _mm_add_epi32(s1, cdgh);
+    }
+    t = _mm_shuffle_epi32(s0, 0x1b);                                  /* FEBA */
+    s1 = _mm_shuffle_epi32(s1, 0xb1);                                 /* DCHG */
+    s0 = _mm_blend_epi16(t, s1, 0xf0);                                /* DCBA */
+    s1 = _mm_alignr_epi8(s1, t, 8);                                   /* HGFE */
+    _mm_storeu_si128((__m128i *)(void *)h, s0);
+    _mm_storeu_si128((__m128i *)(void *)(h + 4), s1);
+}
+#undef GSLC_S256N_G4
+#undef GSLC_S256N_W
+#undef GSLC_S256N_R
+
+/* The next four words of SHA-1 into a, the oldest of the last 16 in a, b,
+   c, d. */
+#define GSLC_S1N_W(a, b, c, d) a = _mm_sha1msg2_epu32(_mm_xor_si128(_mm_sha1msg1_epu32(a, b), c), d);
+/* Four rounds of SHA-1 with round function f on words w: E, in ea,
+   through sha1nexte, and ABCD as they start into eb, for the next four's
+   E. */
+#define GSLC_S1N_R(ea, eb, w, f)     \
+    ea = _mm_sha1nexte_epu32(ea, w); \
+    eb = abcd;                       \
+    abcd = _mm_sha1rnds4_epu32(abcd, ea, f);
+#define GSLC_S1N_G4(f0, f1, f2, f3)                       \
+    GSLC_S1N_W(m0, m1, m2, m3) GSLC_S1N_R(e0, e1, m0, f0) \
+    GSLC_S1N_W(m1, m2, m3, m0) GSLC_S1N_R(e1, e0, m1, f1) \
+    GSLC_S1N_W(m2, m3, m0, m1) GSLC_S1N_R(e0, e1, m2, f2) \
+    GSLC_S1N_W(m3, m0, m1, m2) GSLC_S1N_R(e1, e0, m3, f3)
+GSLC_STATIC GSLC_SHANI_FN GSLC_NOINLINE GSLC_ZERO_REGS void gslc_sha1_shani(uint32_t h[5], const uint8_t *p,
+                                                                           int64_t n) {
+    const __m128i bswap = _mm_set_epi64x(0x0001020304050607LL, 0x08090a0b0c0d0e0fLL);
+    __m128i abcd, e0, e1, m0, m1, m2, m3;
+    abcd = _mm_shuffle_epi32(_mm_loadu_si128((const __m128i *)(const void *)h), 0x1b);
+    e0 = _mm_set_epi32((int)h[4], 0, 0, 0);
+    for (; n >= 64; n -= 64, p += 64) {
+        __m128i abcd0 = abcd, e00 = e0;
+        m0 = GSLC_SHANI_LD(0);
+        m1 = GSLC_SHANI_LD(1);
+        m2 = GSLC_SHANI_LD(2);
+        m3 = GSLC_SHANI_LD(3);
+        /* Rounds 0 to 3 take E plus the words as they are. */
+        e0 = _mm_add_epi32(e0, m0);
+        e1 = abcd;
+        abcd = _mm_sha1rnds4_epu32(abcd, e0, 0);
+        GSLC_S1N_R(e1, e0, m1, 0) GSLC_S1N_R(e0, e1, m2, 0) GSLC_S1N_R(e1, e0, m3, 0)
+        GSLC_S1N_G4(0, 1, 1, 1) GSLC_S1N_G4(1, 1, 2, 2) GSLC_S1N_G4(2, 2, 2, 3) GSLC_S1N_G4(3, 3, 3, 3)
+        e0 = _mm_sha1nexte_epu32(e0, e00);
+        abcd = _mm_add_epi32(abcd, abcd0);
+    }
+    _mm_storeu_si128((__m128i *)(void *)h, _mm_shuffle_epi32(abcd, 0x1b));
+    h[4] = (uint32_t)_mm_extract_epi32(e0, 3);
+}
+#undef GSLC_S1N_G4
+#undef GSLC_S1N_R
+#undef GSLC_S1N_W
+#undef GSLC_SHANI_LD
+#endif
+
 /* std's sha1_blocks, sha256_blocks and sha512_blocks: the state goes
    through a local copy, since a Goose array may lie at any address. */
 GSLC_STATIC void gslc_sha1_blocks(gs_u32 *st, sl_u8 p) {
@@ -1062,6 +1184,9 @@ GSLC_STATIC void gslc_sha1_blocks(gs_u32 *st, sl_u8 p) {
     for (i = 0; i < 5; i++) h[i] = st[i];
 #if GSLC_CRYPTO_ARM && GSLC_ARM_SHA2
     if (gslc_cpu_crypto() & 4) gslc_sha1_arm(h, p.data, p.len);
+    else gslc_sha1_soft(h, p.data, p.len);
+#elif GSLC_CRYPTO_X86
+    if (gslc_cpu_crypto() & 4) gslc_sha1_shani(h, p.data, p.len);
     else gslc_sha1_soft(h, p.data, p.len);
 #else
     gslc_sha1_soft(h, p.data, p.len);
@@ -1074,6 +1199,9 @@ GSLC_STATIC void gslc_sha256_blocks(gs_u32 *st, sl_u8 p) {
     for (i = 0; i < 8; i++) h[i] = st[i];
 #if GSLC_CRYPTO_ARM && GSLC_ARM_SHA2
     if (gslc_cpu_crypto() & 8) gslc_sha256_arm(h, p.data, p.len);
+    else gslc_sha256_soft(h, p.data, p.len);
+#elif GSLC_CRYPTO_X86
+    if (gslc_cpu_crypto() & 8) gslc_sha256_shani(h, p.data, p.len);
     else gslc_sha256_soft(h, p.data, p.len);
 #else
     gslc_sha256_soft(h, p.data, p.len);
