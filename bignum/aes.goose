@@ -1068,6 +1068,7 @@ inline fn aes_hw_decrypt8(rk: const u64[2][15]&, rounds: i64, b0: u64[2]&, b1: u
 // keys are copied to a local first: read through k, clang would reload
 // them after every store to data, which might overlap them.
 fn aes_hw_ctr_xor(k: const Aes&, cb: u8[:], data: u8[:], low32: bool) {
+    if cpu::aes_modes() && cpu::aes_ctr_mode(k.ek, k.rounds, cb, data, low32) == data.len { return; }
     let rk = k.ek;
     let rounds = k.rounds;
     var hi = byte_swap(aes_ld64(cb, 0));

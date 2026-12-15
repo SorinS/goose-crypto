@@ -307,8 +307,11 @@ fn xts_crypt_impl(k1: const Aes&, k2: const Aes&, sector: u64, data: u8[:], decr
 }
 
 // The modes on the CPU's AES instructions (aes.goose's aes_hw_*), for keys
-// that aes_init gave them. CBC decryption, CFB decryption and XTS run
-// eight blocks to a pass, a short last pass on a copy padded to eight.
+// that aes_init gave them. Where cpu::aes_modes() says the rounds cannot
+// inline here (goose run, arm64 Linux's run-time path), each hands all of
+// data to its C kernel (cpu::aes_cbc_encrypt_mode and kin) first. CBC
+// decryption, CFB decryption and XTS run eight blocks to a pass, a short
+// last pass on a copy padded to eight.
 //
 // CBC encryption, CFB encryption and OFB are chains: each block's input
 // needs the block before. Their speed is the latency of the chain, so
@@ -324,6 +327,7 @@ fn xts_crypt_impl(k1: const Aes&, k2: const Aes&, sector: u64, data: u8[:], decr
 // the folded keys come from k (lk) or a variable carried from the pass
 // before, where clang cannot regroup their XORs with the chain's.
 fn aes_hw_cbc_encrypt(k: const Aes&, iv: const u8[:], data: u8[:]) {
+    if cpu::aes_modes() && cpu::aes_cbc_encrypt_mode(k.ek, k.rounds, iv, data) == data.len { return; }
     let kf = cpu::hardware_aes_key_first();
     if k.rounds == 10 { if kf { aes_hw_cbc_encrypt_r(k, iv, data, 10, true); } else { aes_hw_cbc_encrypt_r(k, iv, data, 10, false); } }
     else if k.rounds == 12 { if kf { aes_hw_cbc_encrypt_r(k, iv, data, 12, true); } else { aes_hw_cbc_encrypt_r(k, iv, data, 12, false); } }
@@ -360,6 +364,7 @@ inline fn aes_hw_cbc_encrypt_r(k: const Aes&, iv: const u8[:], data: u8[:], roun
 }
 
 fn aes_hw_cfb_encrypt(k: const Aes&, iv: const u8[:], data: u8[:]) {
+    if cpu::aes_modes() && cpu::aes_cfb_mode(k.ek, k.rounds, iv, data, false) == data.len { return; }
     let kf = cpu::hardware_aes_key_first();
     if k.rounds == 10 { if kf { aes_hw_cfb_encrypt_r(k, iv, data, 10, true); } else { aes_hw_cfb_encrypt_r(k, iv, data, 10, false); } }
     else if k.rounds == 12 { if kf { aes_hw_cfb_encrypt_r(k, iv, data, 12, true); } else { aes_hw_cfb_encrypt_r(k, iv, data, 12, false); } }
@@ -407,6 +412,7 @@ inline fn aes_hw_cfb_encrypt_r(k: const Aes&, iv: const u8[:], data: u8[:], roun
 }
 
 fn aes_hw_ofb_xor(k: const Aes&, iv: const u8[:], data: u8[:]) {
+    if cpu::aes_modes() && cpu::aes_ofb_mode(k.ek, k.rounds, iv, data) == data.len { return; }
     let kf = cpu::hardware_aes_key_first();
     if k.rounds == 10 { if kf { aes_hw_ofb_xor_r(k, iv, data, 10, true); } else { aes_hw_ofb_xor_r(k, iv, data, 10, false); } }
     else if k.rounds == 12 { if kf { aes_hw_ofb_xor_r(k, iv, data, 12, true); } else { aes_hw_ofb_xor_r(k, iv, data, 12, false); } }
@@ -476,6 +482,7 @@ inline fn aes_hw_cbc_decrypt8(rk: const u64[2][15]&, rounds: i64, d: u8[:], prev
 }
 
 fn aes_hw_cbc_decrypt(k: const Aes&, iv: const u8[:], data: u8[:]) {
+    if cpu::aes_modes() && cpu::aes_cbc_decrypt_mode(k.dk, k.rounds, iv, data) == data.len { return; }
     let rk = k.dk;
     let rounds = k.rounds;
     var prev = aes_ld128(iv, 0);
@@ -519,6 +526,7 @@ inline fn aes_hw_cfb_decrypt8(rk: const u64[2][15]&, rounds: i64, d: u8[:], prev
 }
 
 fn aes_hw_cfb_decrypt(k: const Aes&, iv: const u8[:], data: u8[:]) {
+    if cpu::aes_modes() && cpu::aes_cfb_mode(k.ek, k.rounds, iv, data, true) == data.len { return; }
     let rk = k.ek;
     let rounds = k.rounds;
     var prev = aes_ld128(iv, 0);
@@ -562,6 +570,9 @@ inline fn aes_hw_xts8(rk: const u64[2][15]&, rounds: i64, d: u8[:], tw0: u64[2],
 // a copy padded to eight blocks.
 fn aes_hw_xts(k1: const Aes&, k2: const Aes&, sector: u64, data: u8[:], decrypt: bool) {
     var t0, t1 = aes_encrypt_words(k2, sector, 0);
+    if cpu::aes_modes() && cpu::aes_xts_mode(if decrypt { k1.dk } else { k1.ek }, k1.rounds, t0, t1, data, decrypt) == data.len {
+        return;
+    }
     let rk = if decrypt { k1.dk } else { k1.ek };
     let rounds = k1.rounds;
     var off = 0;

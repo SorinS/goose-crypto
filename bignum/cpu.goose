@@ -158,6 +158,49 @@ fn gcm_blocks(rk: const u64[2][15]&, rounds: i64, ctr: u8[16]&, hp: const u64[24
     return cpu_detail::gcm_blocks(rk[0][0], rounds, ctr[0], hp[0], y[0], data, if decrypt { 1 } else { 0 });
 }
 
+// The AES modes whole (CTR, CBC, CFB, OFB, XTS), the bytes modes.goose and
+// aes.goose give, partial last blocks included: each returns the bytes
+// done, all of data, or 0 where the CPU has no AES instructions, the
+// caller then taking its own. rk is Aes.ek, or Aes.dk to decrypt CBC and
+// XTS; the CTR counter block cb is left at the next unused value.
+// aes_modes() says whether the modes should take them: under goose run,
+// where a round is a call into the package's library, and on arm64 Linux's
+// run-time path, where the compiler cannot fold a key through the
+// assembly into the next round. Elsewhere the rounds inline into
+// modes.goose's loops, which are as fast.
+extern fn cpu_detail::aes_modes() -> i64 = "gslc_aes_modes";
+extern fn cpu_detail::aes_ctr_mode(rk: const u64&, rounds: i64, cb: u8&, data: u8[:], low32: i64) -> i64
+    = "gslc_aes_ctr_mode";
+extern fn cpu_detail::aes_cbc_enc_mode(rk: const u64&, rounds: i64, iv: const u8&, data: u8[:]) -> i64
+    = "gslc_aes_cbc_enc_mode";
+extern fn cpu_detail::aes_cbc_dec_mode(rk: const u64&, rounds: i64, iv: const u8&, data: u8[:]) -> i64
+    = "gslc_aes_cbc_dec_mode";
+extern fn cpu_detail::aes_cfb_mode(rk: const u64&, rounds: i64, iv: const u8&, data: u8[:], decrypt: i64) -> i64
+    = "gslc_aes_cfb_mode";
+extern fn cpu_detail::aes_ofb_mode(rk: const u64&, rounds: i64, iv: const u8&, data: u8[:]) -> i64
+    = "gslc_aes_ofb_mode";
+extern fn cpu_detail::aes_xts_mode(rk: const u64&, rounds: i64, t0: u64, t1: u64, data: u8[:], decrypt: i64) -> i64
+    = "gslc_aes_xts_mode";
+fn aes_modes() -> bool { cpu_detail::aes_modes() != 0 }
+fn aes_ctr_mode(rk: const u64[2][15]&, rounds: i64, cb: u8[:], data: u8[:], low32: bool) -> i64 {
+    return cpu_detail::aes_ctr_mode(rk[0][0], rounds, cb[0], data, if low32 { 1 } else { 0 });
+}
+fn aes_cbc_encrypt_mode(rk: const u64[2][15]&, rounds: i64, iv: const u8[:], data: u8[:]) -> i64 {
+    return cpu_detail::aes_cbc_enc_mode(rk[0][0], rounds, iv[0], data);
+}
+fn aes_cbc_decrypt_mode(dk: const u64[2][15]&, rounds: i64, iv: const u8[:], data: u8[:]) -> i64 {
+    return cpu_detail::aes_cbc_dec_mode(dk[0][0], rounds, iv[0], data);
+}
+fn aes_cfb_mode(rk: const u64[2][15]&, rounds: i64, iv: const u8[:], data: u8[:], decrypt: bool) -> i64 {
+    return cpu_detail::aes_cfb_mode(rk[0][0], rounds, iv[0], data, if decrypt { 1 } else { 0 });
+}
+fn aes_ofb_mode(rk: const u64[2][15]&, rounds: i64, iv: const u8[:], data: u8[:]) -> i64 {
+    return cpu_detail::aes_ofb_mode(rk[0][0], rounds, iv[0], data);
+}
+fn aes_xts_mode(rk: const u64[2][15]&, rounds: i64, t0: u64, t1: u64, data: u8[:], decrypt: bool) -> i64 {
+    return cpu_detail::aes_xts_mode(rk[0][0], rounds, t0, t1, data, if decrypt { 1 } else { 0 });
+}
+
 // ChaCha20's keystream XORed into data in place, from block `counter`,
 // many blocks at once (eight in AVX2 registers, four in NEON): over the
 // whole batches of data (512 or 256 bytes). Returns the bytes done, or 0

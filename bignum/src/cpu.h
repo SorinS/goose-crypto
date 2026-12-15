@@ -1711,6 +1711,498 @@ GSLC_STATIC gs_i64 gslc_gcm_blocks(gs_u64 *rk, gs_i64 rounds, uint8_t *ctr, gs_u
 }
 
 
+/* The AES modes whole: CTR (the counter as a 128-bit number, or its low 32
+   bits alone), CBC, CFB, OFB and XTS, the bytes modes.goose and aes.goose
+   give, partial last blocks included. Each returns the bytes it processed,
+   all of data, or 0 where the CPU has no AES instructions (modes.goose
+   then takes its own path). Eight blocks a pass where the mode allows (CTR,
+   CBC and CFB decryption, XTS), a round key loaded once for the eight. The
+   chains (CBC and CFB encryption, OFB) keep only the rounds on their
+   critical path, as modes.goose does: on x86 the next block's input goes
+   into AESENCLAST's key; on arm64 a block carries its state before the last
+   key, and the next takes that key, folded with its own, in its first AESE.
+
+   gslc_aes_modes says whether modes.goose takes them: where its own loops
+   cannot inline the rounds, under goose run (cpu.c's copy, called across
+   the JIT's library boundary) and on arm64 Linux's run-time path (the
+   compiler cannot fold a key into the next AESE through assembly).
+   Elsewhere modes.goose's loops are as fast and stay; GSLC_MODE_KERNELS
+   takes the kernels there too, for tests and timing. */
+GSLC_STATIC GSLC_INLINE gs_i64 gslc_aes_modes(void) {
+#if defined(GSLC_EXTERNAL) || GSLC_ARM_HWCAP || defined(GSLC_MODE_KERNELS)
+    return (gs_i64)(gslc_cpu_crypto() & 1);
+#else
+    return 0;
+#endif
+}
+
+#if GSLC_CRYPTO_X86 || GSLC_CRYPTO_ARM
+GSLC_STATIC GSLC_INLINE uint64_t gslc_m_be64(const uint8_t *p) {
+    return (uint64_t)p[0] << 56 | (uint64_t)p[1] << 48 | (uint64_t)p[2] << 40 | (uint64_t)p[3] << 32 |
+           (uint64_t)p[4] << 24 | (uint64_t)p[5] << 16 | (uint64_t)p[6] << 8 | p[7];
+}
+GSLC_STATIC GSLC_INLINE void gslc_m_st_be64(uint8_t *p, uint64_t v) {
+    int i;
+    for (i = 7; i >= 0; i--, v >>= 8) p[i] = (uint8_t)v;
+}
+/* A word's bytes reversed: a big-endian counter half as the little-endian
+   lane that holds those bytes in order. */
+GSLC_STATIC GSLC_INLINE uint64_t gslc_m_bswap64(uint64_t x) {
+    x = (x & 0x00ff00ff00ff00ffull) << 8 | (x >> 8 & 0x00ff00ff00ff00ffull);
+    x = (x & 0x0000ffff0000ffffull) << 16 | (x >> 16 & 0x0000ffff0000ffffull);
+    return x << 32 | x >> 32;
+}
+/* hi:lo + n, all 128 bits or only the low 32 (low32), as aes_ctr_add. */
+GSLC_STATIC GSLC_INLINE void gslc_m_ctr_add(uint64_t *hi, uint64_t *lo, uint64_t n, gs_i64 low32) {
+    if (low32) {
+        *lo = (*lo & 0xffffffff00000000ull) | ((*lo + n) & 0xffffffffull);
+    } else {
+        uint64_t l = *lo + n;
+        *hi += l < *lo;
+        *lo = l;
+    }
+}
+/* t1:t0 times x in GF(2^128), XTS's little-endian order, as xts_double. */
+GSLC_STATIC GSLC_INLINE void gslc_m_xts_double(uint64_t *t0, uint64_t *t1) {
+    uint64_t c = *t1 >> 63;
+    *t1 = *t1 << 1 | *t0 >> 63;
+    *t0 = *t0 << 1 ^ (0x87 & (0 - c));
+}
+/* data[off..len) ^= the first len - off bytes of the 16 at ks, which are
+   then wiped. */
+GSLC_STATIC GSLC_INLINE void gslc_m_tail(uint8_t *p, gs_i64 off, gs_i64 len, uint8_t *ks, gs_i64 n) {
+    volatile uint8_t *w = ks;
+    gs_i64 i;
+    for (i = 0; off + i < len; i++) p[off + i] ^= ks[i];
+    for (i = 0; i < n; i++) w[i] = 0;
+}
+#endif
+
+#if GSLC_CRYPTO_X86
+#if defined(__GNUC__) || defined(__clang__)
+#define GSLC_M_FN __attribute__((target("aes"))) GSLC_NOINLINE GSLC_ZERO_REGS
+#else
+#define GSLC_M_FN GSLC_NOINLINE GSLC_ZERO_REGS
+#endif
+typedef __m128i gslc_m_v;
+#define GSLC_M_LD(p) _mm_loadu_si128((const __m128i *)(const void *)(p))
+#define GSLC_M_ST(p, v) _mm_storeu_si128((__m128i *)(void *)(p), (v))
+#define GSLC_M_XOR _mm_xor_si128
+#define GSLC_M_K(r) GSLC_M_LD(rk + 2 * (r))
+#define GSLC_M_WORDS(w0, w1) _mm_set_epi64x((long long)(w1), (long long)(w0))
+/* x0 to x7, round key 0 in already, through rounds 1 to R. */
+#define GSLC_M_ROUNDS8(op, oplast)                                                    \
+    do {                                                                              \
+        gs_i64 r_;                                                                    \
+        __m128i k_;                                                                   \
+        for (r_ = 1; r_ < rounds; r_++) {                                             \
+            k_ = GSLC_M_K(r_);                                                        \
+            x0 = op(x0, k_); x1 = op(x1, k_); x2 = op(x2, k_); x3 = op(x3, k_);       \
+            x4 = op(x4, k_); x5 = op(x5, k_); x6 = op(x6, k_); x7 = op(x7, k_);       \
+        }                                                                             \
+        k_ = GSLC_M_K(rounds);                                                        \
+        x0 = oplast(x0, k_); x1 = oplast(x1, k_); x2 = oplast(x2, k_); x3 = oplast(x3, k_); \
+        x4 = oplast(x4, k_); x5 = oplast(x5, k_); x6 = oplast(x6, k_); x7 = oplast(x7, k_); \
+    } while (0)
+#define GSLC_M_ENC8() GSLC_M_ROUNDS8(_mm_aesenc_si128, _mm_aesenclast_si128)
+#define GSLC_M_DEC8() GSLC_M_ROUNDS8(_mm_aesdec_si128, _mm_aesdeclast_si128)
+/* A block's input before round key 0 (x86 XORs that in apart). */
+#define GSLC_M_IN(v) GSLC_M_XOR((v), k0)
+/* x, round key 0 in already, through rounds 1 to R. */
+#define GSLC_M_ENC1(x)                                                                \
+    do {                                                                              \
+        gs_i64 r_;                                                                    \
+        for (r_ = 1; r_ < rounds; r_++) x = _mm_aesenc_si128(x, GSLC_M_K(r_));        \
+        x = _mm_aesenclast_si128(x, GSLC_M_K(rounds));                                \
+    } while (0)
+#define GSLC_M_DEC1(x)                                                                \
+    do {                                                                              \
+        gs_i64 r_;                                                                    \
+        for (r_ = 1; r_ < rounds; r_++) x = _mm_aesdec_si128(x, GSLC_M_K(r_));        \
+        x = _mm_aesdeclast_si128(x, GSLC_M_K(rounds));                                \
+    } while (0)
+#elif GSLC_CRYPTO_ARM
+#define GSLC_M_FN GSLC_NOINLINE GSLC_ZERO_REGS
+typedef uint8x16_t gslc_m_v;
+#define GSLC_M_LD(p) vld1q_u8((const uint8_t *)(const void *)(p))
+#define GSLC_M_ST(p, v) vst1q_u8((uint8_t *)(void *)(p), (v))
+#define GSLC_M_XOR veorq_u8
+#define GSLC_M_K(r) GSLC_M_LD(rk + 2 * (r))
+#define GSLC_M_WORDS(w0, w1) vreinterpretq_u8_u64(vcombine_u64(vcreate_u64(w0), vcreate_u64(w1)))
+/* x0 to x7 through the cipher, the key first in each step: keys 0 to
+   R - 2 by AESE and AESMC (AESD and AESIMC), R - 1 by AESE (AESD), R by
+   XOR. */
+#define GSLC_M_ROUNDS8(op, oplast)                                                    \
+    do {                                                                              \
+        gs_i64 r_;                                                                    \
+        uint8x16_t k_;                                                                \
+        for (r_ = 0; r_ < rounds - 1; r_++) {                                         \
+            k_ = GSLC_M_K(r_);                                                        \
+            x0 = op(x0, k_); x1 = op(x1, k_); x2 = op(x2, k_); x3 = op(x3, k_);       \
+            x4 = op(x4, k_); x5 = op(x5, k_); x6 = op(x6, k_); x7 = op(x7, k_);       \
+        }                                                                             \
+        k_ = GSLC_M_K(rounds - 1);                                                    \
+        x0 = oplast(x0, k_); x1 = oplast(x1, k_); x2 = oplast(x2, k_); x3 = oplast(x3, k_); \
+        x4 = oplast(x4, k_); x5 = oplast(x5, k_); x6 = oplast(x6, k_); x7 = oplast(x7, k_); \
+        k_ = GSLC_M_K(rounds);                                                        \
+        x0 = veorq_u8(x0, k_); x1 = veorq_u8(x1, k_); x2 = veorq_u8(x2, k_); x3 = veorq_u8(x3, k_); \
+        x4 = veorq_u8(x4, k_); x5 = veorq_u8(x5, k_); x6 = veorq_u8(x6, k_); x7 = veorq_u8(x7, k_); \
+    } while (0)
+#define GSLC_M_ENC8() GSLC_M_ROUNDS8(GSLC_VAESE_MC, GSLC_VAESE)
+#define GSLC_M_DEC8() GSLC_M_ROUNDS8(GSLC_VAESD_IMC, GSLC_VAESD)
+/* AESE takes round key 0 itself. */
+#define GSLC_M_IN(v) (v)
+#define GSLC_M_ENC1(x)                                                                \
+    do {                                                                              \
+        gs_i64 r_;                                                                    \
+        for (r_ = 0; r_ < rounds - 1; r_++) x = GSLC_VAESE_MC(x, GSLC_M_K(r_));        \
+        x = veorq_u8(GSLC_VAESE(x, GSLC_M_K(rounds - 1)), GSLC_M_K(rounds));          \
+    } while (0)
+#define GSLC_M_DEC1(x)                                                                \
+    do {                                                                              \
+        gs_i64 r_;                                                                    \
+        for (r_ = 0; r_ < rounds - 1; r_++) x = GSLC_VAESD_IMC(x, GSLC_M_K(r_));       \
+        x = veorq_u8(GSLC_VAESD(x, GSLC_M_K(rounds - 1)), GSLC_M_K(rounds));          \
+    } while (0)
+#endif
+
+#if GSLC_CRYPTO_X86 || GSLC_CRYPTO_ARM
+/* CTR: data ^= the keystream from the counter block at cb, which is left
+   at the next unused value. */
+GSLC_STATIC GSLC_M_FN gs_i64 gslc_m_ctr(gs_u64 *rk, gs_i64 rounds, uint8_t *cb, uint8_t *p, gs_i64 len,
+                                        gs_i64 low32) {
+    uint64_t hi = gslc_m_be64(cb), lo = gslc_m_be64(cb + 8), h, l;
+#if GSLC_CRYPTO_X86
+    gslc_m_v k0 = GSLC_M_K(0);
+#endif
+    gs_i64 off = 0;
+    while (off < len) {
+        gslc_m_v x0, x1, x2, x3, x4, x5, x6, x7;
+        gs_i64 n = len - off < 128 ? len - off : 128;
+#define GSLC_M_CB(x, j) \
+    (h = hi, l = lo, gslc_m_ctr_add(&h, &l, j, low32), x = GSLC_M_IN(GSLC_M_WORDS(gslc_m_bswap64(h), gslc_m_bswap64(l))))
+        GSLC_M_CB(x0, 0); GSLC_M_CB(x1, 1); GSLC_M_CB(x2, 2); GSLC_M_CB(x3, 3);
+        GSLC_M_CB(x4, 4); GSLC_M_CB(x5, 5); GSLC_M_CB(x6, 6); GSLC_M_CB(x7, 7);
+#undef GSLC_M_CB
+        GSLC_M_ENC8();
+        if (n == 128) {
+            uint8_t *d = p + off;
+            GSLC_M_ST(d, GSLC_M_XOR(GSLC_M_LD(d), x0));
+            GSLC_M_ST(d + 16, GSLC_M_XOR(GSLC_M_LD(d + 16), x1));
+            GSLC_M_ST(d + 32, GSLC_M_XOR(GSLC_M_LD(d + 32), x2));
+            GSLC_M_ST(d + 48, GSLC_M_XOR(GSLC_M_LD(d + 48), x3));
+            GSLC_M_ST(d + 64, GSLC_M_XOR(GSLC_M_LD(d + 64), x4));
+            GSLC_M_ST(d + 80, GSLC_M_XOR(GSLC_M_LD(d + 80), x5));
+            GSLC_M_ST(d + 96, GSLC_M_XOR(GSLC_M_LD(d + 96), x6));
+            GSLC_M_ST(d + 112, GSLC_M_XOR(GSLC_M_LD(d + 112), x7));
+        } else {
+            uint8_t ks[128];
+            GSLC_M_ST(ks, x0); GSLC_M_ST(ks + 16, x1); GSLC_M_ST(ks + 32, x2); GSLC_M_ST(ks + 48, x3);
+            GSLC_M_ST(ks + 64, x4); GSLC_M_ST(ks + 80, x5); GSLC_M_ST(ks + 96, x6); GSLC_M_ST(ks + 112, x7);
+            gslc_m_tail(p, off, len, ks, 128);
+        }
+        gslc_m_ctr_add(&hi, &lo, (uint64_t)((n + 15) / 16), low32);
+        off += n;
+    }
+    gslc_m_st_be64(cb, hi);
+    gslc_m_st_be64(cb + 8, lo);
+    return len;
+}
+
+/* CBC encryption, whole blocks. */
+GSLC_STATIC GSLC_M_FN gs_i64 gslc_m_cbc_enc(gs_u64 *rk, gs_i64 rounds, const uint8_t *iv, uint8_t *p, gs_i64 len) {
+    gs_i64 off, r;
+#if GSLC_CRYPTO_X86
+    /* x = the next block's input after key 0: c ^ q, for q = p' ^ k0, out
+       of the last round with q folded into its key. */
+    __m128i k0 = GSLC_M_K(0), kl = GSLC_M_K(rounds), x = GSLC_M_XOR(GSLC_M_LD(iv), GSLC_M_XOR(GSLC_M_LD(p), k0));
+    for (off = 0; off < len; off += 16) {
+        __m128i q = off + 16 < len ? GSLC_M_XOR(GSLC_M_LD(p + off + 16), k0) : k0;
+        for (r = 1; r < rounds; r++) x = _mm_aesenc_si128(x, GSLC_M_K(r));
+        x = _mm_aesenclast_si128(x, GSLC_M_XOR(kl, q));
+        GSLC_M_ST(p + off, GSLC_M_XOR(x, q));
+    }
+#else
+    /* y = a block's state before its last key (c = y ^ kl); the next
+       block's first AESE takes y with p' ^ kl ^ k0 (lk). */
+    uint8x16_t kl = GSLC_M_K(rounds), lk = veorq_u8(kl, GSLC_M_K(0)), y = veorq_u8(GSLC_M_LD(iv), kl);
+    for (off = 0; off < len; off += 16) {
+        uint8x16_t x = GSLC_VAESE_MC(y, veorq_u8(GSLC_M_LD(p + off), lk));
+        for (r = 1; r < rounds - 1; r++) x = GSLC_VAESE_MC(x, GSLC_M_K(r));
+        y = GSLC_VAESE(x, GSLC_M_K(rounds - 1));
+        GSLC_M_ST(p + off, veorq_u8(y, kl));
+    }
+#endif
+    return len;
+}
+
+/* CBC decryption, whole blocks, with the inverse cipher's keys. */
+GSLC_STATIC GSLC_M_FN gs_i64 gslc_m_cbc_dec(gs_u64 *rk, gs_i64 rounds, const uint8_t *iv, uint8_t *p, gs_i64 len) {
+    gslc_m_v prev = GSLC_M_LD(iv);
+#if GSLC_CRYPTO_X86
+    gslc_m_v k0 = GSLC_M_K(0);
+#endif
+    gs_i64 off = 0;
+    for (; off + 128 <= len; off += 128) {
+        uint8_t *d = p + off;
+        gslc_m_v c0 = GSLC_M_LD(d), c1 = GSLC_M_LD(d + 16), c2 = GSLC_M_LD(d + 32), c3 = GSLC_M_LD(d + 48);
+        gslc_m_v c4 = GSLC_M_LD(d + 64), c5 = GSLC_M_LD(d + 80), c6 = GSLC_M_LD(d + 96), c7 = GSLC_M_LD(d + 112);
+        gslc_m_v x0 = GSLC_M_IN(c0), x1 = GSLC_M_IN(c1), x2 = GSLC_M_IN(c2), x3 = GSLC_M_IN(c3);
+        gslc_m_v x4 = GSLC_M_IN(c4), x5 = GSLC_M_IN(c5), x6 = GSLC_M_IN(c6), x7 = GSLC_M_IN(c7);
+        GSLC_M_DEC8();
+        GSLC_M_ST(d, GSLC_M_XOR(x0, prev));
+        GSLC_M_ST(d + 16, GSLC_M_XOR(x1, c0));
+        GSLC_M_ST(d + 32, GSLC_M_XOR(x2, c1));
+        GSLC_M_ST(d + 48, GSLC_M_XOR(x3, c2));
+        GSLC_M_ST(d + 64, GSLC_M_XOR(x4, c3));
+        GSLC_M_ST(d + 80, GSLC_M_XOR(x5, c4));
+        GSLC_M_ST(d + 96, GSLC_M_XOR(x6, c5));
+        GSLC_M_ST(d + 112, GSLC_M_XOR(x7, c6));
+        prev = c7;
+    }
+    for (; off < len; off += 16) {
+        gslc_m_v c = GSLC_M_LD(p + off), x = GSLC_M_IN(c);
+        GSLC_M_DEC1(x);
+        GSLC_M_ST(p + off, GSLC_M_XOR(x, prev));
+        prev = c;
+    }
+    return len;
+}
+
+/* CFB encryption: each keystream block is the encryption of the
+   ciphertext block before. */
+GSLC_STATIC GSLC_M_FN gs_i64 gslc_m_cfb_enc(gs_u64 *rk, gs_i64 rounds, const uint8_t *iv, uint8_t *p, gs_i64 len) {
+    gs_i64 off, r;
+    uint8_t ks[16];
+#if GSLC_CRYPTO_X86
+    /* x = the ciphertext block before, after key 0: out of the last round
+       with p ^ k0 folded into its key. */
+    __m128i k0 = GSLC_M_K(0), kl = GSLC_M_K(rounds), x = GSLC_M_XOR(GSLC_M_LD(iv), k0);
+    for (off = 0; off + 16 <= len; off += 16) {
+        for (r = 1; r < rounds; r++) x = _mm_aesenc_si128(x, GSLC_M_K(r));
+        x = _mm_aesenclast_si128(x, GSLC_M_XOR(kl, GSLC_M_XOR(GSLC_M_LD(p + off), k0)));
+        GSLC_M_ST(p + off, GSLC_M_XOR(x, k0));
+    }
+    if (off < len) {
+        GSLC_M_ENC1(x);
+        GSLC_M_ST(ks, x);
+        gslc_m_tail(p, off, len, ks, 16);
+    }
+#else
+    /* y = the state before the last key, m the next first AESE's key: the
+       ciphertext c = p ^ y ^ kl is AESE'd with k0 as y with p ^ kl ^ k0. */
+    uint8x16_t kl = GSLC_M_K(rounds), lk = veorq_u8(kl, GSLC_M_K(0)), y = veorq_u8(GSLC_M_LD(iv), kl), m = lk, x;
+    for (off = 0; off + 16 <= len; off += 16) {
+        uint8x16_t q = GSLC_M_LD(p + off);
+        x = GSLC_VAESE_MC(y, m);
+        for (r = 1; r < rounds - 1; r++) x = GSLC_VAESE_MC(x, GSLC_M_K(r));
+        y = GSLC_VAESE(x, GSLC_M_K(rounds - 1));
+        GSLC_M_ST(p + off, veorq_u8(veorq_u8(y, kl), q));
+        m = veorq_u8(q, lk);
+    }
+    if (off < len) {
+        x = GSLC_VAESE_MC(y, m);
+        for (r = 1; r < rounds - 1; r++) x = GSLC_VAESE_MC(x, GSLC_M_K(r));
+        GSLC_M_ST(ks, veorq_u8(GSLC_VAESE(x, GSLC_M_K(rounds - 1)), kl));
+        gslc_m_tail(p, off, len, ks, 16);
+    }
+#endif
+    return len;
+}
+
+/* CFB decryption: the keystream blocks are the encryptions of ciphertext
+   blocks known in advance, eight a pass. */
+GSLC_STATIC GSLC_M_FN gs_i64 gslc_m_cfb_dec(gs_u64 *rk, gs_i64 rounds, const uint8_t *iv, uint8_t *p, gs_i64 len) {
+    gslc_m_v prev = GSLC_M_LD(iv);
+#if GSLC_CRYPTO_X86
+    gslc_m_v k0 = GSLC_M_K(0);
+#endif
+    gs_i64 off = 0;
+    uint8_t ks[16];
+    for (; off + 128 <= len; off += 128) {
+        uint8_t *d = p + off;
+        gslc_m_v c0 = GSLC_M_LD(d), c1 = GSLC_M_LD(d + 16), c2 = GSLC_M_LD(d + 32), c3 = GSLC_M_LD(d + 48);
+        gslc_m_v c4 = GSLC_M_LD(d + 64), c5 = GSLC_M_LD(d + 80), c6 = GSLC_M_LD(d + 96), c7 = GSLC_M_LD(d + 112);
+        gslc_m_v x0 = GSLC_M_IN(prev), x1 = GSLC_M_IN(c0), x2 = GSLC_M_IN(c1), x3 = GSLC_M_IN(c2);
+        gslc_m_v x4 = GSLC_M_IN(c3), x5 = GSLC_M_IN(c4), x6 = GSLC_M_IN(c5), x7 = GSLC_M_IN(c6);
+        GSLC_M_ENC8();
+        GSLC_M_ST(d, GSLC_M_XOR(c0, x0));
+        GSLC_M_ST(d + 16, GSLC_M_XOR(c1, x1));
+        GSLC_M_ST(d + 32, GSLC_M_XOR(c2, x2));
+        GSLC_M_ST(d + 48, GSLC_M_XOR(c3, x3));
+        GSLC_M_ST(d + 64, GSLC_M_XOR(c4, x4));
+        GSLC_M_ST(d + 80, GSLC_M_XOR(c5, x5));
+        GSLC_M_ST(d + 96, GSLC_M_XOR(c6, x6));
+        GSLC_M_ST(d + 112, GSLC_M_XOR(c7, x7));
+        prev = c7;
+    }
+    for (; off < len; off += 16) {
+        gslc_m_v x = GSLC_M_IN(prev);
+        GSLC_M_ENC1(x);
+        if (off + 16 <= len) {
+            gslc_m_v c = GSLC_M_LD(p + off);
+            GSLC_M_ST(p + off, GSLC_M_XOR(c, x));
+            prev = c;
+        } else {
+            GSLC_M_ST(ks, x);
+            gslc_m_tail(p, off, len, ks, 16);
+        }
+    }
+    return len;
+}
+
+/* OFB: each keystream block is the encryption of the one before. */
+GSLC_STATIC GSLC_M_FN gs_i64 gslc_m_ofb(gs_u64 *rk, gs_i64 rounds, const uint8_t *iv, uint8_t *p, gs_i64 len) {
+    gs_i64 off, r;
+    uint8_t ks[16];
+#if GSLC_CRYPTO_X86
+    /* x = the keystream block before, after key 0: the last round's key
+       is kl ^ k0. */
+    __m128i k0 = GSLC_M_K(0), lk = GSLC_M_XOR(GSLC_M_K(rounds), k0), x = GSLC_M_XOR(GSLC_M_LD(iv), k0), o;
+    for (off = 0; off < len; off += 16) {
+        for (r = 1; r < rounds; r++) x = _mm_aesenc_si128(x, GSLC_M_K(r));
+        x = _mm_aesenclast_si128(x, lk);
+        o = GSLC_M_XOR(x, k0);
+#else
+    /* y = the state before the last key: the keystream block y ^ kl is
+       AESE'd with k0 as y with kl ^ k0. */
+    uint8x16_t kl = GSLC_M_K(rounds), lk = veorq_u8(kl, GSLC_M_K(0)), y = veorq_u8(GSLC_M_LD(iv), kl), x, o;
+    for (off = 0; off < len; off += 16) {
+        x = GSLC_VAESE_MC(y, lk);
+        for (r = 1; r < rounds - 1; r++) x = GSLC_VAESE_MC(x, GSLC_M_K(r));
+        y = GSLC_VAESE(x, GSLC_M_K(rounds - 1));
+        o = veorq_u8(y, kl);
+#endif
+        if (off + 16 <= len) {
+            GSLC_M_ST(p + off, GSLC_M_XOR(GSLC_M_LD(p + off), o));
+        } else {
+            GSLC_M_ST(ks, o);
+            gslc_m_tail(p, off, len, ks, 16);
+        }
+    }
+    return len;
+}
+
+/* XTS, whole blocks, from tweak t1:t0 (the encrypted sector number), with
+   the encryption keys or (decrypt) the inverse cipher's. */
+GSLC_STATIC GSLC_M_FN gs_i64 gslc_m_xts(gs_u64 *rk, gs_i64 rounds, uint64_t t0, uint64_t t1, uint8_t *p, gs_i64 len,
+                                        gs_i64 decrypt) {
+#if GSLC_CRYPTO_X86
+    gslc_m_v k0 = GSLC_M_K(0);
+#endif
+    gs_i64 off = 0;
+#define GSLC_M_TW(t) (t = GSLC_M_WORDS(t0, t1), gslc_m_xts_double(&t0, &t1))
+    for (; off + 128 <= len; off += 128) {
+        uint8_t *d = p + off;
+        gslc_m_v w0, w1, w2, w3, w4, w5, w6, w7, x0, x1, x2, x3, x4, x5, x6, x7;
+        GSLC_M_TW(w0); GSLC_M_TW(w1); GSLC_M_TW(w2); GSLC_M_TW(w3);
+        GSLC_M_TW(w4); GSLC_M_TW(w5); GSLC_M_TW(w6); GSLC_M_TW(w7);
+        x0 = GSLC_M_IN(GSLC_M_XOR(GSLC_M_LD(d), w0));
+        x1 = GSLC_M_IN(GSLC_M_XOR(GSLC_M_LD(d + 16), w1));
+        x2 = GSLC_M_IN(GSLC_M_XOR(GSLC_M_LD(d + 32), w2));
+        x3 = GSLC_M_IN(GSLC_M_XOR(GSLC_M_LD(d + 48), w3));
+        x4 = GSLC_M_IN(GSLC_M_XOR(GSLC_M_LD(d + 64), w4));
+        x5 = GSLC_M_IN(GSLC_M_XOR(GSLC_M_LD(d + 80), w5));
+        x6 = GSLC_M_IN(GSLC_M_XOR(GSLC_M_LD(d + 96), w6));
+        x7 = GSLC_M_IN(GSLC_M_XOR(GSLC_M_LD(d + 112), w7));
+        if (decrypt) GSLC_M_DEC8();
+        else GSLC_M_ENC8();
+        GSLC_M_ST(d, GSLC_M_XOR(x0, w0));
+        GSLC_M_ST(d + 16, GSLC_M_XOR(x1, w1));
+        GSLC_M_ST(d + 32, GSLC_M_XOR(x2, w2));
+        GSLC_M_ST(d + 48, GSLC_M_XOR(x3, w3));
+        GSLC_M_ST(d + 64, GSLC_M_XOR(x4, w4));
+        GSLC_M_ST(d + 80, GSLC_M_XOR(x5, w5));
+        GSLC_M_ST(d + 96, GSLC_M_XOR(x6, w6));
+        GSLC_M_ST(d + 112, GSLC_M_XOR(x7, w7));
+    }
+    for (; off < len; off += 16) {
+        gslc_m_v w, x;
+        GSLC_M_TW(w);
+        x = GSLC_M_IN(GSLC_M_XOR(GSLC_M_LD(p + off), w));
+        if (decrypt) GSLC_M_DEC1(x);
+        else GSLC_M_ENC1(x);
+        GSLC_M_ST(p + off, GSLC_M_XOR(x, w));
+    }
+#undef GSLC_M_TW
+    return len;
+}
+#undef GSLC_M_DEC1
+#undef GSLC_M_ENC1
+#undef GSLC_M_IN
+#undef GSLC_M_DEC8
+#undef GSLC_M_ENC8
+#undef GSLC_M_ROUNDS8
+#undef GSLC_M_WORDS
+#undef GSLC_M_K
+#undef GSLC_M_XOR
+#undef GSLC_M_ST
+#undef GSLC_M_LD
+#undef GSLC_M_FN
+#define GSLC_M_OK(rounds, len) ((len) > 0 && ((rounds) == 10 || (rounds) == 12 || (rounds) == 14) && (gslc_cpu_crypto() & 1))
+#else
+#define GSLC_M_OK(rounds, len) 0
+#endif
+
+/* modes.goose's entries: all of data, or 0. CBC and XTS take whole blocks
+   (modes.goose asserts it). */
+GSLC_STATIC gs_i64 gslc_aes_ctr_mode(gs_u64 *rk, gs_i64 rounds, uint8_t *cb, sl_u8 data, gs_i64 low32) {
+    if (!GSLC_M_OK(rounds, data.len)) return 0;
+#if GSLC_CRYPTO_X86 || GSLC_CRYPTO_ARM
+    return gslc_m_ctr(rk, rounds, cb, data.data, data.len, low32);
+#else
+    (void)rk; (void)cb; (void)low32;
+    return 0;
+#endif
+}
+GSLC_STATIC gs_i64 gslc_aes_cbc_enc_mode(gs_u64 *rk, gs_i64 rounds, uint8_t *iv, sl_u8 data) {
+    if (!GSLC_M_OK(rounds, data.len) || data.len % 16) return 0;
+#if GSLC_CRYPTO_X86 || GSLC_CRYPTO_ARM
+    return gslc_m_cbc_enc(rk, rounds, iv, data.data, data.len);
+#else
+    (void)rk; (void)iv;
+    return 0;
+#endif
+}
+GSLC_STATIC gs_i64 gslc_aes_cbc_dec_mode(gs_u64 *rk, gs_i64 rounds, uint8_t *iv, sl_u8 data) {
+    if (!GSLC_M_OK(rounds, data.len) || data.len % 16) return 0;
+#if GSLC_CRYPTO_X86 || GSLC_CRYPTO_ARM
+    return gslc_m_cbc_dec(rk, rounds, iv, data.data, data.len);
+#else
+    (void)rk; (void)iv;
+    return 0;
+#endif
+}
+GSLC_STATIC gs_i64 gslc_aes_cfb_mode(gs_u64 *rk, gs_i64 rounds, uint8_t *iv, sl_u8 data, gs_i64 decrypt) {
+    if (!GSLC_M_OK(rounds, data.len)) return 0;
+#if GSLC_CRYPTO_X86 || GSLC_CRYPTO_ARM
+    return decrypt ? gslc_m_cfb_dec(rk, rounds, iv, data.data, data.len)
+                   : gslc_m_cfb_enc(rk, rounds, iv, data.data, data.len);
+#else
+    (void)rk; (void)iv; (void)decrypt;
+    return 0;
+#endif
+}
+GSLC_STATIC gs_i64 gslc_aes_ofb_mode(gs_u64 *rk, gs_i64 rounds, uint8_t *iv, sl_u8 data) {
+    if (!GSLC_M_OK(rounds, data.len)) return 0;
+#if GSLC_CRYPTO_X86 || GSLC_CRYPTO_ARM
+    return gslc_m_ofb(rk, rounds, iv, data.data, data.len);
+#else
+    (void)rk; (void)iv;
+    return 0;
+#endif
+}
+GSLC_STATIC gs_i64 gslc_aes_xts_mode(gs_u64 *rk, gs_i64 rounds, gs_u64 t0, gs_u64 t1, sl_u8 data, gs_i64 decrypt) {
+    if (!GSLC_M_OK(rounds, data.len) || data.len % 16) return 0;
+#if GSLC_CRYPTO_X86 || GSLC_CRYPTO_ARM
+    return gslc_m_xts(rk, rounds, t0, t1, data.data, data.len, decrypt);
+#else
+    (void)rk; (void)t0; (void)t1; (void)decrypt;
+    return 0;
+#endif
+}
+#undef GSLC_M_OK
+
 /* ChaCha20's keystream (RFC 8439 2.3), many blocks at once in vector
    registers: each register holds one word of the state for every block
    of the batch (eight blocks with AVX2, four with NEON), so the quarter

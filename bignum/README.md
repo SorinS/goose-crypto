@@ -802,9 +802,23 @@ cannot keep the CPU's units busy:
   ChaCha20-Poly1305 above.
 - `cpu::sha1_blocks_avx2`, `sha256_blocks_avx2` and `sha512_blocks_avx2`:
   see Hashes above.
+- `cpu::aes_ctr_mode`, `aes_cbc_encrypt_mode`, `aes_cbc_decrypt_mode`,
+  `aes_cfb_mode`, `aes_ofb_mode` and `aes_xts_mode`: the AES modes whole,
+  partial last blocks included, eight blocks a pass where the mode allows
+  (CTR, CBC and CFB decryption, XTS). The chains keep only the rounds on
+  their critical path: x86 folds the next block's input into AESENCLAST's
+  key, arm64 the last key into the next block's first AESE. The modes take
+  them where their own loops cannot inline the rounds (`cpu::aes_modes()`):
+  under `goose run`, where a round would be a call into the package's
+  library, and on arm64 Linux's run-time path, where the compiler cannot
+  fold a key into the next round through the assembly. Elsewhere the modes
+  keep their own loops, which are as fast. Under `goose run` on an Apple
+  M1, AES-128-CTR runs at 9.9 GB/s, against 60 MB/s round by round.
 
 `test/hw_paths.goose` checks each against the Goose code on the same
-inputs, forged tags included.
+inputs, forged tags included, and `test/aes_mode_kernels.goose` calls the
+mode kernels directly, whether or not the modes take them, with counters
+that wrap.
 
 ### Speed
 
