@@ -226,12 +226,19 @@ GSLC_STATIC uint64_t gslc_sub_borrow(uint64_t a, uint64_t b, uint64_t c, gs_u64 
 #define GSLC_VAESMC vaesmcq_u8
 #define GSLC_VAESD vaesdq_u8
 #define GSLC_VAESIMC vaesimcq_u8
+#define GSLC_VAESE_MC(x, k) vaesmcq_u8(vaeseq_u8(x, k))
+#define GSLC_VAESD_IMC(x, k) vaesimcq_u8(vaesdq_u8(x, k))
 #define GSLC_PMULL_U64(a, b) vreinterpretq_u64_p128(vmull_p64((poly64_t)(a), (poly64_t)(b)))
+#define GSLC_PMULL_LO(a, b) GSLC_PMULL_U64(vgetq_lane_u64(a, 0), vgetq_lane_u64(b, 0))
 #define GSLC_PMULL2_U64(a, b) vreinterpretq_u64_p128(vmull_high_p64(vreinterpretq_p64_u64(a), vreinterpretq_p64_u64(b)))
 #define GSLC_VSHA1C vsha1cq_u32
 #define GSLC_VSHA1P vsha1pq_u32
 #define GSLC_VSHA1M vsha1mq_u32
-#define GSLC_VSHA1H vsha1h_u32
+#define GSLC_SHA1_E uint32_t
+#define GSLC_SHA1_E_IN(x) (x)
+#define GSLC_SHA1_E_OUT(e) (e)
+#define GSLC_SHA1_E_ADD(a, b) ((a) + (b))
+#define GSLC_SHA1_HE(abcd) vsha1h_u32(vgetq_lane_u32(abcd, 0))
 #define GSLC_VSHA1SU0 vsha1su0q_u32
 #define GSLC_VSHA1SU1 vsha1su1q_u32
 #define GSLC_VSHA256H vsha256hq_u32
@@ -281,10 +288,22 @@ GSLC_STATIC GSLC_INLINE uint8x16_t gslc_a_aesimc(uint8x16_t x) {
     __asm__(GSLC_A_X "aesimc %0.16b, %1.16b" : "=w"(r) : "w"(x));
     return r;
 }
-GSLC_STATIC GSLC_INLINE uint64x2_t gslc_a_pmull(uint64_t a, uint64_t b) {
+/* A round's AESE and AESMC (AESD and AESIMC) in one statement: the
+   compiler cannot schedule anything between them, and the cores that fuse
+   the pair (Apple's, Arm's Cortex and Neoverse) need them adjacent. */
+GSLC_STATIC GSLC_INLINE uint8x16_t gslc_a_aese_mc(uint8x16_t x, uint8x16_t k) {
+    __asm__(GSLC_A_X "aese %0.16b, %1.16b\n\taesmc %0.16b, %0.16b" : "+w"(x) : "w"(k));
+    return x;
+}
+GSLC_STATIC GSLC_INLINE uint8x16_t gslc_a_aesd_imc(uint8x16_t x, uint8x16_t k) {
+    __asm__(GSLC_A_X "aesd %0.16b, %1.16b\n\taesimc %0.16b, %0.16b" : "+w"(x) : "w"(k));
+    return x;
+}
+/* The carry-less product of two vectors' low lanes, which stay in the
+   vector registers. */
+GSLC_STATIC GSLC_INLINE uint64x2_t gslc_a_pmull_lo(uint64x2_t a, uint64x2_t b) {
     uint64x2_t r;
-    uint64x1_t x = vcreate_u64(a), y = vcreate_u64(b);
-    __asm__(GSLC_A_X "pmull %0.1q, %1.1d, %2.1d" : "=w"(r) : "w"(x), "w"(y));
+    __asm__(GSLC_A_X "pmull %0.1q, %1.1d, %2.1d" : "=w"(r) : "w"(a), "w"(b));
     return r;
 }
 GSLC_STATIC GSLC_INLINE uint64x2_t gslc_a_pmull2(uint64x2_t a, uint64x2_t b) {
@@ -292,21 +311,22 @@ GSLC_STATIC GSLC_INLINE uint64x2_t gslc_a_pmull2(uint64x2_t a, uint64x2_t b) {
     __asm__(GSLC_A_X "pmull2 %0.1q, %1.2d, %2.2d" : "=w"(r) : "w"(a), "w"(b));
     return r;
 }
-/* SHA-1's scalar operand e goes in a vector register's low lane (%s). */
-#define GSLC_A_SHA1X(name, op)                                                       \
-    GSLC_STATIC GSLC_INLINE uint32x4_t name(uint32x4_t abcd, uint32_t e, uint32x4_t wk) { \
-        uint32x4_t ev = vdupq_n_u32(e);                                               \
-        __asm__(GSLC_A_X op " %q0, %s1, %2.4s" : "+w"(abcd) : "w"(ev), "w"(wk));    \
-        return abcd;                                                                  \
+/* SHA-1's E stays in a vector register's low lane (%s), as sha1h makes
+   it from ABCD's: through the general registers it would put two moves on
+   every step's critical path. */
+#define GSLC_A_SHA1X(name, op)                                                            \
+    GSLC_STATIC GSLC_INLINE uint32x4_t name(uint32x4_t abcd, uint32x4_t e, uint32x4_t wk) { \
+        __asm__(GSLC_A_X op " %q0, %s1, %2.4s" : "+w"(abcd) : "w"(e), "w"(wk));           \
+        return abcd;                                                                       \
     }
 GSLC_A_SHA1X(gslc_a_sha1c, "sha1c")
 GSLC_A_SHA1X(gslc_a_sha1p, "sha1p")
 GSLC_A_SHA1X(gslc_a_sha1m, "sha1m")
 #undef GSLC_A_SHA1X
-GSLC_STATIC GSLC_INLINE uint32_t gslc_a_sha1h(uint32_t e) {
-    uint32x4_t r, ev = vdupq_n_u32(e);
-    __asm__(GSLC_A_X "sha1h %s0, %s1" : "=w"(r) : "w"(ev));
-    return vgetq_lane_u32(r, 0);
+GSLC_STATIC GSLC_INLINE uint32x4_t gslc_a_sha1h(uint32x4_t abcd) {
+    uint32x4_t r;
+    __asm__(GSLC_A_X "sha1h %s0, %s1" : "=w"(r) : "w"(abcd));
+    return r;
 }
 GSLC_STATIC GSLC_INLINE uint32x4_t gslc_a_sha1su0(uint32x4_t a, uint32x4_t b, uint32x4_t c) {
     __asm__(GSLC_A_X "sha1su0 %0.4s, %1.4s, %2.4s" : "+w"(a) : "w"(b), "w"(c));
@@ -352,12 +372,19 @@ GSLC_STATIC GSLC_INLINE uint64x2_t gslc_a_sha512su1(uint64x2_t a, uint64x2_t b, 
 #define GSLC_VAESMC gslc_a_aesmc
 #define GSLC_VAESD gslc_a_aesd
 #define GSLC_VAESIMC gslc_a_aesimc
-#define GSLC_PMULL_U64(a, b) gslc_a_pmull((a), (b))
+#define GSLC_VAESE_MC gslc_a_aese_mc
+#define GSLC_VAESD_IMC gslc_a_aesd_imc
+#define GSLC_PMULL_U64(a, b) gslc_a_pmull_lo(vdupq_n_u64(a), vdupq_n_u64(b))
+#define GSLC_PMULL_LO gslc_a_pmull_lo
 #define GSLC_PMULL2_U64(a, b) gslc_a_pmull2((a), (b))
 #define GSLC_VSHA1C gslc_a_sha1c
 #define GSLC_VSHA1P gslc_a_sha1p
 #define GSLC_VSHA1M gslc_a_sha1m
-#define GSLC_VSHA1H gslc_a_sha1h
+#define GSLC_SHA1_E uint32x4_t
+#define GSLC_SHA1_E_IN(x) vdupq_n_u32(x)
+#define GSLC_SHA1_E_OUT(e) vgetq_lane_u32(e, 0)
+#define GSLC_SHA1_E_ADD(a, b) vaddq_u32(a, b)
+#define GSLC_SHA1_HE gslc_a_sha1h
 #define GSLC_VSHA1SU0 gslc_a_sha1su0
 #define GSLC_VSHA1SU1 gslc_a_sha1su1
 #define GSLC_VSHA256H gslc_a_sha256h
@@ -658,9 +685,9 @@ GSLC_STATIC GSLC_NOINLINE __m128i gslc_aes_soft_v(__m128i x, __m128i y, int inv,
         x = op;                                                               \
         GSLC_V128_ST(s, veorq_u8(x, GSLC_V128_LD(k)));                            \
     }
-#define aesenc GSLC_VAESMC(GSLC_VAESE(x, z))
+#define aesenc GSLC_VAESE_MC(x, z)
 #define aesenclast GSLC_VAESE(x, z)
-#define aesdec GSLC_VAESIMC(GSLC_VAESD(x, z))
+#define aesdec GSLC_VAESD_IMC(x, z)
 #define aesdeclast GSLC_VAESD(x, z)
 #else
 #define GSLC_AES_FN(name, op, inv, last)                                          \
@@ -887,12 +914,12 @@ GSLC_STATIC void gslc_sha512_soft(uint64_t h[8], const uint8_t *p, int64_t n) {
    the four steps before (su0, then su1). */
 #define GSLC_SHA1_STEP(op, w, k)                                \
     t = vaddq_u32(w, vdupq_n_u32(k));                        \
-    e1 = GSLC_VSHA1H(vgetq_lane_u32(abcd, 0));                \
+    e1 = GSLC_SHA1_HE(abcd);                                 \
     abcd = op(abcd, e, t);                                   \
     e = e1;
 GSLC_STATIC void gslc_sha1_arm(uint32_t h[5], const uint8_t *p, int64_t n) {
     uint32x4_t abcd = vld1q_u32(h), abcd0, w0, w1, w2, w3, t;
-    uint32_t e = h[4], e0, e1;
+    GSLC_SHA1_E e = GSLC_SHA1_E_IN(h[4]), e0, e1;
     for (; n >= 64; n -= 64, p += 64) {
         abcd0 = abcd, e0 = e;
         w0 = vreinterpretq_u32_u8(vrev32q_u8(vld1q_u8(p)));
@@ -919,10 +946,10 @@ GSLC_STATIC void gslc_sha1_arm(uint32_t h[5], const uint8_t *p, int64_t n) {
         GSLC_SHA1_STEP(GSLC_VSHA1P, w1, 0xca62c1d6)
         GSLC_SHA1_STEP(GSLC_VSHA1P, w2, 0xca62c1d6)
         GSLC_SHA1_STEP(GSLC_VSHA1P, w3, 0xca62c1d6)
-        abcd = vaddq_u32(abcd, abcd0), e += e0;
+        abcd = vaddq_u32(abcd, abcd0), e = GSLC_SHA1_E_ADD(e, e0);
     }
     vst1q_u32(h, abcd);
-    h[4] = e;
+    h[4] = GSLC_SHA1_E_OUT(e);
 }
 #undef GSLC_SHA1_STEP
 
@@ -1533,9 +1560,9 @@ GSLC_STATIC GSLC_INLINE uint64x2_t gslc_a_bswap(uint8x16_t v) {
         uint64x2_t t_;                                                                \
         if ((p) == 7) a_ = veorq_u64(a_, yv);                                         \
         t_ = veorq_u64(a_, vextq_u64(a_, a_, 1));                                     \
-        lo = veorq_u64(lo, GSLC_PMULL_U64(vgetq_lane_u64(a_, 0), vgetq_lane_u64(h_, 0))); \
+        lo = veorq_u64(lo, GSLC_PMULL_LO(a_, h_)); \
         hi = veorq_u64(hi, GSLC_PMULL2_U64(a_, h_));                                  \
-        mid = veorq_u64(mid, GSLC_PMULL_U64(vgetq_lane_u64(t_, 0), hp[3 * (p) + 2]));  \
+        mid = veorq_u64(mid, GSLC_PMULL_LO(t_, vdupq_n_u64(hp[3 * (p) + 2])));  \
     } while (0)
 
 /* AESE XORs the key in first: x86's round r is AESE with key r - 1, then
@@ -1543,10 +1570,10 @@ GSLC_STATIC GSLC_INLINE uint64x2_t gslc_a_bswap(uint8x16_t v) {
 #define GSLC_A_ROUND(r)                                                              \
     do {                                                                              \
         uint8x16_t k_ = vld1q_u8((const uint8_t *)(rk + 2 * (r)));                    \
-        x0 = GSLC_VAESMC(GSLC_VAESE(x0, k_)); x1 = GSLC_VAESMC(GSLC_VAESE(x1, k_));       \
-        x2 = GSLC_VAESMC(GSLC_VAESE(x2, k_)); x3 = GSLC_VAESMC(GSLC_VAESE(x3, k_));       \
-        x4 = GSLC_VAESMC(GSLC_VAESE(x4, k_)); x5 = GSLC_VAESMC(GSLC_VAESE(x5, k_));       \
-        x6 = GSLC_VAESMC(GSLC_VAESE(x6, k_)); x7 = GSLC_VAESMC(GSLC_VAESE(x7, k_));       \
+        x0 = GSLC_VAESE_MC(x0, k_); x1 = GSLC_VAESE_MC(x1, k_);       \
+        x2 = GSLC_VAESE_MC(x2, k_); x3 = GSLC_VAESE_MC(x3, k_);       \
+        x4 = GSLC_VAESE_MC(x4, k_); x5 = GSLC_VAESE_MC(x5, k_);       \
+        x6 = GSLC_VAESE_MC(x6, k_); x7 = GSLC_VAESE_MC(x7, k_);       \
     } while (0)
 
 #define GSLC_A_CTR(n) vreinterpretq_u8_u32(vsetq_lane_u32(GSLC_BSWAP32(b + (n)), base, 3))
@@ -1587,9 +1614,9 @@ GSLC_STATIC GSLC_INLINE uint64x2_t gslc_a_bswap(uint8x16_t v) {
         uint64x2_t t_;                                                                \
         if (first) a_ = veorq_u64(a_, yv);                                            \
         t_ = veorq_u64(a_, vextq_u64(a_, a_, 1));                                     \
-        lo = veorq_u64(lo, GSLC_PMULL_U64(vgetq_lane_u64(a_, 0), vgetq_lane_u64(h_, 0))); \
+        lo = veorq_u64(lo, GSLC_PMULL_LO(a_, h_)); \
         hi = veorq_u64(hi, GSLC_PMULL2_U64(a_, h_));                                  \
-        mid = veorq_u64(mid, GSLC_PMULL_U64(vgetq_lane_u64(t_, 0), hp[3 * (p) + 2]));  \
+        mid = veorq_u64(mid, GSLC_PMULL_LO(t_, vdupq_n_u64(hp[3 * (p) + 2])));  \
     } while (0)
 
 GSLC_STATIC GSLC_NOINLINE GSLC_ZERO_REGS gs_i64 gslc_gcm_blocks8_arm(gs_u64 *rk, gs_i64 rounds, uint8_t *ctr, gs_u64 *hp,
@@ -1645,7 +1672,7 @@ GSLC_STATIC GSLC_NOINLINE GSLC_ZERO_REGS gs_i64 gslc_gcm_blocks8_arm(gs_u64 *rk,
         if (decrypt) for (j = 0; j < k; j++) GSLC_A_ACCK(d + 16 * j, k - 1 - j, j == 0);
         for (r = 0; r < rounds - 1; r++) {
             uint8x16_t k_ = vld1q_u8((const uint8_t *)(rk + 2 * r));
-            for (j = 0; j < k; j++) xr[j] = GSLC_VAESMC(GSLC_VAESE(xr[j], k_));
+            for (j = 0; j < k; j++) xr[j] = GSLC_VAESE_MC(xr[j], k_);
         }
         for (j = 0; j < k; j++) vst1q_u8(d + 16 * j, veorq_u8(vld1q_u8(d + 16 * j), veorq_u8(GSLC_VAESE(xr[j], kpen), klast)));
         if (!decrypt) for (j = 0; j < k; j++) GSLC_A_ACCK(d + 16 * j, k - 1 - j, j == 0);
