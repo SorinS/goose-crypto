@@ -21,16 +21,13 @@
 #ifndef GSLIB_CPU_H
 #define GSLIB_CPU_H
 
-/* In a program's own C this header defines only what has to inline into
-   Goose loops: the limb products and carries, the AES rounds, the
-   carry-less product, the block moves and the constant-time helpers. The
-   kernels (the SHA functions, AES-GCM, ChaCha20 and Poly1305) are compiled
-   in cpu.c alone (GSLC_EXTERNAL), which goose builds and links with the
-   program, so that a program's C neither includes <immintrin.h> nor
-   compiles them again. Under TinyCC (goose run) the header defines
-   nothing at all: the run then calls cpu.c's functions, compiled natively
-   for the JIT's library, rather than TinyCC's portable code (AES-GCM's
-   bulk some 300 times faster, AES-CTR twice as fast). */
+/* In a program's own C, as goose build compiles it, this header defines
+   everything static, the kernels too, so that each compiles with the
+   program's calls in sight: compiled in cpu.c alone, the GCM kernel ran up
+   to 8% slower under clang. Under TinyCC (goose run) the header defines
+   nothing at all: the run then calls cpu.c's functions, the same compiled
+   natively for the JIT's library, rather than TinyCC's portable code
+   (AES-GCM's bulk some 300 times faster, AES-CTR twice as fast). */
 #if defined(GSLC_EXTERNAL) || !defined(__TINYC__)
 
 #include <stdint.h>
@@ -804,7 +801,6 @@ GSLC_STATIC GSLC_INLINE uint64_t gslc_clmul(uint64_t a, uint64_t b, gs_u64 *hi) 
 #endif
 }
 
-#ifdef GSLC_EXTERNAL
 /* SHA-1, SHA-256 and SHA-512 over whole blocks (64, 64 and 128 bytes): the
    state is updated by each block of p in turn. The round constants: */
 static const uint32_t gslc_sha256_k[64] = {
@@ -3119,7 +3115,6 @@ GSLC_STATIC gs_i64 gslc_sha256_avx2(gs_u32 *st, sl_u8 p) { (void)st; (void)p; re
 GSLC_STATIC gs_i64 gslc_sha512_avx2(gs_u64 *st, sl_u8 p) { (void)st; (void)p; return 0; }
 #endif
 
-#endif  /* GSLC_EXTERNAL: the kernels */
 
 /* bignum's ct_zeroize: n bytes at p set to zero, as stores the C compiler
    keeps even when the memory is about to die, where it may drop a plain

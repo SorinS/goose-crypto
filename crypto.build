@@ -1,8 +1,9 @@
 // goose-crypto's sidecar: bignum's cpu module (the CPU's AES, carry-less
-// multiply, SHA and 64-bit limb instructions, until goose's std has them).
-// bignum/src/cpu.h is a header of static functions in the program's own C,
-// so that they inline into the loops that call them; bignum/src/cpu.c is
-// the same once more, for the library goose builds for the JIT.
+// multiply, SHA and 64-bit limb instructions, which goose leaves to
+// packages, and the kernels built on them). bignum/src/cpu.h is a header
+// of static functions in the program's own C, so that they inline into
+// the loops that call them; bignum/src/cpu.c is the same once more,
+// natively compiled for goose run, whose TinyCC sees none of the header.
 c_headers = ["bignum/src/cpu.h"];
 c_sources = ["bignum/src/cpu.c"];
 

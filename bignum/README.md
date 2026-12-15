@@ -778,12 +778,13 @@ compile them): the AES rounds (`cpu::aes_enc` and kin), the carry-less
 multiply (`cpu::clmul`), the SHA compression functions
 (`cpu::sha256_blocks` and kin) and 64-bit limb arithmetic
 (`cpu::mul_wide`, `add_carry`, `sub_borrow`), with `cpu::hardware_aes()`
-and the others saying which the CPU has. The small functions are C in a
-`c_headers` header, so that each call inlines into the loop that makes
-it. `src/cpu.c`, a `c_sources` file, holds the kernels below, and for
-`goose run` compiles everything natively, so that the JIT runs on the
-instructions too. Where the compiler or the CPU lacks an instruction, the
-same function is portable, constant-time C. x86-64 asks CPUID once.
+and the others saying which the CPU has. They are C in a `c_headers`
+header that compiles into each program, so that each call inlines into
+the loop that makes it and each kernel below compiles with its callers in
+sight. `src/cpu.c`, a `c_sources` file, is the same compiled natively for
+`goose run`, whose TinyCC sees none of the header, so that the JIT runs
+on the instructions too. Where the compiler or the CPU lacks an
+instruction, the same function is portable, constant-time C. x86-64 asks CPUID once.
 arm64 compilers that target the crypto extensions (Apple's default) use
 them outright; on Linux, whose default target lacks them, the C asks
 `getauxval` and reaches them through inline assembly.

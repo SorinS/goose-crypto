@@ -2,10 +2,11 @@
 // keeps these out of std, as a package's business (goose #576, #577), so
 // they live here, with the names and meaning those PRs gave them, called
 // as cpu::aes_enc, cpu::mul_wide and so on. Their C is src/cpu.h, a
-// c_headers file of goose-crypto's, whose small functions compile into
-// each program and inline into the loops that call them, and src/cpu.c,
-// which holds the kernels (the SHA functions, AES-GCM, ChaCha20 and
-// Poly1305) and, for goose run, everything natively compiled.
+// c_headers file of goose-crypto's that compiles into each program, so
+// that its small functions inline into the loops that call them and its
+// kernels (the SHA functions, AES-GCM, ChaCha20 and Poly1305) compile with
+// their callers in sight, and src/cpu.c, the same compiled natively for
+// goose run, whose TinyCC sees none of the header.
 //
 // A 128-bit block is a u64[2] holding its bytes 0-7 (little-endian) and
 // 8-15, as two 8-byte loads find them. aes_enc, aes_enc_last, aes_dec and
@@ -137,9 +138,9 @@ fn sub_borrow(a: u64, b: u64, c: u64) -> u64, u64 {
     return d, k;
 }
 
-// The second tier: whole algorithms in C (src/cpu.h's second half,
-// compiled into src/cpu.c only), where single instructions called from
-// Goose cannot keep the registers and units busy enough.
+// The second tier: whole algorithms in C (src/cpu.h's second half), where
+// single instructions called from Goose cannot keep the registers and
+// units busy enough.
 
 // AES-GCM's bulk in one pass: AES-CTR and GHASH interleaved, so that the
 // CPU's AES unit and its multiplier work at once. Over every whole 16-byte
