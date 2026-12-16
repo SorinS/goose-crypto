@@ -7,5 +7,6 @@ test/*
 !test/vectors/
 !test/cms_smime/
 *.c
+!src/roots.c
 __pycache__/
 __pycache__/

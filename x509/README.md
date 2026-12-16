@@ -241,7 +241,17 @@ The system's roots are found as Go finds them on Unix:
   `/etc/ssl/certs`, `/etc/pki/tls/certs`, `/usr/local/share/certs` and
   `/etc/openssl/certs`.
 
-The Windows certificate store is not read.
+On Windows, with neither variable set, they are the Root store:
+- the current user's, which takes in the machine's;
+- less what either Disallowed store holds;
+- less what the store disables for TLS (an enhanced key usage property
+  naming neither server nor client authentication).
+
+`x509/src/roots.c` reads it through crypt32. It is C because an extern
+block's library is opened as every program starts, and Linux and macOS
+have no crypt32; elsewhere it is a stub. Windows fetches some roots only
+when its own verifier first needs them, and those are not in the store
+until then: such a server needs its root passed, or `$SSL_CERT_FILE`.
 
 ## Keys
 

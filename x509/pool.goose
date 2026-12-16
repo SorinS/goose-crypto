@@ -338,23 +338,56 @@ let ROOT_DIRS = [
     "/etc/openssl/certs",            // NetBSD
 ];
 
-// Loads the system's roots, as Go's SystemCertPool on Unix: the file named
-// by $SSL_CERT_FILE, else the first bundle of ROOT_FILES that can be read;
-// then every directory of $SSL_CERT_DIR (separated by ':'), else of
-// ROOT_DIRS. False if no certificate was found. (Windows keeps its roots
-// in the system's certificate store, which this does not read.)
+// The system's root store where it is not a file (Windows: the Root store,
+// x509/src/roots.c): its certificates' DER back to back in out, as far as
+// out holds them, and the bytes all of them take; 0 elsewhere.
+extern fn x509_detail::store_roots(out: u8[:]) -> i64 = "gsx_win_roots";
+
+// Adds the certificates of the system's root store (store_roots), each that
+// parses; how many were added, 0 where the system has no such store.
+fn pool_add_store(p: CertPool&) -> i64 {
+    var buf: u8[>..] = [];
+    var need = x509_detail::store_roots(buf);
+    // The store may gain certificates between the two calls: a few tries.
+    for tries in 4 {
+        if need <= buf.len { break; }
+        for i in need - buf.len + 4096 { buf.push(0); }
+        need = x509_detail::store_roots(buf);
+    }
+    let before = p.n;
+    var off = 0;
+    while off < need && need <= buf.len {
+        let t, ok = asn1::read(buf, off, need);
+        if !ok { break; }
+        let added = pool_add(p, buf[t.start..t.end]);
+        off = t.end;
+    }
+    return p.n - before;
+}
+
+// Loads the system's roots, as Go's SystemCertPool: where $SSL_CERT_FILE or
+// $SSL_CERT_DIR is set, the file it names (else the first bundle of
+// ROOT_FILES that can be read) and every directory it lists, separated by
+// ':' (else ROOT_DIRS); where neither is, the system's root store if it has
+// one (Windows, pool_add_store), else those bundles and directories. False
+// if no certificate was found. On Windows that is the Root store as it
+// stands: Windows fetches some roots only when its own verifier first needs
+// them, and those are not there yet.
 fn load_system_roots() -> CertPool, bool {
     var p = new_pool();
     var file: u8[>..] = [];
-    if env("SSL_CERT_FILE", file) {
+    var dirs: u8[>..] = [];
+    let have_file = env("SSL_CERT_FILE", file);
+    let have_dirs = env("SSL_CERT_DIR", dirs);
+    if !have_file && !have_dirs && pool_add_store(p) > 0 { return p, true; }
+    if have_file {
         let n = pool_add_file(p, file);
     } else {
         for f in ROOT_FILES {
             if pool_add_file(p, f) >= 0 { break; }
         }
     }
-    var dirs: u8[>..] = [];
-    if env("SSL_CERT_DIR", dirs) {
+    if have_dirs {
         for d in split(dirs, ':') {
             if d.len > 0 { let n = pool_add_dir(p, d); }
         }

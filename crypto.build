@@ -4,8 +4,12 @@
 // of static functions in the program's own C, so that they inline into
 // the loops that call them; bignum/src/cpu.c is the same once more,
 // natively compiled for goose run, whose TinyCC sees none of the header.
+// x509/src/roots.c reads Windows' root store through crypt32, in C because
+// an extern block's library is opened as every program starts, also where
+// the platform has none (a stub there).
 c_headers = ["bignum/src/cpu.h"];
-c_sources = ["bignum/src/cpu.c"];
+c_sources = ["bignum/src/cpu.c", "x509/src/roots.c"];
+c_libs_windows = ["crypt32"];
 
 // The examples and programs of each library (tests, tools), not the
 // package's own modules: the JIT's symbol table does not look for externs

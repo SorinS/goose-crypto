@@ -1,6 +1,7 @@
 // The operating system's trusted roots, as a TLS client uses them: load
 // the store (found as Go finds it on Unix: $SSL_CERT_FILE and
-// $SSL_CERT_DIR, else the usual bundle files and directories), count and
+// $SSL_CERT_DIR, else the usual bundle files and directories; on Windows,
+// with neither set, the Root store), count and
 // list a few, and add a private root of your own to a copy of it. Also
 // loading roots from a file and a directory of your own. Reads local
 // files only; where no store is found it says so and still succeeds.
