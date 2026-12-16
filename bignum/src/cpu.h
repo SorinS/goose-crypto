@@ -1200,49 +1200,80 @@ GSLC_STATIC GSLC_SHANI_FN GSLC_NOINLINE GSLC_ZERO_REGS void gslc_sha1_shani(uint
 #endif
 
 /* std's sha1_blocks, sha256_blocks and sha512_blocks: the state goes
-   through a local copy, since a Goose array may lie at any address. */
-GSLC_STATIC void gslc_sha1_blocks(gs_u32 *st, sl_u8 p) {
+   through a local copy, since a Goose array may lie at any address, and
+   one call (gslc_sha256_pick and kin) takes the CPU's instructions or the
+   software. Under MSVC the copy gave the Goose function each dispatcher
+   is inlined into /GS's stack cookie, set and checked on every call even
+   where the CPU has no SHA instructions and the dispatch never runs
+   (PBKDF2-SHA256 3% slower). safebuffers leaves it out, safely: the copy
+   is a fixed 5 or 8 words, written only by the loops below, with constant
+   bounds, and by the kernels, which write exactly that many. The pick
+   stays a call under MSVC, so that the Goose function passes the copy to
+   one function as it did before the SHA instructions came, which keeps
+   MSVC's code for it nearest the old (SHA-1's the same but for the call,
+   SHA-256's a few registers apart). Elsewhere the pick is inlined, as the
+   dispatch was; it is static in cpu.c too, no part of the JIT's library,
+   which inlines it there as well. */
+#if defined(_MSC_VER) && !defined(__clang__)
+#define GSLC_SHA_PICK GSLC_NOINLINE
+#define GSLC_SHA_COPY __declspec(safebuffers)
+#else
+#define GSLC_SHA_PICK
+#define GSLC_SHA_COPY
+#endif
+static GSLC_SHA_PICK void gslc_sha1_pick(uint32_t h[5], const uint8_t *p, int64_t n) {
+#if GSLC_CRYPTO_ARM && GSLC_ARM_SHA2
+    if (gslc_cpu_crypto() & 4) gslc_sha1_arm(h, p, n);
+    else gslc_sha1_soft(h, p, n);
+#elif GSLC_CRYPTO_X86
+    if (gslc_cpu_crypto() & 4) gslc_sha1_shani(h, p, n);
+    else gslc_sha1_soft(h, p, n);
+#else
+    gslc_sha1_soft(h, p, n);
+#endif
+}
+static GSLC_SHA_PICK void gslc_sha256_pick(uint32_t h[8], const uint8_t *p, int64_t n) {
+#if GSLC_CRYPTO_ARM && GSLC_ARM_SHA2
+    if (gslc_cpu_crypto() & 8) gslc_sha256_arm(h, p, n);
+    else gslc_sha256_soft(h, p, n);
+#elif GSLC_CRYPTO_X86
+    if (gslc_cpu_crypto() & 8) gslc_sha256_shani(h, p, n);
+    else gslc_sha256_soft(h, p, n);
+#else
+    gslc_sha256_soft(h, p, n);
+#endif
+}
+static GSLC_SHA_PICK void gslc_sha512_pick(uint64_t h[8], const uint8_t *p, int64_t n) {
+#if GSLC_CRYPTO_ARM && GSLC_ARM_SHA512
+    if (gslc_cpu_crypto() & 16) gslc_sha512_arm(h, p, n);
+    else gslc_sha512_soft(h, p, n);
+#else
+    gslc_sha512_soft(h, p, n);
+#endif
+}
+GSLC_STATIC GSLC_SHA_COPY void gslc_sha1_blocks(gs_u32 *st, sl_u8 p) {
     uint32_t h[5];
     int i;
     for (i = 0; i < 5; i++) h[i] = st[i];
-#if GSLC_CRYPTO_ARM && GSLC_ARM_SHA2
-    if (gslc_cpu_crypto() & 4) gslc_sha1_arm(h, p.data, p.len);
-    else gslc_sha1_soft(h, p.data, p.len);
-#elif GSLC_CRYPTO_X86
-    if (gslc_cpu_crypto() & 4) gslc_sha1_shani(h, p.data, p.len);
-    else gslc_sha1_soft(h, p.data, p.len);
-#else
-    gslc_sha1_soft(h, p.data, p.len);
-#endif
+    gslc_sha1_pick(h, p.data, p.len);
     for (i = 0; i < 5; i++) st[i] = h[i];
 }
-GSLC_STATIC void gslc_sha256_blocks(gs_u32 *st, sl_u8 p) {
+GSLC_STATIC GSLC_SHA_COPY void gslc_sha256_blocks(gs_u32 *st, sl_u8 p) {
     uint32_t h[8];
     int i;
     for (i = 0; i < 8; i++) h[i] = st[i];
-#if GSLC_CRYPTO_ARM && GSLC_ARM_SHA2
-    if (gslc_cpu_crypto() & 8) gslc_sha256_arm(h, p.data, p.len);
-    else gslc_sha256_soft(h, p.data, p.len);
-#elif GSLC_CRYPTO_X86
-    if (gslc_cpu_crypto() & 8) gslc_sha256_shani(h, p.data, p.len);
-    else gslc_sha256_soft(h, p.data, p.len);
-#else
-    gslc_sha256_soft(h, p.data, p.len);
-#endif
+    gslc_sha256_pick(h, p.data, p.len);
     for (i = 0; i < 8; i++) st[i] = h[i];
 }
-GSLC_STATIC void gslc_sha512_blocks(gs_u64 *st, sl_u8 p) {
+GSLC_STATIC GSLC_SHA_COPY void gslc_sha512_blocks(gs_u64 *st, sl_u8 p) {
     uint64_t h[8];
     int i;
     for (i = 0; i < 8; i++) h[i] = st[i];
-#if GSLC_CRYPTO_ARM && GSLC_ARM_SHA512
-    if (gslc_cpu_crypto() & 16) gslc_sha512_arm(h, p.data, p.len);
-    else gslc_sha512_soft(h, p.data, p.len);
-#else
-    gslc_sha512_soft(h, p.data, p.len);
-#endif
+    gslc_sha512_pick(h, p.data, p.len);
     for (i = 0; i < 8; i++) st[i] = h[i];
 }
+#undef GSLC_SHA_PICK
+#undef GSLC_SHA_COPY
 
 
 
