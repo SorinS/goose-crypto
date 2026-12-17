@@ -1,16 +1,29 @@
-/* x509/src/roots.c: the system's root certificates where the system keeps
-   them in a store rather than a file: on Windows, the Root store, read
-   through crypt32. It is C because Goose's extern blocks bind their
-   libraries as a program starts, so a program that could reach crypt32
-   would not start on Linux or macOS, which have none; there this is a
-   stub. A separately compiled source does not see the runtime's types, so
-   sl_u8 is spelled here as the runtime spells it (as in bignum/src/cpu.c). */
+/* x509/src/roots.c: what x509.pool's system roots need from the platform:
+   where the system keeps them in a store rather than a file (on Windows,
+   the Root store, read through crypt32), and how a list of paths is
+   separated. It is C because Goose's extern blocks bind their libraries as
+   a program starts, so a program that could reach crypt32 would not start
+   on Linux or macOS, which have none (there the store is a stub), and
+   because Goose has no compile-time test of the platform. A separately
+   compiled source does not see the runtime's types, so sl_u8 is spelled
+   here as the runtime spells it (as in bignum/src/cpu.c). */
 #include <stdint.h>
 #include <string.h>
 
 typedef struct { uint8_t *data; int64_t len; } sl_u8;
 
 int64_t gsx_win_roots(sl_u8 out);
+uint8_t gsx_list_sep(void);
+
+/* The separator of a list of paths ($SSL_CERT_DIR), as PATH's: ';' on
+   Windows, where ':' is part of a drive letter, ':' elsewhere. */
+uint8_t gsx_list_sep(void) {
+#ifdef _WIN32
+    return ';';
+#else
+    return ':';
+#endif
+}
 
 #ifdef _WIN32
 #include <stdlib.h>

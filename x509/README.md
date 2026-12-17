@@ -237,7 +237,8 @@ The system's roots are found as Go finds them on Unix:
 - the file `$SSL_CERT_FILE`, else the first readable bundle of the
   Linux and BSD locations, the last of which, `/etc/ssl/cert.pem`, is
   macOS's;
-- then every directory of `$SSL_CERT_DIR` (separated by `:`), else
+- then every directory of `$SSL_CERT_DIR` (separated by `:`, by `;` on
+  Windows), else
   `/etc/ssl/certs`, `/etc/pki/tls/certs`, `/usr/local/share/certs` and
   `/etc/openssl/certs`.
 

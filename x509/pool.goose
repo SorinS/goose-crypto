@@ -342,6 +342,8 @@ let ROOT_DIRS = [
 // x509/src/roots.c): its certificates' DER back to back in out, as far as
 // out holds them, and the bytes all of them take; 0 elsewhere.
 extern fn x509_detail::store_roots(out: u8[:]) -> i64 = "gsx_win_roots";
+// The separator of $SSL_CERT_DIR's directories: ';' on Windows, ':' elsewhere.
+extern fn x509_detail::list_sep() -> u8 = "gsx_list_sep";
 
 // Adds the certificates of the system's root store (store_roots), each that
 // parses; how many were added, 0 where the system has no such store.
@@ -368,9 +370,9 @@ fn pool_add_store(p: CertPool&) -> i64 {
 // Loads the system's roots, as Go's SystemCertPool: where $SSL_CERT_FILE or
 // $SSL_CERT_DIR is set, the file it names (else the first bundle of
 // ROOT_FILES that can be read) and every directory it lists, separated by
-// ':' (else ROOT_DIRS); where neither is, the system's root store if it has
-// one (Windows, pool_add_store), else those bundles and directories. False
-// if no certificate was found. On Windows that is the Root store as it
+// ':', or ';' on Windows (else ROOT_DIRS); where neither is, the system's
+// root store if it has one (Windows, pool_add_store), else those bundles
+// and directories. False if no certificate was found. On Windows that is the Root store as it
 // stands: Windows fetches some roots only when its own verifier first needs
 // them, and those are not there yet.
 fn load_system_roots() -> CertPool, bool {
@@ -388,7 +390,7 @@ fn load_system_roots() -> CertPool, bool {
         }
     }
     if have_dirs {
-        for d in split(dirs, ':') {
+        for d in split(dirs, x509_detail::list_sep()) {
             if d.len > 0 { let n = pool_add_dir(p, d); }
         }
     } else {
