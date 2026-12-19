@@ -103,7 +103,7 @@ that return them and read them with the accessors (`rsa_n`, `dsa_p`,
 
 ```goose
 import std;
-import crypto from "SorinS/goose-crypto@v0.9.9";   // or a path to goose-crypto.git
+import crypto from "SorinS/goose-crypto@v1.0.0";   // or a path to goose-crypto.git
 import crypto.bignum;
 
 fn main() {
@@ -116,7 +116,7 @@ fn main() {
 ```
 
 ```goose
-import crypto from "SorinS/goose-crypto@v0.9.9";   // or a path to goose-crypto.git
+import crypto from "SorinS/goose-crypto@v1.0.0";   // or a path to goose-crypto.git
 import crypto.bignum;
 import crypto.bignum.x25519;
 
@@ -125,7 +125,7 @@ let secret, ok = bignum::x25519_shared(sk, peer_pk);   // ok is false for a low-
 ```
 
 ```goose
-import crypto from "SorinS/goose-crypto@v0.9.9";   // or a path to goose-crypto.git
+import crypto from "SorinS/goose-crypto@v1.0.0";   // or a path to goose-crypto.git
 import crypto.bignum;
 import crypto.bignum.rsa;
 import crypto.bignum.gcm;
@@ -142,7 +142,7 @@ let opened, ok2 = bignum::aes_gcm_open(key32, nonce12, aad, sealed);  // ok2 fal
 ```
 
 ```goose
-import crypto from "SorinS/goose-crypto@v0.9.9";   // or a path to goose-crypto.git
+import crypto from "SorinS/goose-crypto@v1.0.0";   // or a path to goose-crypto.git
 import crypto.bignum;
 import crypto.bignum.ec;
 import crypto.bignum.ed25519;

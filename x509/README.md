@@ -24,7 +24,7 @@ CertificateVerify signatures.
 cryptography.
 
 ```goose
-import crypto from "SorinS/goose-crypto@v0.9.9";   // or a path to goose-crypto.git
+import crypto from "SorinS/goose-crypto@v1.0.0";   // or a path to goose-crypto.git
 import crypto.x509;
 import crypto.x509.verify;
 

@@ -21,7 +21,7 @@ A program declares the package once, in its root file, and imports the
 modules it uses:
 
 ```goose
-import crypto from "SorinS/goose-crypto@v0.9.9";   // or a path: import crypto from "../goose-crypto.git";
+import crypto from "SorinS/goose-crypto@v1.0.0";   // or a path: import crypto from "../goose-crypto.git";
 import crypto.bignum.sha256;
 import crypto.x509;
 
@@ -30,7 +30,7 @@ fn main() {
 }
 ```
 
-The tag pins a release; use v0.9.9 or a later one (`git tag` lists them),
+The tag pins a release; use v1.0.0 or a later one (`git tag` lists them),
 or a commit by its full hash. A program that uses gslib declares this
 package too, at the version that gslib's release asks for: the compiler
 names the line to add when it is missing.
@@ -49,6 +49,59 @@ The C, named in `crypto.build`, is two pieces:
 - `x509/src/roots.c`: Windows' root store, read through crypt32, and a
   stub elsewhere. An extern block would have every program open crypt32
   as it starts, also on Linux and macOS, which have none.
+
+## The 1.0 API
+
+1.0 is the API the 1.x releases keep. Each library's README ends with an
+API index, every public name by module; what is not there is not API:
+
+- Names in a library's `<lib>_detail` namespace (`bignum_detail::`,
+  `tls_detail::`, ...) are its own helpers. Goose has no privacy, so a
+  program can call them, but any release may change them.
+- The fields of state structs (tls's and ssh's `Conn`, `CertPool`,
+  `BigInt`, the key structs) are not API: functions read what callers
+  need (`tls::last_alert(c)`, `ssh::kex_name(c)`, `bignum::rsa_n(k)`).
+  Configuration and options structs (tls's and ssh's configs, x509's
+  `Template`, `Options`, `OcspTemplate`) stay open, every field with a
+  default, so that 1.x can add fields.
+
+The same rules hold in all five libraries:
+
+- Data from outside (what is parsed, decrypted or verified, a peer's
+  values, a caller's names, OIDs and strings) is checked where it comes
+  in, and a failure is a result: a bool, or an `ERR_*` code where there is
+  more than one reason. None of it aborts. A wrong size or parameter past
+  that point is a bug, and may abort.
+- A key held elsewhere (a TPM, a PKCS #11 token) signs through a function
+  or block given the key and an `x509::SignRequest` (algorithm, hash, the
+  digest or message, a PSS salt length, a context), so that a field added
+  to the request breaks no signer.
+- tls and ssh have one entry point of each kind, `start` and `feed`, for
+  client and server (the `client_` and `server_` forms are deprecated). `tls::feed` returns 0, or a negative number on a failure;
+  positive results are kept for later, so test `< 0`.
+
+1.x may rename a function, keeping the old name as a `deprecated`
+function that warns at each call, and may add functions, constants and
+defaulted fields. It does not change constants, field names, result
+shapes or the order of arguments: a different shape gets a new name.
+
+From 0.9.x, the old names that could stay are deprecated functions, so
+the compiler names the new one at each call, and it catches the renamed
+constants and fields and the reordered arguments. It does not catch a
+result added to a function: Goose takes the first result of a call
+written where one value goes (`let s = f()`, `g(f())`), so look for
+these: asn1's `put_ia5`, `put_oid`, `put_printable`, `put_time` and
+`put_utf8_string`; bignum's `mldsa_sign` and `slhdsa_sign` (and their
+`_deterministic`, `_with` and `slhdsa_hash_` forms) and
+`ed25519_verifying_key` (was `ed25519_public_key`); ssh's
+`client_config`, `generate_key`, `marshal_private_key`,
+`packet_cipher`, `set_password` and `sftp_get_status`; tls's `start`,
+`quic_start`, `client_config`, `quic_client`, `quic_server` and
+`add_alpn`; x509's `cms_attr`, `cms_set_of`, `put_ext`,
+`cms_certs_only`, `cms_content_type`, `cms_unsigned`, `marshal_pkcs1`,
+`marshal_sec1`, `marshal_pkcs8` and `ocsp_error_response`. And a SHA-2
+context ends with its own final (`sha384_final` for `sha384_init`'s):
+`sha512_final` and `sha256_final` abort on another's.
 
 ## Layout
 
