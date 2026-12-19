@@ -72,16 +72,21 @@ fn main() {
     round_trip("ML-DSA-65", pq, ms_since(t0));
 
     // The older forms: SEC 1 for EC keys, PKCS #1 for RSA; parse_private_key
-    // reads all three without being told which.
-    let ec2, e1 = x509::parse_private_key(x509::marshal_sec1(ec));
-    let rsa2, e2 = x509::parse_private_key(x509::marshal_pkcs1(rsa));
-    guard e1 == x509::OK && e2 == x509::OK && x509::marshal_public_key(ec2) == x509::marshal_public_key(ec) &&
+    // reads all three without being told which. A form refuses a key it
+    // cannot hold: PKCS #1 an EC key, any form a key held elsewhere.
+    let sec1, oks = x509::marshal_sec1(ec);
+    let pkcs1, okp1 = x509::marshal_pkcs1(rsa);
+    let ec2, e1 = x509::parse_private_key(sec1);
+    let rsa2, e2 = x509::parse_private_key(pkcs1);
+    guard oks && okp1 && e1 == x509::OK && e2 == x509::OK && x509::marshal_public_key(ec2) == x509::marshal_public_key(ec) &&
           x509::marshal_public_key(rsa2) == x509::marshal_public_key(rsa) else {
         fail("SEC 1 / PKCS #1");
     }
+    let wrong, okw = x509::marshal_pkcs1(ec);
+    guard !okw else { fail("an EC key written as PKCS #1"); }
     let junk, ej = x509::parse_private_key("not a key");
     guard ej != x509::OK else { fail("junk parsed as a key"); }
-    print("SEC 1 and PKCS #1 read back; junk refused");
+    print("SEC 1 and PKCS #1 read back; an EC key refused as PKCS #1; junk refused");
 
     // Over a digest: RSA-PSS with SHA-256, the hash made by the caller.
     let rc = self_signed(rsa);

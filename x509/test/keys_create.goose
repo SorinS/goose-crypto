@@ -185,6 +185,19 @@ fn main() {
     let okbad = okbad_e == x509::OK;
     check("bad key", !okbad);
 
+    // A form that cannot hold a key refuses it, writing nothing.
+    let kr, ekr = x509::parse_private_key(key_line("rsa", 2));
+    let kec, ekec = x509::parse_private_key(key_line("p256", 2));
+    let p1, okp1 = x509::marshal_pkcs1(kec);
+    let s1, oks1 = x509::marshal_sec1(kr);
+    check("forms that do not fit", ekr == x509::OK && ekec == x509::OK && !okp1 && p1.len == 0 && !oks1 && s1.len == 0);
+    let held, okh = x509::external_key(x509::marshal_public_key(kec));
+    let p8h, okp8h = x509::marshal_pkcs8(held);
+    let s1h, oks1h = x509::marshal_sec1(held);
+    check("a key held elsewhere has no private form", okh && !okp8h && p8h.len == 0 && !oks1h && s1h.len == 0);
+    let p8r, okp8r = x509::marshal_pkcs8(kr);
+    check("PKCS #8 of RSA", okp8r && p8r == key_line("rsa", 2));
+
     // Signatures over digests: RSA, ECDSA (any hash on any curve), and
     // none for Ed25519, which signs messages.
     let rsa_key, okrk_e = x509::parse_private_key(key_line("rsa", 2));

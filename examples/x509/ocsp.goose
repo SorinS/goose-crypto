@@ -36,7 +36,11 @@ fn issue(subject: const u8[:], eku: u32, ca: const x509::Cert&, ca_key: const x5
 fn respond(req: const u8[:], revoked_serial: const u8[:], ca: const x509::Cert&, signer: const x509::Cert&,
            key: const x509::PrivateKey&, now: i64) -> u8[>..] {
     let id, er = x509::ocsp_parse_request(req);
-    if er != x509::OK { return x509::ocsp_error_response(x509::OCSP_RESP_MALFORMED_REQUEST); }
+    if er != x509::OK {
+        let refusal, ok = x509::ocsp_error_response(x509::OCSP_RESP_MALFORMED_REQUEST);
+        assert(ok);                     // every OCSP_RESP_* but SUCCESS is written
+        return refusal;
+    }
     var t = x509::ocsp_template(x509::OCSP_STATUS_GOOD, id.serial, now - 60);
     t.next_update = now + DAY;
     if id.serial[..] == revoked_serial {

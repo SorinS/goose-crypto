@@ -268,7 +268,7 @@ correspond to Go's functions:
 | Go | Here |
 |---|---|
 | `ParsePKCS8PrivateKey`, `ParseECPrivateKey`, `ParsePKCS1PrivateKey` | `parse_private_key(der)` (any of the three) and `parse_private_key_pem` |
-| `MarshalPKCS8PrivateKey`, `MarshalECPrivateKey`, `MarshalPKCS1PrivateKey` | `marshal_pkcs8`, `marshal_sec1`, `marshal_pkcs1` |
+| `MarshalPKCS8PrivateKey`, `MarshalECPrivateKey`, `MarshalPKCS1PrivateKey` | `marshal_pkcs8`, `marshal_sec1`, `marshal_pkcs1` (false for a key the form cannot hold, or one held elsewhere) |
 | `MarshalPKIXPublicKey` | `marshal_public_key` |
 | `rsa.GenerateKey`, `ecdsa.GenerateKey`, `ed25519.GenerateKey`, `mldsa.GenerateKey`, `dsa.GenerateParameters` + `GenerateKey` | `generate_key(kind, bits = 2048)` (`bits` is p's size for DSA) |
 
@@ -404,7 +404,7 @@ digitalSignature if it has keyUsage, and be the one the ResponderID names
 (by subject or by key hash). These checks are RFC 6960's (§4.2.2.2) and
 go beyond Go's. `ocsp_create_response(issuer, responder, key, template,
 produced_at, include_cert)` makes what Go's `ocsp.CreateResponse` makes,
-byte for byte; `ocsp_error_response(status)` the unsuccessful ones.
+byte for byte; `ocsp_error_response(status)` the unsuccessful ones (false for `OCSP_RESP_SUCCESS` or a status RFC 6960 does not define).
 
 ## PKCS #12
 

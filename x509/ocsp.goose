@@ -507,12 +507,13 @@ fn ocsp_create_response<F>(issuer: const Cert&, responder: const Cert&, key: con
     return out, OK;
 }
 
-// The unsuccessful responses: a status alone.
-fn ocsp_error_response(status: i64) -> u8[>..] {
-    assert(status > 0 && status <= 6 && status != 4);
+// The unsuccessful responses: a status alone (OCSP_RESP_* but
+// OCSP_RESP_SUCCESS); false, writing nothing, for another status.
+fn ocsp_error_response(status: i64) -> u8[>..], bool {
+    var out: u8[>..] = [];
+    if status <= 0 || status > 6 || status == 4 { return out, false; }
     var body: u8[>..] = [];
     asn1::put_i64(body, status, asn1::ENUMERATED);
-    var out: u8[>..] = [];
     asn1::put(out, asn1::SEQUENCE, body);
-    return out;
+    return out, true;
 }

@@ -278,6 +278,9 @@ fn main() {
     check("empty request", !okr);
     delegated_validity(ca, now);
     critical_extensions(ca, now);
+    let r0, ok0 = x509::ocsp_error_response(x509::OCSP_RESP_SUCCESS);
+    let r4, ok4 = x509::ocsp_error_response(4);
+    check("no error response for success or 4", !ok0 && r0.len == 0 && !ok4 && r4.len == 0);
     print("ocsp vectors: ", checks, " checks, ", failures, " failed");
     assert(failures == 0);
 }

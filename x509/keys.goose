@@ -440,10 +440,11 @@ fn marshal_public_key(k: const PrivateKey&) -> u8[>..] {
     return out;
 }
 
-// RSAPrivateKey (MarshalPKCS1PrivateKey).
-fn marshal_pkcs1(k: const PrivateKey&) -> u8[>..] {
-    assert(k.kind == KEY_RSA);
-    assert(bignum::rsa_has_primes(k.rsa));        // PKCS #1 holds the primes
+// RSAPrivateKey (MarshalPKCS1PrivateKey). False, writing nothing, for a
+// key that is not RSA, is held elsewhere, or lacks its primes (PKCS #1
+// holds them).
+fn marshal_pkcs1(k: const PrivateKey&) -> u8[>..], bool {
+    if k.kind != KEY_RSA || is_external(k) || !bignum::rsa_has_primes(k.rsa) { return [], false; }
     var body: u8[>..] = [];
     asn1::put_i64(body, 0);
     asn1::put_uint(body, bignum::rsa_n(k.rsa));
@@ -456,7 +457,7 @@ fn marshal_pkcs1(k: const PrivateKey&) -> u8[>..] {
     asn1::put_uint(body, bignum::rsa_qinv(k.rsa));
     var out: u8[>..] = [];
     x509_detail::seq(out, body);
-    return out;
+    return out, true;
 }
 
 // ECPrivateKey (MarshalECPrivateKey): with the curve when standalone,
@@ -479,15 +480,27 @@ fn x509_detail::marshal_ec(k: const x509::PrivateKey&, with_curve: bool) -> u8[>
     return out;
 }
 
-fn marshal_sec1(k: const PrivateKey&) -> u8[>..] { x509_detail::marshal_ec(k, true) }
+// ECPrivateKey with its curve; false, writing nothing, for a key that is
+// not EC or is held elsewhere.
+fn marshal_sec1(k: const PrivateKey&) -> u8[>..], bool {
+    if !is_ec(k.kind) || is_external(k) { return [], false; }
+    return x509_detail::marshal_ec(k, true), true;
+}
 
-// PrivateKeyInfo (MarshalPKCS8PrivateKey).
-fn marshal_pkcs8(k: const PrivateKey&) -> u8[>..] {
+// PrivateKeyInfo (MarshalPKCS8PrivateKey). False, writing nothing, for a
+// key held elsewhere (it has no private part here) or an RSA key without
+// its primes.
+fn marshal_pkcs8(k: const PrivateKey&) -> u8[>..], bool {
+    if is_external(k) { return [], false; }
     var body: u8[>..] = [];
     asn1::put_i64(body, 0);
     body.append(x509_detail::key_alg_id(k));
     var inner: u8[>..] = [];
-    if k.kind == KEY_RSA { inner = marshal_pkcs1(k); }
+    if k.kind == KEY_RSA {
+        let p1, ok = marshal_pkcs1(k);
+        if !ok { return [], false; }
+        inner = copy(p1);
+    }
     else if k.kind == KEY_ED25519 { asn1::put_octets(inner, k.seed); }
     else if k.kind == KEY_ED448 || k.kind == KEY_X448 { asn1::put_octets(inner, k.key448); }
     else if is_mldsa(k.kind) { asn1::put(inner, asn1::ctx(0, false), k.seed); }
@@ -501,7 +514,7 @@ fn marshal_pkcs8(k: const PrivateKey&) -> u8[>..] {
     asn1::put_octets(body, inner);
     var out: u8[>..] = [];
     x509_detail::seq(out, body);
-    return out;
+    return out, true;
 }
 
 // --- Signing ------------------------------------------------------------------
