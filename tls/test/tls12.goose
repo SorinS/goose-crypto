@@ -505,7 +505,7 @@ fn certificate_verify_schemes() {
             check(label, ok && tls::verify12(leaf, s, raw, sig));
             check(str(label, " verifies"), tls::cv_verify12(leaf, s, log, sig));
             check(str(label, " other messages"), !tls::cv_verify12(leaf, s, more, sig));
-            let is_pss = s == x509::RSA_PSS_RSAE_SHA256 || s == x509::RSA_PSS_RSAE_SHA384 || s == x509::RSA_PSS_RSAE_SHA512;
+            let is_pss = s == x509::SCHEME_RSA_PSS_RSAE_SHA256 || s == x509::SCHEME_RSA_PSS_RSAE_SHA384 || s == x509::SCHEME_RSA_PSS_RSAE_SHA512;
             if !is_pss {
                 let again, oka = tls::sign(k, s, raw);
                 check(str(label, " as over the messages"), oka && again == sig);
@@ -516,9 +516,9 @@ fn certificate_verify_schemes() {
     check("cv schemes", signed == 3 * 3 + 6);
     let edk, oke = x509::parse_private_key(field("server", "ed25519", 3));
     let edleaf, ee = x509::parse(field("server", "ed25519", 2));
-    let edsig, okes = tls::sign(edk, x509::ED25519, raw);
-    check("cv ed25519 refused", oke && ee == x509::OK && okes && !tls::cv_verify12(edleaf, x509::ED25519, log, edsig));
-    check("cv schemes without ed25519", !tls::offered_scheme(tls::CV_SCHEMES12, x509::ED25519));
+    let edsig, okes = tls::sign(edk, x509::SCHEME_ED25519, raw);
+    check("cv ed25519 refused", oke && ee == x509::OK && okes && !tls::cv_verify12(edleaf, x509::SCHEME_ED25519, log, edsig));
+    check("cv schemes without ed25519", !tls::offered_scheme(tls::CV_SCHEMES12, x509::SCHEME_ED25519));
 }
 
 // ALPN, and certificate failures as in TLS 1.3.

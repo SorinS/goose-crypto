@@ -184,10 +184,10 @@ fn main() {
             let content = unhex(w[3]);
             var sig = unhex(w[4]);
             let s: u16 = (scheme[0] as u16) << 8 | scheme[1];
-            check("rfc8448 scheme", s == x509::RSA_PSS_RSAE_SHA256);
+            check("rfc8448 scheme", s == x509::SCHEME_RSA_PSS_RSAE_SHA256);
             check("rfc8448 CertificateVerify", x509::verify_scheme(cert, s, content, sig) == x509::OK);
-            check("rfc8448 wrong scheme", x509::verify_scheme(cert, x509::RSA_PKCS1_SHA256, content, sig) != x509::OK);
-            check("rfc8448 ecdsa scheme on rsa", x509::verify_scheme(cert, x509::ECDSA_SECP256R1_SHA256, content, sig) != x509::OK);
+            check("rfc8448 wrong scheme", x509::verify_scheme(cert, x509::SCHEME_RSA_PKCS1_SHA256, content, sig) != x509::OK);
+            check("rfc8448 ecdsa scheme on rsa", x509::verify_scheme(cert, x509::SCHEME_ECDSA_SECP256R1_SHA256, content, sig) != x509::OK);
             sig[10] ^= 1;
             check("rfc8448 changed", x509::verify_scheme(cert, s, content, sig) == x509::ERR_BAD_SIGNATURE);
         }

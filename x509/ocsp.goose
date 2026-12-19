@@ -20,16 +20,16 @@ import bignum.hmac;
 import x509.verify;
 
 // Certificate status, and the responseStatus of an OCSPResponse.
-let OCSP_GOOD: i64 = 0;
-let OCSP_REVOKED: i64 = 1;
-let OCSP_UNKNOWN: i64 = 2;
+let OCSP_STATUS_GOOD: i64 = 0;
+let OCSP_STATUS_REVOKED: i64 = 1;
+let OCSP_STATUS_UNKNOWN: i64 = 2;
 
-let OCSP_SUCCESS: i64 = 0;
-let OCSP_MALFORMED_REQUEST: i64 = 1;
-let OCSP_INTERNAL_ERROR: i64 = 2;
-let OCSP_TRY_LATER: i64 = 3;
-let OCSP_SIG_REQUIRED: i64 = 5;
-let OCSP_UNAUTHORIZED: i64 = 6;
+let OCSP_RESP_SUCCESS: i64 = 0;
+let OCSP_RESP_MALFORMED_REQUEST: i64 = 1;
+let OCSP_RESP_INTERNAL_ERROR: i64 = 2;
+let OCSP_RESP_TRY_LATER: i64 = 3;
+let OCSP_RESP_SIG_REQUIRED: i64 = 5;
+let OCSP_RESP_UNAUTHORIZED: i64 = 6;
 
 let OID_OCSP_BASIC: const u8[:] = "1.3.6.1.5.5.7.48.1.1";
 
@@ -157,7 +157,7 @@ fn ocsp_parse_request(der: const u8[:]) -> OcspCertId, bool {
 
 fn ocsp_empty_response() -> OcspResponse {
     OcspResponse {
-        response_status: -1, status: OCSP_UNKNOWN, id: OcspCertId { hash: 0, name_hash: [], key_hash: [], serial: [] },
+        response_status: -1, status: OCSP_STATUS_UNKNOWN, id: OcspCertId { hash: 0, name_hash: [], key_hash: [], serial: [] },
         produced_at: 0, this_update: 0, next_update: -1, revoked_at: -1, reason: -1,
         tbs: asn1::no_tlv(), sig_alg: SIG_UNKNOWN, sig_hash: 0, pss_salt: 0, sig: asn1::no_tlv(),
         responder_name: asn1::no_tlv(), responder_key_hash: asn1::no_tlv(), has_cert: false, cert: asn1::no_tlv(), der: [],
@@ -202,10 +202,10 @@ fn x509_detail::ocsp_read_single(r: x509::OcspResponse&, d: const u8[:], t: asn1
     let st = fs[1];
     r.revoked_at = -1;
     r.reason = -1;
-    if st.tag == asn1::ctx(0, false) && asn1::content_len(st) == 0 { r.status = x509::OCSP_GOOD; }
-    else if st.tag == asn1::ctx(2, false) && asn1::content_len(st) == 0 { r.status = x509::OCSP_UNKNOWN; }
+    if st.tag == asn1::ctx(0, false) && asn1::content_len(st) == 0 { r.status = x509::OCSP_STATUS_GOOD; }
+    else if st.tag == asn1::ctx(2, false) && asn1::content_len(st) == 0 { r.status = x509::OCSP_STATUS_UNKNOWN; }
     else if st.tag == asn1::ctx(1, true) {
-        r.status = x509::OCSP_REVOKED;
+        r.status = x509::OCSP_STATUS_REVOKED;
         let ri, okri = asn1::children(d, st);
         if !okri || ri.len < 1 || ri.len > 2 { return x509::ERR_MALFORMED; }
         let at, okat = ocsp_generalized_time(d, ri[0]);
@@ -256,7 +256,7 @@ fn ocsp_parse_response(der: const u8[:], serial: const u8[:] = "") -> OcspRespon
     let rs, okrs = asn1::read_i64(d, parts[0], asn1::ENUMERATED);
     if !okrs || rs < 0 || rs > 6 || rs == 4 { return r, ERR_MALFORMED; }
     r.response_status = rs;
-    if rs != OCSP_SUCCESS { return r, if parts.len == 1 { OK } else { ERR_MALFORMED }; }
+    if rs != OCSP_RESP_SUCCESS { return r, if parts.len == 1 { OK } else { ERR_MALFORMED }; }
     if parts.len != 2 || parts[1].tag != asn1::ctx(0, true) { return r, ERR_MALFORMED; }
     let rb, okrb = asn1::explicit(d, parts[1]);
     let rbf, okrbf = asn1::children_of(d, rb, asn1::SEQUENCE);
@@ -358,7 +358,7 @@ fn ocsp_names(r: const OcspResponse&, c: const Cert&) -> bool {
 // signed by the issuer, the ResponderID must name the issuer.
 // Then OK for good, ERR_REVOKED, or ERR_REVOCATION_UNKNOWN for unknown.
 fn ocsp_check_response(r: const OcspResponse&, c: const Cert&, issuer: const Cert&, now: i64 = 0) -> i64 {
-    if r.response_status != OCSP_SUCCESS { return ERR_REVOCATION_UNKNOWN; }
+    if r.response_status != OCSP_RESP_SUCCESS { return ERR_REVOCATION_UNKNOWN; }
     let want = x509_detail::ocsp_cert_id(c, issuer, r.id.hash);
     if want.name_hash != r.id.name_hash || want.key_hash != r.id.key_hash || want.serial != r.id.serial {
         return ERR_UNKNOWN_ISSUER;
@@ -382,8 +382,8 @@ fn ocsp_check_response(r: const OcspResponse&, c: const Cert&, issuer: const Cer
     }
     if t < r.this_update { return ERR_NOT_YET_VALID; }
     if r.next_update >= 0 && t >= r.next_update { return ERR_EXPIRED; }
-    if r.status == OCSP_REVOKED { return ERR_REVOKED; }
-    if r.status == OCSP_UNKNOWN { return ERR_REVOCATION_UNKNOWN; }
+    if r.status == OCSP_STATUS_REVOKED { return ERR_REVOKED; }
+    if r.status == OCSP_STATUS_UNKNOWN { return ERR_REVOCATION_UNKNOWN; }
     return OK;
 }
 
@@ -449,8 +449,8 @@ fn ocsp_create_response<F>(issuer: const Cert&, responder: const Cert&, key: con
     id.serial.append(t.serial);
     var single: u8[>..] = [];
     x509_detail::ocsp_put_cert_id(single, id);
-    if t.status == OCSP_GOOD { asn1::put_header(single, asn1::ctx(0, false), 0); }
-    else if t.status == OCSP_UNKNOWN { asn1::put_header(single, asn1::ctx(2, false), 0); }
+    if t.status == OCSP_STATUS_GOOD { asn1::put_header(single, asn1::ctx(0, false), 0); }
+    else if t.status == OCSP_STATUS_UNKNOWN { asn1::put_header(single, asn1::ctx(2, false), 0); }
     else {
         var ri: u8[>..] = [];
         x509_detail::ocsp_put_gtime(ri, t.revoked_at);
@@ -494,7 +494,7 @@ fn ocsp_create_response<F>(issuer: const Cert&, responder: const Cert&, key: con
     var rb: u8[>..] = [];
     asn1::put(rb, asn1::SEQUENCE, rbytes);
     var body: u8[>..] = [];
-    asn1::put_i64(body, OCSP_SUCCESS, asn1::ENUMERATED);
+    asn1::put_i64(body, OCSP_RESP_SUCCESS, asn1::ENUMERATED);
     asn1::put(body, asn1::ctx(0, true), rb);
     var out: u8[>..] = [];
     asn1::put(out, asn1::SEQUENCE, body);

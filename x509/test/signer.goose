@@ -88,7 +88,7 @@ fn ca_held_elsewhere(kind: i64) {
           && x509::check_crl(pc, rc, NOW) == x509::OK && calls == 3);
 
     // An OCSP response by the CA itself.
-    var t = x509::ocsp_template(x509::OCSP_GOOD, lc.der[lc.serial.off..lc.serial.end], NOW);
+    var t = x509::ocsp_template(x509::OCSP_STATUS_GOOD, lc.der[lc.serial.off..lc.serial.end], NOW);
     t.next_update = NOW + 86400;
     let ocsp, eo = x509::ocsp_create_response(rc, rc, ext, t, NOW, false, tpm);
     let resp, ero = x509::ocsp_parse_response(ocsp);

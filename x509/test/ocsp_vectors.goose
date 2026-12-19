@@ -77,7 +77,7 @@ fn responder_cert(ca: const x509::Cert&, ca_key: const x509::PrivateKey&, not_be
 // that responder, fresh at `now`.
 fn delegated_result(ca: const x509::Cert&, leaf: const x509::Cert&, rc: const x509::Cert&,
                     rk: const x509::PrivateKey&, now: i64) -> i64 {
-    var t = x509::ocsp_template(x509::OCSP_GOOD, leaf.der[leaf.serial.off..leaf.serial.end], now);
+    var t = x509::ocsp_template(x509::OCSP_STATUS_GOOD, leaf.der[leaf.serial.off..leaf.serial.end], now);
     t.next_update = now + 86400;
     let der, e = x509::ocsp_create_response(ca, rc, rk, t, now, true);
     assert(e == x509::OK);
@@ -101,7 +101,7 @@ fn delegated_validity(ca: const x509::Cert&, now: i64) {
     let ru, ruk = responder_cert(ca, ca_key, now - 86400, now + 86400, x509::KU_KEY_ENCIPHERMENT);
     check("responder without digitalSignature", delegated_result(ca, leaf, ru, ruk, now) == x509::ERR_KEY_USAGE);
     // Signed by the CA itself, but naming another responder: refused.
-    var t = x509::ocsp_template(x509::OCSP_GOOD, leaf.der[leaf.serial.off..leaf.serial.end], now);
+    var t = x509::ocsp_template(x509::OCSP_STATUS_GOOD, leaf.der[leaf.serial.off..leaf.serial.end], now);
     t.next_update = now + 86400;
     let der, e = x509::ocsp_create_response(ca, rc, ca_key, t, now, false);
     let r, er = x509::ocsp_parse_response(der);
@@ -178,12 +178,12 @@ fn with_ext(der: const u8[:], single: bool, critical: bool) -> u8[>..] {
 fn critical_extensions(ca: const x509::Cert&, now: i64) {
     let ca_key, okk = x509::parse_private_key(field("key", "ca"));
     let leaf = load("leaf");
-    var t = x509::ocsp_template(x509::OCSP_GOOD, leaf.der[leaf.serial.off..leaf.serial.end], now);
+    var t = x509::ocsp_template(x509::OCSP_STATUS_GOOD, leaf.der[leaf.serial.off..leaf.serial.end], now);
     let der, e = x509::ocsp_create_response(ca, ca, ca_key, t, now, false);
     check("response for extensions", okk && e == x509::OK);
     for single in [false, true] {
         let r1, e1 = x509::ocsp_parse_response(with_ext(der, single, false));
-        check(if single { "single extension" } else { "response extension" }, e1 == x509::OK && r1.status == x509::OCSP_GOOD);
+        check(if single { "single extension" } else { "response extension" }, e1 == x509::OK && r1.status == x509::OCSP_STATUS_GOOD);
         let r2, e2 = x509::ocsp_parse_response(with_ext(der, single, true));
         check(if single { "critical single extension" } else { "critical response extension" },
               e2 == x509::ERR_UNKNOWN_CRITICAL_EXTENSION);
@@ -212,7 +212,7 @@ fn main() {
             let status = num(w[4]);
             let der = unhex(w[12]);
             let r, e = x509::ocsp_parse_response(der);
-            check(name, e == x509::OK && r.response_status == x509::OCSP_SUCCESS && r.status == status &&
+            check(name, e == x509::OK && r.response_status == x509::OCSP_RESP_SUCCESS && r.status == status &&
                   r.id.hash == num(w[5]) && r.this_update == num(w[6]) && r.next_update == num(w[7]) &&
                   r.revoked_at == num(w[8]) && r.reason == num(w[9]) && r.has_cert == (w[10] == "true") &&
                   r.produced_at == num(w[11]));
@@ -224,8 +224,8 @@ fn main() {
             var want = x509::OK;
             if signer == "noeku" { want = x509::ERR_EXTENDED_KEY_USAGE; }
             else if signer == "other" { want = x509::ERR_BAD_SIGNATURE; }
-            else if status == x509::OCSP_REVOKED { want = x509::ERR_REVOKED; }
-            else if status == x509::OCSP_UNKNOWN { want = x509::ERR_REVOCATION_UNKNOWN; }
+            else if status == x509::OCSP_STATUS_REVOKED { want = x509::ERR_REVOKED; }
+            else if status == x509::OCSP_STATUS_UNKNOWN { want = x509::ERR_REVOCATION_UNKNOWN; }
             let got = x509::ocsp_check_response(r, about, ca, now);
             check(name, got == want);
             if want == x509::OK || want == x509::ERR_REVOKED {

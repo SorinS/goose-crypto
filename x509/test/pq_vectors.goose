@@ -130,7 +130,7 @@ fn run(text: const u8[:], certs: i64&, cases: i64&) {
             check(str(label, " disagreeing expanded key refused"), !okt);
             let ke, oke = x509::parse_private_key(expanded);
             check(str(label, " expanded key alone refused"), !oke);
-            sign_checks(label, k, scheme_of(set), if set == 44 { x509::MLDSA65 } else { x509::MLDSA44 });
+            sign_checks(label, k, scheme_of(set), if set == 44 { x509::SCHEME_MLDSA65 } else { x509::SCHEME_MLDSA44 });
         } else if w[0] == "slhkey" {
             let set, oks = parse_int(w[1], 10);
             let pkcs8 = unhex(w[2]);
@@ -204,7 +204,7 @@ fn main() {
         let k = x509::generate_key(kind);
         let back, ok = x509::parse_private_key(x509::marshal_pkcs8(k));
         check("generated ML-DSA key round trip", ok && back.kind == kind && back.seed == k.seed);
-        sign_checks("generated", k, scheme_of(x509::mldsa_set(kind)), x509::ED25519);
+        sign_checks("generated", k, scheme_of(x509::mldsa_set(kind)), x509::SCHEME_ED25519);
     }
     for set in [bignum::SLHDSA_SHA2_128F, bignum::SLHDSA_SHAKE_192F] {
         let kind = x509::slhdsa_kind(set);

@@ -152,11 +152,11 @@ fn main() {
     let env, e1 = x509::cms_encrypt(x509::OID_CMS_DATA, CONTENT, all, o1);
     assert(e1 == x509::OK);
     save_der(dir, "env_all.der", env);
-    let o2 = x509::CmsEncryptOptions { cipher: x509::CMS_AES128_GCM, by_key_id: true };
+    let o2 = x509::CmsEncryptOptions { cipher: x509::CMS_CIPHER_AES128_GCM, by_key_id: true };
     let gcm, e2 = x509::cms_encrypt(x509::OID_CMS_DATA, CONTENT, leaf_512, o2);
     assert(e2 == x509::OK);
     save_der(dir, "env_gcm.der", gcm);
-    let o3 = x509::CmsEncryptOptions { cipher: x509::CMS_AES128_CBC, x448_hkdf: true };
+    let o3 = x509::CmsEncryptOptions { cipher: x509::CMS_CIPHER_AES128_CBC, x448_hkdf: true };
     let hk, e3 = x509::cms_encrypt(x509::OID_CMS_DATA, CONTENT, leaf_x, o3);
     assert(e3 == x509::OK);
     save_der(dir, "env_x448_hkdf.der", hk);

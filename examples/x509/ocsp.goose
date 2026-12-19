@@ -36,11 +36,11 @@ fn issue(subject: const u8[:], eku: u32, ca: const u8[:], ca_key: const x509::Pr
 fn respond(req: const u8[:], revoked_serial: const u8[:], ca: const x509::Cert&, signer: const x509::Cert&,
            key: const x509::PrivateKey&, now: i64) -> u8[>..] {
     let id, ok = x509::ocsp_parse_request(req);
-    if !ok { return x509::ocsp_error_response(x509::OCSP_MALFORMED_REQUEST); }
-    var t = x509::ocsp_template(x509::OCSP_GOOD, id.serial, now - 60);
+    if !ok { return x509::ocsp_error_response(x509::OCSP_RESP_MALFORMED_REQUEST); }
+    var t = x509::ocsp_template(x509::OCSP_STATUS_GOOD, id.serial, now - 60);
     t.next_update = now + DAY;
     if id.serial[..] == revoked_serial {
-        t.status = x509::OCSP_REVOKED;
+        t.status = x509::OCSP_STATUS_REVOKED;
         t.revoked_at = now - 3600;
         t.reason = x509::REASON_KEY_COMPROMISE;
     }
@@ -105,7 +105,7 @@ fn main() {
     guard x509::ocsp_check_response(r, lost, ca, now) != x509::OK else { print("ocsp: wrong certificate"); exit(1); }
 
     // Unsuccessful responses carry no status: unknown.
-    let busy, eb = x509::ocsp_parse_response(x509::ocsp_error_response(x509::OCSP_TRY_LATER));
+    let busy, eb = x509::ocsp_parse_response(x509::ocsp_error_response(x509::OCSP_RESP_TRY_LATER));
     let sb = x509::ocsp_check_response(busy, good, ca, now);
     print("tryLater response: ", x509::error_text(sb));
     guard sb == x509::ERR_REVOCATION_UNKNOWN else { fail("error response", sb); }

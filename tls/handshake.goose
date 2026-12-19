@@ -900,36 +900,36 @@ fn offered_scheme(list: const u16[:], s: u16) -> bool {
 // §4.4.3).
 fn scheme_fits13(kind: i64, s: u16) -> bool {
     if kind == x509::KEY_RSA {
-        return s == x509::RSA_PSS_RSAE_SHA256 || s == x509::RSA_PSS_RSAE_SHA384 || s == x509::RSA_PSS_RSAE_SHA512;
+        return s == x509::SCHEME_RSA_PSS_RSAE_SHA256 || s == x509::SCHEME_RSA_PSS_RSAE_SHA384 || s == x509::SCHEME_RSA_PSS_RSAE_SHA512;
     }
-    if kind == x509::KEY_EC_P256 { return s == x509::ECDSA_SECP256R1_SHA256; }
-    if kind == x509::KEY_EC_P384 { return s == x509::ECDSA_SECP384R1_SHA384; }
-    if kind == x509::KEY_EC_P521 { return s == x509::ECDSA_SECP521R1_SHA512; }
-    if kind == x509::KEY_EC_BP256 { return s == x509::ECDSA_BRAINPOOLP256R1TLS13_SHA256; }
-    if kind == x509::KEY_EC_BP384 { return s == x509::ECDSA_BRAINPOOLP384R1TLS13_SHA384; }
-    if kind == x509::KEY_EC_BP512 { return s == x509::ECDSA_BRAINPOOLP512R1TLS13_SHA512; }
-    if kind == x509::KEY_ED25519 { return s == x509::ED25519; }
-    if kind == x509::KEY_ED448 { return s == x509::ED448; }
+    if kind == x509::KEY_EC_P256 { return s == x509::SCHEME_ECDSA_SECP256R1_SHA256; }
+    if kind == x509::KEY_EC_P384 { return s == x509::SCHEME_ECDSA_SECP384R1_SHA384; }
+    if kind == x509::KEY_EC_P521 { return s == x509::SCHEME_ECDSA_SECP521R1_SHA512; }
+    if kind == x509::KEY_EC_BP256 { return s == x509::SCHEME_ECDSA_BRAINPOOLP256R1TLS13_SHA256; }
+    if kind == x509::KEY_EC_BP384 { return s == x509::SCHEME_ECDSA_BRAINPOOLP384R1TLS13_SHA384; }
+    if kind == x509::KEY_EC_BP512 { return s == x509::SCHEME_ECDSA_BRAINPOOLP512R1TLS13_SHA512; }
+    if kind == x509::KEY_ED25519 { return s == x509::SCHEME_ED25519; }
+    if kind == x509::KEY_ED448 { return s == x509::SCHEME_ED448; }
     if x509::is_mldsa(kind) { return s == x509::mldsa_scheme(x509::mldsa_set(kind)); }
     return false;
 }
 
 fn pick_scheme(key: const x509::PrivateKey&, peer: const u16[:]) -> u16 {
-    if key.kind == x509::KEY_ED25519 && offered_scheme(peer, x509::ED25519) { return x509::ED25519; }
-    if key.kind == x509::KEY_ED448 && offered_scheme(peer, x509::ED448) { return x509::ED448; }
+    if key.kind == x509::KEY_ED25519 && offered_scheme(peer, x509::SCHEME_ED25519) { return x509::SCHEME_ED25519; }
+    if key.kind == x509::KEY_ED448 && offered_scheme(peer, x509::SCHEME_ED448) { return x509::SCHEME_ED448; }
     if x509::is_mldsa(key.kind) {
         let s = x509::mldsa_scheme(x509::mldsa_set(key.kind));
         if offered_scheme(peer, s) { return s; }
     }
-    if key.kind == x509::KEY_EC_P256 && offered_scheme(peer, x509::ECDSA_SECP256R1_SHA256) { return x509::ECDSA_SECP256R1_SHA256; }
-    if key.kind == x509::KEY_EC_P384 && offered_scheme(peer, x509::ECDSA_SECP384R1_SHA384) { return x509::ECDSA_SECP384R1_SHA384; }
-    if key.kind == x509::KEY_EC_P521 && offered_scheme(peer, x509::ECDSA_SECP521R1_SHA512) { return x509::ECDSA_SECP521R1_SHA512; }
-    for s in [x509::ECDSA_BRAINPOOLP256R1TLS13_SHA256, x509::ECDSA_BRAINPOOLP384R1TLS13_SHA384,
-              x509::ECDSA_BRAINPOOLP512R1TLS13_SHA512] {
+    if key.kind == x509::KEY_EC_P256 && offered_scheme(peer, x509::SCHEME_ECDSA_SECP256R1_SHA256) { return x509::SCHEME_ECDSA_SECP256R1_SHA256; }
+    if key.kind == x509::KEY_EC_P384 && offered_scheme(peer, x509::SCHEME_ECDSA_SECP384R1_SHA384) { return x509::SCHEME_ECDSA_SECP384R1_SHA384; }
+    if key.kind == x509::KEY_EC_P521 && offered_scheme(peer, x509::SCHEME_ECDSA_SECP521R1_SHA512) { return x509::SCHEME_ECDSA_SECP521R1_SHA512; }
+    for s in [x509::SCHEME_ECDSA_BRAINPOOLP256R1TLS13_SHA256, x509::SCHEME_ECDSA_BRAINPOOLP384R1TLS13_SHA384,
+              x509::SCHEME_ECDSA_BRAINPOOLP512R1TLS13_SHA512] {
         if scheme_fits13(key.kind, s) && offered_scheme(peer, s) { return s; }
     }
     if key.kind == x509::KEY_RSA {
-        for s in [x509::RSA_PSS_RSAE_SHA256, x509::RSA_PSS_RSAE_SHA384, x509::RSA_PSS_RSAE_SHA512] {
+        for s in [x509::SCHEME_RSA_PSS_RSAE_SHA256, x509::SCHEME_RSA_PSS_RSAE_SHA384, x509::SCHEME_RSA_PSS_RSAE_SHA512] {
             if offered_scheme(peer, s) { return s; }
         }
     }
@@ -947,29 +947,29 @@ fn sign(key: const x509::PrivateKey&, scheme: u16, msg: const u8[:]) -> u8[>..],
 fn sign<F>(key: const x509::PrivateKey&, scheme: u16, msg: const u8[:]) -> u8[>..], bool {
     var alg = x509::SIG_RSA_PSS;
     var h: i64 = 512;
-    if scheme == x509::ED25519 { alg = x509::SIG_ED25519; h = 0; }
-    else if scheme == x509::ED448 { alg = x509::SIG_ED448; h = 0; }
-    else if scheme == x509::MLDSA44 || scheme == x509::MLDSA65 || scheme == x509::MLDSA87 {
+    if scheme == x509::SCHEME_ED25519 { alg = x509::SIG_ED25519; h = 0; }
+    else if scheme == x509::SCHEME_ED448 { alg = x509::SIG_ED448; h = 0; }
+    else if scheme == x509::SCHEME_MLDSA44 || scheme == x509::SCHEME_MLDSA65 || scheme == x509::SCHEME_MLDSA87 {
         alg = x509::SIG_MLDSA;
         h = x509::mldsa_set(key.kind);
     }
-    else if scheme == x509::ECDSA_SECP256R1_SHA256 || scheme == x509::ECDSA_BRAINPOOLP256R1TLS13_SHA256 {
+    else if scheme == x509::SCHEME_ECDSA_SECP256R1_SHA256 || scheme == x509::SCHEME_ECDSA_BRAINPOOLP256R1TLS13_SHA256 {
         alg = x509::SIG_ECDSA;
         h = 256;
     }
-    else if scheme == x509::ECDSA_SECP384R1_SHA384 || scheme == x509::ECDSA_BRAINPOOLP384R1TLS13_SHA384 {
+    else if scheme == x509::SCHEME_ECDSA_SECP384R1_SHA384 || scheme == x509::SCHEME_ECDSA_BRAINPOOLP384R1TLS13_SHA384 {
         alg = x509::SIG_ECDSA;
         h = 384;
     }
-    else if scheme == x509::ECDSA_SECP521R1_SHA512 || scheme == x509::ECDSA_BRAINPOOLP512R1TLS13_SHA512 {
+    else if scheme == x509::SCHEME_ECDSA_SECP521R1_SHA512 || scheme == x509::SCHEME_ECDSA_BRAINPOOLP512R1TLS13_SHA512 {
         alg = x509::SIG_ECDSA;
         h = 512;
     }
-    else if scheme == x509::RSA_PKCS1_SHA256 { alg = x509::SIG_RSA_PKCS1; h = 256; }
-    else if scheme == x509::RSA_PKCS1_SHA384 { alg = x509::SIG_RSA_PKCS1; h = 384; }
-    else if scheme == x509::RSA_PKCS1_SHA512 { alg = x509::SIG_RSA_PKCS1; h = 512; }
-    else if scheme == x509::RSA_PSS_RSAE_SHA256 { h = 256; }
-    else if scheme == x509::RSA_PSS_RSAE_SHA384 { h = 384; }
+    else if scheme == x509::SCHEME_RSA_PKCS1_SHA256 { alg = x509::SIG_RSA_PKCS1; h = 256; }
+    else if scheme == x509::SCHEME_RSA_PKCS1_SHA384 { alg = x509::SIG_RSA_PKCS1; h = 384; }
+    else if scheme == x509::SCHEME_RSA_PKCS1_SHA512 { alg = x509::SIG_RSA_PKCS1; h = 512; }
+    else if scheme == x509::SCHEME_RSA_PSS_RSAE_SHA256 { h = 256; }
+    else if scheme == x509::SCHEME_RSA_PSS_RSAE_SHA384 { h = 384; }
     let sig, ok = x509::sign_with(key, alg, h, msg, F);
     return sig, ok;
 }

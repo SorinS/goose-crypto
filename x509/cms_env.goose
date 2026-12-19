@@ -91,21 +91,21 @@ let OID_ECDH_HKDF_SHA384:        const u8[:] = "1.2.840.113549.1.9.16.3.20";
 let OID_ECDH_HKDF_SHA512:        const u8[:] = "1.2.840.113549.1.9.16.3.21";
 
 // Content-encryption algorithms.
-let CMS_AES128_CBC: i64 = 1;
-let CMS_AES192_CBC: i64 = 2;    // read only
-let CMS_AES256_CBC: i64 = 3;
-let CMS_AES128_GCM: i64 = 4;
-let CMS_AES192_GCM: i64 = 5;    // read only
-let CMS_AES256_GCM: i64 = 6;
-let CMS_DES3_CBC:   i64 = 7;    // DES-EDE3-CBC: for SCEP servers without AES only; read by cms_decrypt_legacy
-let CMS_DES_CBC:    i64 = 8;    // single DES-CBC: read only, by cms_decrypt_legacy
+let CMS_CIPHER_AES128_CBC: i64 = 1;
+let CMS_CIPHER_AES192_CBC: i64 = 2;    // read only
+let CMS_CIPHER_AES256_CBC: i64 = 3;
+let CMS_CIPHER_AES128_GCM: i64 = 4;
+let CMS_CIPHER_AES192_GCM: i64 = 5;    // read only
+let CMS_CIPHER_AES256_GCM: i64 = 6;
+let CMS_CIPHER_DES3_CBC:   i64 = 7;    // DES-EDE3-CBC: for SCEP servers without AES only; read by cms_decrypt_legacy
+let CMS_CIPHER_DES_CBC:    i64 = 8;    // single DES-CBC: read only, by cms_decrypt_legacy
 
 // CMS's errors are x509's (error_text names them), ERR_CMS_NOT_RECIPIENT and
 // ERR_CMS_DECRYPT among them.
 
 // How cms_encrypt encrypts.
 struct CmsEncryptOptions {
-    cipher:    i64      = CMS_AES256_CBC, // CMS_AES128_CBC, CMS_AES256_CBC, CMS_AES128_GCM, CMS_AES256_GCM or CMS_DES3_CBC
+    cipher:    i64      = CMS_CIPHER_AES256_CBC, // CMS_CIPHER_AES128_CBC, CMS_CIPHER_AES256_CBC, CMS_CIPHER_AES128_GCM, CMS_CIPHER_AES256_GCM or CMS_CIPHER_DES3_CBC
     rsa_pkcs1: bool     = false,          // RSAES-PKCS1-v1_5 for RSA recipients in place of OAEP
     by_key_id: bool     = false,          // recipients named by subject key identifier, when they have one
     kem_ukm:   u8[..64] = [],             // user keying material for ML-KEM recipients (RFC 9629's ukm); none if empty
@@ -114,37 +114,37 @@ struct CmsEncryptOptions {
 }
 
 fn x509_detail::cms_cipher_oid(c: i64) -> const u8[:] {
-    if c == x509::CMS_AES128_CBC { return "2.16.840.1.101.3.4.1.2"; }
-    if c == x509::CMS_AES192_CBC { return "2.16.840.1.101.3.4.1.22"; }
-    if c == x509::CMS_AES256_CBC { return "2.16.840.1.101.3.4.1.42"; }
-    if c == x509::CMS_AES128_GCM { return "2.16.840.1.101.3.4.1.6"; }
-    if c == x509::CMS_AES192_GCM { return "2.16.840.1.101.3.4.1.26"; }
-    if c == x509::CMS_DES3_CBC { return "1.2.840.113549.3.7"; }
-    if c == x509::CMS_DES_CBC { return "1.3.14.3.2.7"; }
+    if c == x509::CMS_CIPHER_AES128_CBC { return "2.16.840.1.101.3.4.1.2"; }
+    if c == x509::CMS_CIPHER_AES192_CBC { return "2.16.840.1.101.3.4.1.22"; }
+    if c == x509::CMS_CIPHER_AES256_CBC { return "2.16.840.1.101.3.4.1.42"; }
+    if c == x509::CMS_CIPHER_AES128_GCM { return "2.16.840.1.101.3.4.1.6"; }
+    if c == x509::CMS_CIPHER_AES192_GCM { return "2.16.840.1.101.3.4.1.26"; }
+    if c == x509::CMS_CIPHER_DES3_CBC { return "1.2.840.113549.3.7"; }
+    if c == x509::CMS_CIPHER_DES_CBC { return "1.3.14.3.2.7"; }
     return "2.16.840.1.101.3.4.1.46";
 }
 
 // The cipher a content-encryption OID names, or 0.
 fn x509_detail::cms_cipher_of(d: const u8[:], t: asn1::Tlv) -> i64 {
-    for c in [x509::CMS_AES128_CBC, x509::CMS_AES192_CBC, x509::CMS_AES256_CBC, x509::CMS_AES128_GCM, x509::CMS_AES192_GCM, x509::CMS_AES256_GCM] {
+    for c in [x509::CMS_CIPHER_AES128_CBC, x509::CMS_CIPHER_AES192_CBC, x509::CMS_CIPHER_AES256_CBC, x509::CMS_CIPHER_AES128_GCM, x509::CMS_CIPHER_AES192_GCM, x509::CMS_CIPHER_AES256_GCM] {
         if asn1::oid_is(d, t, cms_cipher_oid(c)) { return c; }
     }
     return 0;
 }
 
 fn x509_detail::cms_cipher_key_len(c: i64) -> i64 {
-    if c == x509::CMS_AES128_CBC || c == x509::CMS_AES128_GCM { return 16; }
-    if c == x509::CMS_AES192_CBC || c == x509::CMS_AES192_GCM { return 24; }
-    if c == x509::CMS_AES256_CBC || c == x509::CMS_AES256_GCM { return 32; }
-    if c == x509::CMS_DES3_CBC { return 24; }
-    if c == x509::CMS_DES_CBC { return 8; }
+    if c == x509::CMS_CIPHER_AES128_CBC || c == x509::CMS_CIPHER_AES128_GCM { return 16; }
+    if c == x509::CMS_CIPHER_AES192_CBC || c == x509::CMS_CIPHER_AES192_GCM { return 24; }
+    if c == x509::CMS_CIPHER_AES256_CBC || c == x509::CMS_CIPHER_AES256_GCM { return 32; }
+    if c == x509::CMS_CIPHER_DES3_CBC { return 24; }
+    if c == x509::CMS_CIPHER_DES_CBC { return 8; }
     return 0;
 }
 
 // The block size of a CBC cipher: 8 for DES and DES-EDE3, else 16.
-fn x509_detail::cms_cipher_block(c: i64) -> i64 { if c == x509::CMS_DES3_CBC || c == x509::CMS_DES_CBC { 8 } else { 16 } }
+fn x509_detail::cms_cipher_block(c: i64) -> i64 { if c == x509::CMS_CIPHER_DES3_CBC || c == x509::CMS_CIPHER_DES_CBC { 8 } else { 16 } }
 
-fn cms_cipher_gcm(c: i64) -> bool { c == CMS_AES128_GCM || c == CMS_AES192_GCM || c == CMS_AES256_GCM }
+fn cms_cipher_gcm(c: i64) -> bool { c == CMS_CIPHER_AES128_GCM || c == CMS_CIPHER_AES192_GCM || c == CMS_CIPHER_AES256_GCM }
 
 // The AES key wrap OID for a key-encryption key of n bytes (RFC 3565).
 fn x509_detail::cms_wrap_oid(n: i64) -> const u8[:] {
@@ -459,7 +459,7 @@ fn cms_encrypt(content_type: const u8[:], content: const u8[:], recipients: cons
                o: const CmsEncryptOptions&) -> u8[>..], i64 {
     var out: u8[>..] = [];
     let c = o.cipher;
-    if c != CMS_AES128_CBC && c != CMS_AES256_CBC && c != CMS_AES128_GCM && c != CMS_AES256_GCM && c != CMS_DES3_CBC {
+    if c != CMS_CIPHER_AES128_CBC && c != CMS_CIPHER_AES256_CBC && c != CMS_CIPHER_AES128_GCM && c != CMS_CIPHER_AES256_GCM && c != CMS_CIPHER_DES3_CBC {
         return out, ERR_UNSUPPORTED_ALGORITHM;
     }
     var cek: u8[>..] = [];
@@ -502,7 +502,7 @@ fn cms_encrypt(content_type: const u8[:], content: const u8[:], recipients: cons
         let sealed = bignum::aes_gcm_seal(cek, nonce, "", content);
         ct.append(sealed[..sealed.len - 16]);
         tag.append(sealed[sealed.len - 16..]);
-    } else if c == CMS_DES3_CBC {
+    } else if c == CMS_CIPHER_DES3_CBC {
         var iv: u8[8] = [0; 8];
         assert(::random_bytes(iv));
         asn1::put_octets(alg, iv);
@@ -786,8 +786,8 @@ fn cms_decrypt_with(ber: const u8[:], key: const PrivateKey&, cert: const Cert&,
     let alg, oka = asn1::children_of(d, e[1], asn1::SEQUENCE);
     if !oka || alg.len != 2 { return none, none2, ERR_MALFORMED; }
     var cipher = x509_detail::cms_cipher_of(d, alg[0]);
-    if cipher == 0 && legacy && asn1::oid_is(d, alg[0], x509_detail::cms_cipher_oid(CMS_DES3_CBC)) { cipher = CMS_DES3_CBC; }
-    if cipher == 0 && legacy && asn1::oid_is(d, alg[0], x509_detail::cms_cipher_oid(CMS_DES_CBC)) { cipher = CMS_DES_CBC; }
+    if cipher == 0 && legacy && asn1::oid_is(d, alg[0], x509_detail::cms_cipher_oid(CMS_CIPHER_DES3_CBC)) { cipher = CMS_CIPHER_DES3_CBC; }
+    if cipher == 0 && legacy && asn1::oid_is(d, alg[0], x509_detail::cms_cipher_oid(CMS_CIPHER_DES_CBC)) { cipher = CMS_CIPHER_DES_CBC; }
     if cipher == 0 || cms_cipher_gcm(cipher) != auth { return none, none2, ERR_UNSUPPORTED_ALGORITHM; }
     let ct, okct = x509_detail::cms_octets(d, e[2]);
     if !okct { return none, none2, ERR_MALFORMED; }
@@ -828,10 +828,10 @@ fn cms_decrypt_with(ber: const u8[:], key: const PrivateKey&, cert: const Cert&,
     var buf: u8[>..] = [];
     buf.append(ct);
     let iv = d[alg[1].off..alg[1].end];
-    if cipher == CMS_DES3_CBC {
+    if cipher == CMS_CIPHER_DES3_CBC {
         let k = bignum::des3_init(cek);
         bignum::cbc_decrypt(k, iv, buf);
-    } else if cipher == CMS_DES_CBC {
+    } else if cipher == CMS_CIPHER_DES_CBC {
         let k = bignum::des_init(cek);
         bignum::cbc_decrypt(k, iv, buf);
     } else {

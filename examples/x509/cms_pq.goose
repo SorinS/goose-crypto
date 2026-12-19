@@ -71,7 +71,7 @@ fn main() {
     guard ev2 == x509::ERR_BAD_SIGNATURE else { print("cms_pq: a changed signature verified"); exit(1); }
 
     // Encrypted to the ML-KEM certificate (AES-256-GCM: AuthEnvelopedData).
-    let eo = x509::CmsEncryptOptions { cipher: x509::CMS_AES256_GCM, .. };
+    let eo = x509::CmsEncryptOptions { cipher: x509::CMS_CIPHER_AES256_GCM, .. };
     let sealed, ee = x509::cms_encrypt(x509::OID_CMS_DATA, doc, recipient.der, eo);
     guard ee == x509::OK else { fail("encrypt", ee); }
     print("ML-KEM-768 AuthEnvelopedData: ", sealed.len, " bytes");

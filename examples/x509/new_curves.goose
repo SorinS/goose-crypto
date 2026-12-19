@@ -105,7 +105,7 @@ fn main() {
     print("SignedData by Ed448: ", signed.len, " bytes, verified; changed, refused");
 
     // CMS: encrypted to the X448 certificate, and decrypted with its key.
-    let eo = x509::CmsEncryptOptions { cipher: x509::CMS_AES256_GCM };
+    let eo = x509::CmsEncryptOptions { cipher: x509::CMS_CIPHER_AES256_GCM };
     let env, ee = x509::cms_encrypt(x509::OID_CMS_DATA, content, mail_der, eo);
     guard ee == x509::OK else { fail(str("encrypting: ", x509::error_text(ee))); }
     let mc, emc = x509::parse(mail_der);

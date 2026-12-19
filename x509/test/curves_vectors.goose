@@ -119,22 +119,22 @@ fn sign_checks(label: const u8[:], k: const x509::PrivateKey&) {
     check(str(label, " other message refused"), x509::verify_with(c, a, h, 0, "another", sig) != x509::OK);
     if a == x509::SIG_ECDSA {
         // TLS 1.3's ECDSA schemes name the NIST curve: a brainpool key is none of them.
-        check(str(label, " NIST scheme refused"), x509::verify_scheme(c, x509::ECDSA_SECP256R1_SHA256, msg, sig) != x509::OK &&
-              x509::verify_scheme(c, x509::ECDSA_SECP384R1_SHA384, msg, sig) != x509::OK &&
-              x509::verify_scheme(c, x509::ECDSA_SECP521R1_SHA512, msg, sig) != x509::OK);
+        check(str(label, " NIST scheme refused"), x509::verify_scheme(c, x509::SCHEME_ECDSA_SECP256R1_SHA256, msg, sig) != x509::OK &&
+              x509::verify_scheme(c, x509::SCHEME_ECDSA_SECP384R1_SHA384, msg, sig) != x509::OK &&
+              x509::verify_scheme(c, x509::SCHEME_ECDSA_SECP521R1_SHA512, msg, sig) != x509::OK);
         // RFC 8734's scheme of its own curve verifies; another curve's does not.
-        let mine = if k.kind == x509::KEY_EC_BP256 { x509::ECDSA_BRAINPOOLP256R1TLS13_SHA256 }
-                   else if k.kind == x509::KEY_EC_BP384 { x509::ECDSA_BRAINPOOLP384R1TLS13_SHA384 }
-                   else { x509::ECDSA_BRAINPOOLP512R1TLS13_SHA512 };
-        let other = if k.kind == x509::KEY_EC_BP256 { x509::ECDSA_BRAINPOOLP384R1TLS13_SHA384 }
-                    else { x509::ECDSA_BRAINPOOLP256R1TLS13_SHA256 };
+        let mine = if k.kind == x509::KEY_EC_BP256 { x509::SCHEME_ECDSA_BRAINPOOLP256R1TLS13_SHA256 }
+                   else if k.kind == x509::KEY_EC_BP384 { x509::SCHEME_ECDSA_BRAINPOOLP384R1TLS13_SHA384 }
+                   else { x509::SCHEME_ECDSA_BRAINPOOLP512R1TLS13_SHA512 };
+        let other = if k.kind == x509::KEY_EC_BP256 { x509::SCHEME_ECDSA_BRAINPOOLP384R1TLS13_SHA384 }
+                    else { x509::SCHEME_ECDSA_BRAINPOOLP256R1TLS13_SHA256 };
         check(str(label, " brainpool scheme"), x509::verify_scheme(c, mine, msg, sig) == x509::OK);
         check(str(label, " other brainpool scheme refused"), x509::verify_scheme(c, other, msg, sig) != x509::OK);
     }
     if a == x509::SIG_ED448 {
-        check(str(label, " ed448 scheme"), x509::verify_scheme(c, x509::ED448, msg, sig) == x509::OK);
-        check(str(label, " ed448 scheme, other message"), x509::verify_scheme(c, x509::ED448, "another", sig) != x509::OK);
-        check(str(label, " ed25519 scheme refused"), x509::verify_scheme(c, x509::ED25519, msg, sig) != x509::OK);
+        check(str(label, " ed448 scheme"), x509::verify_scheme(c, x509::SCHEME_ED448, msg, sig) == x509::OK);
+        check(str(label, " ed448 scheme, other message"), x509::verify_scheme(c, x509::SCHEME_ED448, "another", sig) != x509::OK);
+        check(str(label, " ed25519 scheme refused"), x509::verify_scheme(c, x509::SCHEME_ED25519, msg, sig) != x509::OK);
     }
 }
 
@@ -391,7 +391,7 @@ fn made_here() {
     var rcpts: u8[>..] = [];
     for i in 5 { if i != 3 { rcpts.append(certs[offs[i]..offs[i + 1]]); } }
     for hkdf in [false, true] {
-        for cipher in [x509::CMS_AES256_CBC, x509::CMS_AES128_GCM] {
+        for cipher in [x509::CMS_CIPHER_AES256_CBC, x509::CMS_CIPHER_AES128_GCM] {
             let eo = x509::CmsEncryptOptions { cipher: cipher, x448_hkdf: hkdf, by_key_id: hkdf };
             let env, ee = x509::cms_encrypt(x509::OID_CMS_DATA, CONTENT, rcpts, eo);
             check("enveloped made", ee == x509::OK);
@@ -417,7 +417,7 @@ fn made_here() {
 // and changed must not.
 fn ocsp_checks(label: const u8[:], c: const x509::Cert&, issuer: const x509::Cert&, key: const x509::PrivateKey&) {
     let serial = c.der[c.serial.off..c.serial.end];
-    let t = x509::ocsp_template(x509::OCSP_GOOD, serial, NOW - 60);
+    let t = x509::ocsp_template(x509::OCSP_STATUS_GOOD, serial, NOW - 60);
     let der, e = x509::ocsp_create_response(issuer, issuer, key, t, NOW, false);
     check(str(label, " made"), e == x509::OK);
     let r, er = x509::ocsp_parse_response(der);

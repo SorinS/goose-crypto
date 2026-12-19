@@ -203,7 +203,7 @@ fn recipients(names: const u8[:]) -> u8[>..] {
 // Encrypts every way, decrypts for each recipient, refuses the rest.
 fn encrypt_round_trip() {
     let data = content();
-    let ciphers = [x509::CMS_AES128_CBC, x509::CMS_AES256_CBC, x509::CMS_AES128_GCM, x509::CMS_AES256_GCM];
+    let ciphers = [x509::CMS_CIPHER_AES128_CBC, x509::CMS_CIPHER_AES256_CBC, x509::CMS_CIPHER_AES128_GCM, x509::CMS_CIPHER_AES256_GCM];
     var n = 0;
     for cipher in ciphers {
         n++;
@@ -211,7 +211,7 @@ fn encrypt_round_trip() {
         let o = x509::CmsEncryptOptions { cipher: cipher, rsa_pkcs1: n == 2, by_key_id: n % 2 == 1 };
         let der, e = x509::cms_encrypt(x509::OID_CMS_DATA, data, recipients("alice,bob,carol"), o);
         check("encrypt", e == x509::OK);
-        let gcm = cipher == x509::CMS_AES128_GCM || cipher == x509::CMS_AES256_GCM;
+        let gcm = cipher == x509::CMS_CIPHER_AES128_GCM || cipher == x509::CMS_CIPHER_AES256_GCM;
         check("encrypt", x509::cms_content_type(der) == (if gcm { x509::OID_CMS_AUTH_ENVELOPED_DATA } else { x509::OID_CMS_ENVELOPED_DATA }));
         for who in ["alice", "bob", "carol"] {
             // RSA once per cipher is enough; it is the slow one.
@@ -247,7 +247,7 @@ fn encrypt_round_trip() {
     // Alice's encrypted key changed: OAEP refuses it, PKCS #1 v1.5 gives a
     // random key and the content fails to decrypt.
     for pkcs1 in [false, true] {
-        let o = x509::CmsEncryptOptions { cipher: x509::CMS_AES128_CBC, rsa_pkcs1: pkcs1, .. };
+        let o = x509::CmsEncryptOptions { cipher: x509::CMS_CIPHER_AES128_CBC, rsa_pkcs1: pkcs1, .. };
         let der, e = x509::cms_encrypt(x509::OID_CMS_DATA, data, recipients("alice"), o);
         let ad, ak = key_of("alice");
         let ac, eac = x509::parse(ad);
@@ -330,12 +330,12 @@ fn pq_encrypt_round_trip() {
     let ad, ak = key_of("alice");
     rs.append(ad);
     var i = 0;
-    for cipher in [x509::CMS_AES256_CBC, x509::CMS_AES128_GCM, x509::CMS_AES128_CBC, x509::CMS_AES256_GCM] {
+    for cipher in [x509::CMS_CIPHER_AES256_CBC, x509::CMS_CIPHER_AES128_GCM, x509::CMS_CIPHER_AES128_CBC, x509::CMS_CIPHER_AES256_GCM] {
         var o = x509::CmsEncryptOptions { cipher: cipher, by_key_id: i % 2 == 1, .. };
         if i >= 2 { o.kem_ukm.append("user keying material"); }
         let der, e = x509::cms_encrypt(x509::OID_CMS_DATA, data, rs, o);
         check("pq encrypt", e == x509::OK);
-        let gcm = cipher == x509::CMS_AES128_GCM || cipher == x509::CMS_AES256_GCM;
+        let gcm = cipher == x509::CMS_CIPHER_AES128_GCM || cipher == x509::CMS_CIPHER_AES256_GCM;
         // EnvelopedData version 3 (an OtherRecipientInfo); AuthEnvelopedData 0.
         let top, okp = asn1::parse(der);
         let ci, okc = asn1::children(der, top);

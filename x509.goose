@@ -423,7 +423,7 @@ fn key_bytes(der: const u8[:], t: asn1::Tlv) -> u8[>..], bool {
     return b, ok && unused == 0;
 }
 
-let ANY_POLICY: const u8[:] = "2.5.29.32.0";
+let OID_ANY_POLICY: const u8[:] = "2.5.29.32.0";
 
 // A GeneralName's tag: context class, [0] to [8], constructed for
 // otherName, x400Address, directoryName and ediPartyName and primitive
@@ -497,7 +497,7 @@ fn x509_detail::mappings_ok(der: const u8[:], t: asn1::Tlv) -> bool {
     for m in ms {
         let pair, okp = asn1::children_of(der, m, asn1::SEQUENCE);
         if !okp || pair.len != 2 || pair[0].tag != asn1::OID || pair[1].tag != asn1::OID { return false; }
-        if asn1::oid_is(der, pair[0], x509::ANY_POLICY) || asn1::oid_is(der, pair[1], x509::ANY_POLICY) { return false; }
+        if asn1::oid_is(der, pair[0], x509::OID_ANY_POLICY) || asn1::oid_is(der, pair[1], x509::OID_ANY_POLICY) { return false; }
     }
     return true;
 }
@@ -1033,67 +1033,67 @@ fn check_signature(c: const Cert&, issuer: const Cert&) -> i64 {
 }
 
 // TLS 1.3 SignatureScheme values (RFC 8446 §4.2.3).
-let RSA_PKCS1_SHA256: u16 = 0x0401;
-let RSA_PKCS1_SHA384: u16 = 0x0501;
-let RSA_PKCS1_SHA512: u16 = 0x0601;
-let ECDSA_SECP256R1_SHA256: u16 = 0x0403;
-let ECDSA_SECP384R1_SHA384: u16 = 0x0503;
-let ECDSA_SECP521R1_SHA512: u16 = 0x0603;
-let RSA_PSS_RSAE_SHA256: u16 = 0x0804;
-let RSA_PSS_RSAE_SHA384: u16 = 0x0805;
-let RSA_PSS_RSAE_SHA512: u16 = 0x0806;
-let ED25519: u16 = 0x0807;
-let ED448: u16 = 0x0808;
+let SCHEME_RSA_PKCS1_SHA256: u16 = 0x0401;
+let SCHEME_RSA_PKCS1_SHA384: u16 = 0x0501;
+let SCHEME_RSA_PKCS1_SHA512: u16 = 0x0601;
+let SCHEME_ECDSA_SECP256R1_SHA256: u16 = 0x0403;
+let SCHEME_ECDSA_SECP384R1_SHA384: u16 = 0x0503;
+let SCHEME_ECDSA_SECP521R1_SHA512: u16 = 0x0603;
+let SCHEME_RSA_PSS_RSAE_SHA256: u16 = 0x0804;
+let SCHEME_RSA_PSS_RSAE_SHA384: u16 = 0x0805;
+let SCHEME_RSA_PSS_RSAE_SHA512: u16 = 0x0806;
+let SCHEME_ED25519: u16 = 0x0807;
+let SCHEME_ED448: u16 = 0x0808;
 // The Brainpool curves' TLS 1.3 schemes (RFC 8734); in TLS 1.2 their keys
 // sign with the ECDSA_SECP* codes, which name only the hash there.
-let ECDSA_BRAINPOOLP256R1TLS13_SHA256: u16 = 0x081a;
-let ECDSA_BRAINPOOLP384R1TLS13_SHA384: u16 = 0x081b;
-let ECDSA_BRAINPOOLP512R1TLS13_SHA512: u16 = 0x081c;
-let MLDSA44: u16 = 0x0904;
-let MLDSA65: u16 = 0x0905;
-let MLDSA87: u16 = 0x0906;
+let SCHEME_ECDSA_BRAINPOOLP256R1TLS13_SHA256: u16 = 0x081a;
+let SCHEME_ECDSA_BRAINPOOLP384R1TLS13_SHA384: u16 = 0x081b;
+let SCHEME_ECDSA_BRAINPOOLP512R1TLS13_SHA512: u16 = 0x081c;
+let SCHEME_MLDSA44: u16 = 0x0904;
+let SCHEME_MLDSA65: u16 = 0x0905;
+let SCHEME_MLDSA87: u16 = 0x0906;
 
 // The ML-DSA SignatureScheme of a parameter set.
-fn mldsa_scheme(set: i64) -> u16 { if set == 44 { MLDSA44 } else if set == 65 { MLDSA65 } else { MLDSA87 } }
+fn mldsa_scheme(set: i64) -> u16 { if set == 44 { SCHEME_MLDSA44 } else if set == 65 { SCHEME_MLDSA65 } else { SCHEME_MLDSA87 } }
 
 // Verifies a TLS signature (CertificateVerify, say) made with c's key
 // under a SignatureScheme. ECDSA schemes bind the curve, as TLS 1.3 does.
 fn verify_scheme(c: const Cert&, scheme: u16, msg: const u8[:], sig: const u8[:]) -> i64 {
-    if scheme == RSA_PKCS1_SHA256 { return verify_with(c, SIG_RSA_PKCS1, 256, 0, msg, sig); }
-    if scheme == RSA_PKCS1_SHA384 { return verify_with(c, SIG_RSA_PKCS1, 384, 0, msg, sig); }
-    if scheme == RSA_PKCS1_SHA512 { return verify_with(c, SIG_RSA_PKCS1, 512, 0, msg, sig); }
-    if scheme == RSA_PSS_RSAE_SHA256 { return verify_with(c, SIG_RSA_PSS, 256, 32, msg, sig); }
-    if scheme == RSA_PSS_RSAE_SHA384 { return verify_with(c, SIG_RSA_PSS, 384, 48, msg, sig); }
-    if scheme == RSA_PSS_RSAE_SHA512 { return verify_with(c, SIG_RSA_PSS, 512, 64, msg, sig); }
-    if scheme == ECDSA_SECP256R1_SHA256 {
+    if scheme == SCHEME_RSA_PKCS1_SHA256 { return verify_with(c, SIG_RSA_PKCS1, 256, 0, msg, sig); }
+    if scheme == SCHEME_RSA_PKCS1_SHA384 { return verify_with(c, SIG_RSA_PKCS1, 384, 0, msg, sig); }
+    if scheme == SCHEME_RSA_PKCS1_SHA512 { return verify_with(c, SIG_RSA_PKCS1, 512, 0, msg, sig); }
+    if scheme == SCHEME_RSA_PSS_RSAE_SHA256 { return verify_with(c, SIG_RSA_PSS, 256, 32, msg, sig); }
+    if scheme == SCHEME_RSA_PSS_RSAE_SHA384 { return verify_with(c, SIG_RSA_PSS, 384, 48, msg, sig); }
+    if scheme == SCHEME_RSA_PSS_RSAE_SHA512 { return verify_with(c, SIG_RSA_PSS, 512, 64, msg, sig); }
+    if scheme == SCHEME_ECDSA_SECP256R1_SHA256 {
         if c.key_type != KEY_EC_P256 { return ERR_BAD_SIGNATURE; }
         return verify_with(c, SIG_ECDSA, 256, 0, msg, sig);
     }
-    if scheme == ECDSA_SECP384R1_SHA384 {
+    if scheme == SCHEME_ECDSA_SECP384R1_SHA384 {
         if c.key_type != KEY_EC_P384 { return ERR_BAD_SIGNATURE; }
         return verify_with(c, SIG_ECDSA, 384, 0, msg, sig);
     }
-    if scheme == ECDSA_SECP521R1_SHA512 {
+    if scheme == SCHEME_ECDSA_SECP521R1_SHA512 {
         if c.key_type != KEY_EC_P521 { return ERR_BAD_SIGNATURE; }
         return verify_with(c, SIG_ECDSA, 512, 0, msg, sig);
     }
-    if scheme == ECDSA_BRAINPOOLP256R1TLS13_SHA256 {
+    if scheme == SCHEME_ECDSA_BRAINPOOLP256R1TLS13_SHA256 {
         if c.key_type != KEY_EC_BP256 { return ERR_BAD_SIGNATURE; }
         return verify_with(c, SIG_ECDSA, 256, 0, msg, sig);
     }
-    if scheme == ECDSA_BRAINPOOLP384R1TLS13_SHA384 {
+    if scheme == SCHEME_ECDSA_BRAINPOOLP384R1TLS13_SHA384 {
         if c.key_type != KEY_EC_BP384 { return ERR_BAD_SIGNATURE; }
         return verify_with(c, SIG_ECDSA, 384, 0, msg, sig);
     }
-    if scheme == ECDSA_BRAINPOOLP512R1TLS13_SHA512 {
+    if scheme == SCHEME_ECDSA_BRAINPOOLP512R1TLS13_SHA512 {
         if c.key_type != KEY_EC_BP512 { return ERR_BAD_SIGNATURE; }
         return verify_with(c, SIG_ECDSA, 512, 0, msg, sig);
     }
-    if scheme == ED25519 { return verify_with(c, SIG_ED25519, 0, 0, msg, sig); }
-    if scheme == ED448 { return verify_with(c, SIG_ED448, 0, 0, msg, sig); }
-    if scheme == MLDSA44 { return verify_with(c, SIG_MLDSA, 44, 0, msg, sig); }
-    if scheme == MLDSA65 { return verify_with(c, SIG_MLDSA, 65, 0, msg, sig); }
-    if scheme == MLDSA87 { return verify_with(c, SIG_MLDSA, 87, 0, msg, sig); }
+    if scheme == SCHEME_ED25519 { return verify_with(c, SIG_ED25519, 0, 0, msg, sig); }
+    if scheme == SCHEME_ED448 { return verify_with(c, SIG_ED448, 0, 0, msg, sig); }
+    if scheme == SCHEME_MLDSA44 { return verify_with(c, SIG_MLDSA, 44, 0, msg, sig); }
+    if scheme == SCHEME_MLDSA65 { return verify_with(c, SIG_MLDSA, 65, 0, msg, sig); }
+    if scheme == SCHEME_MLDSA87 { return verify_with(c, SIG_MLDSA, 87, 0, msg, sig); }
     return ERR_UNSUPPORTED_ALGORITHM;
 }
 

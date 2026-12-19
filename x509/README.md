@@ -93,8 +93,9 @@ ones), signing ECDSA with any of SHA-256, -384 and -512; secp256k1
 id-X448 1.3.101.111) are RFC 8410's: parameters absent. The TLS 1.3
 ECDSA schemes name a NIST curve, so `verify_scheme` refuses brainpool
 keys under them; brainpool keys verify under RFC 8734's
-ecdsa_brainpoolP256r1tls13_sha256, P384r1 and P512r1 (`ECDSA_BRAINPOOLP*`,
-each bound to its curve), and Ed448 keys under ed448 (`ED448`, 0x0808).
+ecdsa_brainpoolP256r1tls13_sha256, P384r1 and P512r1
+(`SCHEME_ECDSA_BRAINPOOLP*`, each bound to its curve), and Ed448 keys under
+ed448 (`SCHEME_ED448`, 0x0808).
 
 SHA-1 and other algorithms parse but fail when used, with
 `ERR_UNSUPPORTED_ALGORITHM`.
@@ -472,7 +473,7 @@ other than one value), `cms_certs_only(certs, crls)` makes a certs-only
 SignedData and `cms_crls(sd)` reads its CRLs; `cms_sign_with` signs by
 SHA-1 with an RSA key when h is 160 (signature algorithm rsaEncryption),
 for SCEP servers that know nothing newer; `cms_encrypt` makes
-DES-EDE3-CBC (`CMS_DES3_CBC`) and with `any_usage` encrypts to an RSA
+DES-EDE3-CBC (`CMS_CIPHER_DES3_CBC`) and with `any_usage` encrypts to an RSA
 certificate whose key usage leaves out keyEncipherment (a SCEP CA's);
 `cms_decrypt_legacy` also reads DES-EDE3-CBC and single DES-CBC, which
 `cms_decrypt` refuses. create.goose's `create_csr_attrs` adds attributes

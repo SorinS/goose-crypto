@@ -109,7 +109,7 @@ fn main() {
     cx.groups.push(tls::GROUP_X448);
     cx.groups.push(tls::GROUP_X25519);
     let g1, hrr1, s1 = connect("x448 share   ", cx, sc);
-    guard g1 == tls::GROUP_X448 && !hrr1 && s1 == x509::ECDSA_BRAINPOOLP256R1TLS13_SHA256 else { fail("expected X448"); }
+    guard g1 == tls::GROUP_X448 && !hrr1 && s1 == x509::SCHEME_ECDSA_BRAINPOOLP256R1TLS13_SHA256 else { fail("expected X448"); }
 
     // The client's defaults name the new groups without a share; a server
     // that takes only brainpoolP512r1tls13 asks for it.
@@ -127,6 +127,6 @@ fn main() {
     c12.groups.clear();
     c12.groups.push(tls::GROUP_X448);
     let g3, hrr3, s3 = connect("tls 1.2      ", c12, sc);
-    guard g3 == tls::GROUP_X448 && s3 == x509::ECDSA_SECP256R1_SHA256 else { fail("expected X448 in TLS 1.2"); }
+    guard g3 == tls::GROUP_X448 && s3 == x509::SCHEME_ECDSA_SECP256R1_SHA256 else { fail("expected X448 in TLS 1.2"); }
     print("new_curves: ok");
 }

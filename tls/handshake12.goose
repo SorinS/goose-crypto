@@ -50,13 +50,13 @@ let CV_SCHEMES12: u16[9] = [0x0403, 0x0503, 0x0603, 0x0804, 0x0805, 0x0806, 0x04
 // keys too, RFC 7027), Ed25519 and Ed448 (RFC 8422).
 fn scheme_fits12(kind: i64, s: u16) -> bool {
     if kind == x509::KEY_RSA {
-        return s == x509::RSA_PSS_RSAE_SHA256 || s == x509::RSA_PSS_RSAE_SHA384 || s == x509::RSA_PSS_RSAE_SHA512 ||
-               s == x509::RSA_PKCS1_SHA256 || s == x509::RSA_PKCS1_SHA384 || s == x509::RSA_PKCS1_SHA512;
+        return s == x509::SCHEME_RSA_PSS_RSAE_SHA256 || s == x509::SCHEME_RSA_PSS_RSAE_SHA384 || s == x509::SCHEME_RSA_PSS_RSAE_SHA512 ||
+               s == x509::SCHEME_RSA_PKCS1_SHA256 || s == x509::SCHEME_RSA_PKCS1_SHA384 || s == x509::SCHEME_RSA_PKCS1_SHA512;
     }
-    if kind == x509::KEY_ED25519 { return s == x509::ED25519; }
-    if kind == x509::KEY_ED448 { return s == x509::ED448; }
+    if kind == x509::KEY_ED25519 { return s == x509::SCHEME_ED25519; }
+    if kind == x509::KEY_ED448 { return s == x509::SCHEME_ED448; }
     if kind == x509::KEY_EC_P256 || kind == x509::KEY_EC_P384 || kind == x509::KEY_EC_P521 || x509::is_brainpool(kind) {
-        return s == x509::ECDSA_SECP256R1_SHA256 || s == x509::ECDSA_SECP384R1_SHA384 || s == x509::ECDSA_SECP521R1_SHA512;
+        return s == x509::SCHEME_ECDSA_SECP256R1_SHA256 || s == x509::SCHEME_ECDSA_SECP384R1_SHA384 || s == x509::SCHEME_ECDSA_SECP521R1_SHA512;
     }
     return false;
 }
@@ -70,15 +70,15 @@ fn pick_scheme12(kind: i64, peer: const u16[:], ours: const u16[:]) -> u16 {
 
 // A scheme's algorithm, hash and PSS salt length, for CertificateVerify.
 fn cv_alg12(s: u16) -> i64, i64, i64 {
-    if s == x509::ECDSA_SECP256R1_SHA256 { return x509::SIG_ECDSA, 256, 0; }
-    if s == x509::ECDSA_SECP384R1_SHA384 { return x509::SIG_ECDSA, 384, 0; }
-    if s == x509::ECDSA_SECP521R1_SHA512 { return x509::SIG_ECDSA, 512, 0; }
-    if s == x509::RSA_PSS_RSAE_SHA256 { return x509::SIG_RSA_PSS, 256, 32; }
-    if s == x509::RSA_PSS_RSAE_SHA384 { return x509::SIG_RSA_PSS, 384, 48; }
-    if s == x509::RSA_PSS_RSAE_SHA512 { return x509::SIG_RSA_PSS, 512, 64; }
-    if s == x509::RSA_PKCS1_SHA256 { return x509::SIG_RSA_PKCS1, 256, 0; }
-    if s == x509::RSA_PKCS1_SHA384 { return x509::SIG_RSA_PKCS1, 384, 0; }
-    assert(s == x509::RSA_PKCS1_SHA512);
+    if s == x509::SCHEME_ECDSA_SECP256R1_SHA256 { return x509::SIG_ECDSA, 256, 0; }
+    if s == x509::SCHEME_ECDSA_SECP384R1_SHA384 { return x509::SIG_ECDSA, 384, 0; }
+    if s == x509::SCHEME_ECDSA_SECP521R1_SHA512 { return x509::SIG_ECDSA, 512, 0; }
+    if s == x509::SCHEME_RSA_PSS_RSAE_SHA256 { return x509::SIG_RSA_PSS, 256, 32; }
+    if s == x509::SCHEME_RSA_PSS_RSAE_SHA384 { return x509::SIG_RSA_PSS, 384, 48; }
+    if s == x509::SCHEME_RSA_PSS_RSAE_SHA512 { return x509::SIG_RSA_PSS, 512, 64; }
+    if s == x509::SCHEME_RSA_PKCS1_SHA256 { return x509::SIG_RSA_PKCS1, 256, 0; }
+    if s == x509::SCHEME_RSA_PKCS1_SHA384 { return x509::SIG_RSA_PKCS1, 384, 0; }
+    assert(s == x509::SCHEME_RSA_PKCS1_SHA512);
     return x509::SIG_RSA_PKCS1, 512, 0;
 }
 
@@ -106,8 +106,8 @@ fn cv_verify12(leaf: const x509::Cert&, s: u16, log: const Log12&, sig: const u8
 // Whether sig over msg is the leaf's by scheme s.
 fn verify12(leaf: const x509::Cert&, s: u16, msg: const u8[:], sig: const u8[:]) -> bool {
     if !scheme_fits12(leaf.key_type, s) { return false; }
-    if s == x509::ECDSA_SECP256R1_SHA256 || s == x509::ECDSA_SECP384R1_SHA384 || s == x509::ECDSA_SECP521R1_SHA512 {
-        let h = if s == x509::ECDSA_SECP256R1_SHA256 { 256 } else if s == x509::ECDSA_SECP384R1_SHA384 { 384 } else { 512 };
+    if s == x509::SCHEME_ECDSA_SECP256R1_SHA256 || s == x509::SCHEME_ECDSA_SECP384R1_SHA384 || s == x509::SCHEME_ECDSA_SECP521R1_SHA512 {
+        let h = if s == x509::SCHEME_ECDSA_SECP256R1_SHA256 { 256 } else if s == x509::SCHEME_ECDSA_SECP384R1_SHA384 { 384 } else { 512 };
         return x509::verify_with(leaf, x509::SIG_ECDSA, h, 0, msg, sig) == x509::OK;
     }
     return x509::verify_scheme(leaf, s, msg, sig) == x509::OK;

@@ -21,7 +21,7 @@ struct x509_detail::Expected { node: i64, policy: u8[..64] }
 let MAX_POLICY_NODES: i64 = 1000;
 
 fn x509_detail::any_policy_oid() -> u8[..64] {
-    let enc, ok = asn1::oid_encode(x509::ANY_POLICY);
+    let enc, ok = asn1::oid_encode(x509::OID_ANY_POLICY);
     var r: u8[..64] = [];
     r.append(enc);
     return r;
