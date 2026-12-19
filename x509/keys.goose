@@ -661,7 +661,7 @@ fn sign_digest(k: const PrivateKey&, alg: i64, h: i64, digest: const u8[:]) -> u
 // it cannot sign. A block may name the caller's locals, such as an open TPM
 // or PKCS#11 session:
 //
-//   tls::feed(c, cfg, input, out, app) { k, req => tpm2::sign_data(t, key, req) }
+//   tls::feed(c, cfg, input, out, app) { k, req => tpm2::sign_data(t, key, s, req) }
 
 // What a signer is asked for. alg is one of SIG_*; hash is the hash
 // (hash_bits' numbers), or ML-DSA's and SLH-DSA's parameter set; data is

@@ -2918,7 +2918,7 @@ fn tls_detail::handshake_data<F>(c: tls::Conn&, cfg, payload: const u8[:], out: 
 // x509::external_key in cfg) pass a signer as the last argument, as
 // x509::sign_data describes:
 //
-//   tls::feed(c, cfg, input, out, app) { k, req => tpm2::sign_data(t, key, req) }
+//   tls::feed(c, cfg, input, out, app) { k, req => tpm2::sign_data(t, key, s, req) }
 fn feed(c: Conn&, cfg, input: const u8[:], out: u8[>..]&, app: u8[>..]&) -> i64 {
     return feed(c, cfg, input, out, app, x509::sign_data);
 }
