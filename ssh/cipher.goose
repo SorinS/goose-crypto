@@ -65,7 +65,7 @@ fn cipher_sizes(name: const u8[:]) -> i64, i64, bool {
 }
 
 // Whether a cipher authenticates itself (an AEAD), so no MAC is chosen.
-fn is_aead(name: const u8[:]) -> bool { name == "chacha20-poly1305@openssh.com" || name.ends_with("-gcm@openssh.com") }
+fn ssh_detail::is_aead(name: const u8[:]) -> bool { name == "chacha20-poly1305@openssh.com" || name.ends_with("-gcm@openssh.com") }
 
 // A MAC's hash and key length, whether it is encrypt then MAC, and false
 // for one this package lacks.
@@ -103,23 +103,23 @@ fn packet_cipher(cipher: const u8[:], mac: const u8[:], key: const u8[:], iv: co
 }
 
 // The block size padding aligns to, and the tag or MAC length.
-fn block_size(c: const PacketCipher&) -> i64 { if c.kind == CIPHER_AES_GCM || c.kind == CIPHER_AES_CTR { 16 } else { 8 } }
+fn ssh_detail::block_size(c: const ssh::PacketCipher&) -> i64 { if c.kind == ssh::CIPHER_AES_GCM || c.kind == ssh::CIPHER_AES_CTR { 16 } else { 8 } }
 
-fn tag_len(c: const PacketCipher&) -> i64 {
-    if c.kind == CIPHER_CHACHA20_POLY1305 || c.kind == CIPHER_AES_GCM { return 16; }
+fn ssh_detail::tag_len(c: const ssh::PacketCipher&) -> i64 {
+    if c.kind == ssh::CIPHER_CHACHA20_POLY1305 || c.kind == ssh::CIPHER_AES_GCM { return 16; }
     return c.mac / 8;
 }
 
 // Whether the packet length goes in the clear (as additional data or
 // under the MAC) rather than encrypted with the rest.
-fn length_in_clear(c: const PacketCipher&) -> bool { c.kind == CIPHER_AES_GCM || (c.kind == CIPHER_AES_CTR && c.etm) }
+fn ssh_detail::length_in_clear(c: const ssh::PacketCipher&) -> bool { c.kind == ssh::CIPHER_AES_GCM || (c.kind == ssh::CIPHER_AES_CTR && c.etm) }
 
-fn be32(b: const u8[:], i: i64) -> i64 { (b[i] as i64) << 24 | (b[i + 1] as i64) << 16 | (b[i + 2] as i64) << 8 | b[i + 3] }
+fn ssh_detail::be32(b: const u8[:], i: i64) -> i64 { (b[i] as i64) << 24 | (b[i + 1] as i64) << 16 | (b[i + 2] as i64) << 8 | b[i + 3] }
 
 // ChaCha20-Poly1305's per-packet nonce: the sequence number, big-endian,
 // in the IETF nonce's last 8 bytes (so the 64-bit counter of the original
 // ChaCha20 that OpenSSH uses is the 32-bit counter here, and the rest 0).
-fn chacha_nonce(seq: u32) -> u8[12] {
+fn ssh_detail::chacha_nonce(seq: u32) -> u8[12] {
     var n: u8[12] = [0; 12];
     for i in 4 { n[8 + i] = (seq >> (24 - 8 * i)) as! u8; }
     return n;
@@ -127,13 +127,13 @@ fn chacha_nonce(seq: u32) -> u8[12] {
 
 // GCM's nonce, the fixed part and the invocation counter, which moves on
 // after each packet.
-fn gcm_nonce(c: const PacketCipher&) -> u8[12] {
+fn ssh_detail::gcm_nonce(c: const ssh::PacketCipher&) -> u8[12] {
     var n: u8[12] = [0; 12];
     for i in 12 { n[i] = c.iv[i]; }
     return n;
 }
 
-fn gcm_next(c: PacketCipher&) {
+fn ssh_detail::gcm_next(c: ssh::PacketCipher&) {
     var carry: u32 = 1;
     var i = 12;
     while i > 4 {
@@ -144,20 +144,20 @@ fn gcm_next(c: PacketCipher&) {
     }
 }
 
-fn mac_of(c: const PacketCipher&, data: const u8[:]) -> u8[>..] {
+fn ssh_detail::mac_of(c: const ssh::PacketCipher&, data: const u8[:]) -> u8[>..] {
     var m: u8[>..] = [];
-    put_u32(m, c.seq);
+    ssh::put_u32(m, c.seq);
     m.append(data);
     return bignum::hmac(c.mac, c.mac_key, m);
 }
 
 // One packet with this payload, protected; the sequence number moves on.
 fn seal_packet(c: PacketCipher&, payload: const u8[:]) -> u8[>..] {
-    let bs = block_size(c);
+    let bs = ssh_detail::block_size(c);
     // The length the padding aligns: the whole packet, or all but its
     // length where that goes in the clear (and for ChaCha20-Poly1305,
     // where OpenSSH aligns all but the length too).
-    let aligned = if length_in_clear(c) || c.kind == CIPHER_CHACHA20_POLY1305 { 1 + payload.len } else { 5 + payload.len };
+    let aligned = if ssh_detail::length_in_clear(c) || c.kind == CIPHER_CHACHA20_POLY1305 { 1 + payload.len } else { 5 + payload.len };
     var npad = bs - aligned % bs;
     if npad < 4 { npad += bs; }
     var out: u8[>..] = [];
@@ -168,22 +168,22 @@ fn seal_packet(c: PacketCipher&, payload: const u8[:]) -> u8[>..] {
     out.resize(start + npad, 0);
     assert(::random_bytes(out[start..]));
     if c.kind == CIPHER_CHACHA20_POLY1305 {
-        let nonce = chacha_nonce(c.seq);
+        let nonce = ssh_detail::chacha_nonce(c.seq);
         bignum::chacha20_xor(c.key[32..64], 0, nonce, out[..4]);
         let poly_key = bignum::chacha20_block(c.key[..32], 0, nonce);
         bignum::chacha20_xor(c.key[..32], 1, nonce, out[4..]);
         out.append(bignum::poly1305(poly_key[..32], out));
     } else if c.kind == CIPHER_AES_GCM {
-        let nonce = gcm_nonce(c);
+        let nonce = ssh_detail::gcm_nonce(c);
         let tag = bignum::aes_gcm_encrypt(c.gcm, nonce, out[..4], out[4..]);
         out.append(tag);
-        gcm_next(c);
+        ssh_detail::gcm_next(c);
     } else if c.kind == CIPHER_AES_CTR {
         if c.etm {
             bignum::aes_ctr_xor(c.aes, c.iv, out[4..], false);
-            out.append(mac_of(c, out));
+            out.append(ssh_detail::mac_of(c, out));
         } else {
-            let mac = mac_of(c, out);
+            let mac = ssh_detail::mac_of(c, out);
             bignum::aes_ctr_xor(c.aes, c.iv, out, false);
             out.append(mac);
         }
@@ -195,27 +195,27 @@ fn seal_packet(c: PacketCipher&, payload: const u8[:]) -> u8[>..] {
 // The bytes the next packet takes, from the first of them: 0 while more
 // are needed to tell, -1 for a length no packet has. Nothing changes.
 fn packet_length(c: const PacketCipher&, buf: const u8[:]) -> i64 {
-    let first = if length_in_clear(c) || c.kind != CIPHER_AES_CTR { 4 } else { 16 };
+    let first = if ssh_detail::length_in_clear(c) || c.kind != CIPHER_AES_CTR { 4 } else { 16 };
     if buf.len < first { return 0; }
     var len: i64 = 0;
     if c.kind == CIPHER_CHACHA20_POLY1305 {
         var l: u8[4] = [0; 4];
         for i in 4 { l[i] = buf[i]; }
-        bignum::chacha20_xor(c.key[32..64], 0, chacha_nonce(c.seq), l);
-        len = be32(l, 0);
+        bignum::chacha20_xor(c.key[32..64], 0, ssh_detail::chacha_nonce(c.seq), l);
+        len = ssh_detail::be32(l, 0);
     } else if c.kind == CIPHER_AES_CTR && !c.etm {
         var blk: u8[16] = [0; 16];
         for i in 16 { blk[i] = buf[i]; }
         var cb = c.iv;
         bignum::aes_ctr_xor(c.aes, cb, blk, false);
-        len = be32(blk, 0);
+        len = ssh_detail::be32(blk, 0);
     } else {
-        len = be32(buf, 0);
+        len = ssh_detail::be32(buf, 0);
     }
-    let bs = block_size(c);
-    let aligned = if length_in_clear(c) || c.kind == CIPHER_CHACHA20_POLY1305 { len } else { len + 4 };
+    let bs = ssh_detail::block_size(c);
+    let aligned = if ssh_detail::length_in_clear(c) || c.kind == CIPHER_CHACHA20_POLY1305 { len } else { len + 4 };
     if len < 5 || len > MAX_PACKET || (c.kind != CIPHER_NONE && aligned % bs != 0) { return -1; }
-    return 4 + len + tag_len(c);
+    return 4 + len + ssh_detail::tag_len(c);
 }
 
 // The payload of one whole packet (packet_length bytes), and false when it
@@ -223,14 +223,14 @@ fn packet_length(c: const PacketCipher&, buf: const u8[:]) -> i64 {
 // only for one that opens.
 fn open_packet(c: PacketCipher&, pkt: const u8[:]) -> u8[>..], bool {
     var out: u8[>..] = [];
-    let tl = tag_len(c);
+    let tl = ssh_detail::tag_len(c);
     if pkt.len < 4 + 5 + tl { return out, false; }
     var p: u8[>..] = [];
     p.append(pkt[..pkt.len - tl]);
     let tag = pkt[pkt.len - tl..];
     var good = true;
     if c.kind == CIPHER_CHACHA20_POLY1305 {
-        let nonce = chacha_nonce(c.seq);
+        let nonce = ssh_detail::chacha_nonce(c.seq);
         let poly_key = bignum::chacha20_block(c.key[..32], 0, nonce);
         let want = bignum::poly1305(poly_key[..32], p);
         good = bignum::ct_eq_bytes(want, tag) == 1;
@@ -239,23 +239,23 @@ fn open_packet(c: PacketCipher&, pkt: const u8[:]) -> u8[>..], bool {
             bignum::chacha20_xor(c.key[..32], 1, nonce, p[4..]);
         }
     } else if c.kind == CIPHER_AES_GCM {
-        let nonce = gcm_nonce(c);
+        let nonce = ssh_detail::gcm_nonce(c);
         let aad: u8[4] = [p[0], p[1], p[2], p[3]];
         good = bignum::aes_gcm_decrypt(c.gcm, nonce, aad, p[4..], tag);
-        if good { gcm_next(c); }
+        if good { ssh_detail::gcm_next(c); }
     } else if c.kind == CIPHER_AES_CTR {
         if c.etm {
-            good = bignum::ct_eq_bytes(mac_of(c, p), tag) == 1;
+            good = bignum::ct_eq_bytes(ssh_detail::mac_of(c, p), tag) == 1;
             if good { bignum::aes_ctr_xor(c.aes, c.iv, p[4..], false); }
         } else {
             var cb = c.iv;
             bignum::aes_ctr_xor(c.aes, cb, p, false);
-            good = bignum::ct_eq_bytes(mac_of(c, p), tag) == 1;
+            good = bignum::ct_eq_bytes(ssh_detail::mac_of(c, p), tag) == 1;
             if good { c.iv = cb; }
         }
     }
     if !good { return out, false; }
-    let len = be32(p, 0);
+    let len = ssh_detail::be32(p, 0);
     let npad: i64 = p[4];
     if len + 4 != p.len || npad < 4 || npad + 1 > len { return out, false; }
     out.append(p[5..p.len - npad]);

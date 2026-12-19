@@ -146,17 +146,17 @@ fn sftp_packet_len(buf: const u8[:]) -> i64 {
 
 // A packet of `kind`: sftp_begin, its fields, then sftp_end with what
 // sftp_begin returned.
-fn sftp_begin(out: u8[>..]&, kind: u8) -> i64 {
+fn ssh_detail::sftp_begin(out: u8[>..]&, kind: u8) -> i64 {
     let mark = begin_string(out);
     out.push(kind);
     return mark;
 }
 
-fn sftp_end(out: u8[>..]&, mark: i64) { end_string(out, mark); }
+fn sftp_end(out: u8[>..]&, mark: i64) { ssh_detail::end_string(out, mark); }
 
 // A request: its type and id; its fields follow, then sftp_end.
 fn sftp_req(out: u8[>..]&, kind: u8, id: u32) -> i64 {
-    let mark = sftp_begin(out, kind);
+    let mark = ssh_detail::sftp_begin(out, kind);
     put_u32(out, id);
     return mark;
 }
@@ -179,7 +179,7 @@ fn sftp_parse(m: const u8[:]) -> SftpMsg, bool {
 // --- The client's requests -------------------------------------------------------
 
 fn sftp_init(out: u8[>..]&) {
-    let mark = sftp_begin(out, FXP_INIT);
+    let mark = ssh_detail::sftp_begin(out, FXP_INIT);
     put_u32(out, SFTP_VERSION);
     sftp_end(out, mark);
 }
@@ -238,11 +238,11 @@ fn sftp_mkdir(out: u8[>..]&, id: u32, path: const u8[:], a: Attrs) {
 }
 
 // RENAME, and SYMLINK in OpenSSH's order: the target, then the link.
-fn sftp_two_paths(out: u8[>..]&, kind: u8, id: u32, a: const u8[:], b: const u8[:]) {
-    let mark = sftp_req(out, kind, id);
-    put_string(out, a);
-    put_string(out, b);
-    sftp_end(out, mark);
+fn ssh_detail::sftp_two_paths(out: u8[>..]&, kind: u8, id: u32, a: const u8[:], b: const u8[:]) {
+    let mark = ssh::sftp_req(out, kind, id);
+    ssh::put_string(out, a);
+    ssh::put_string(out, b);
+    ssh::sftp_end(out, mark);
 }
 
 // An EXTENDED request: its name; its fields follow, then sftp_end.
@@ -256,7 +256,7 @@ fn sftp_extended(out: u8[>..]&, id: u32, name: const u8[:]) -> i64 {
 
 // VERSION: then put_string pairs of extension name and data, then sftp_end.
 fn sftp_version(out: u8[>..]&) -> i64 {
-    let mark = sftp_begin(out, FXP_VERSION);
+    let mark = ssh_detail::sftp_begin(out, FXP_VERSION);
     put_u32(out, SFTP_VERSION);
     return mark;
 }
@@ -331,7 +331,7 @@ fn sftp_get_status(m: const u8[:], msg: const SftpMsg&) -> u32, Rd {
     var r = msg.body;
     let code = get_u32(r, m);
     let text = get_string(r, m);
-    if r.bad || msg.kind != FXP_STATUS { return FX_BAD_MESSAGE, empty_rd(); }
+    if r.bad || msg.kind != FXP_STATUS { return FX_BAD_MESSAGE, ssh_detail::empty_rd(); }
     return code, text;
 }
 
@@ -351,11 +351,11 @@ fn sftp_extension(m: const u8[:], msg: const SftpMsg&, name: const u8[:]) -> con
 
 // The ten characters of ls -l for a mode: the type, then rwx three times,
 // with s, S, t and T for the set-id and sticky bits.
-fn sftp_mode_string(out: u8[>..]&, perm: u32) {
-    let t = perm & S_IFMT;
-    out.push(if t == S_IFDIR { 'd' } else if t == S_IFLNK { 'l' } else if t == 0x2000 { 'c' }
+fn ssh_detail::sftp_mode_string(out: u8[>..]&, perm: u32) {
+    let t = perm & ssh::S_IFMT;
+    out.push(if t == ssh::S_IFDIR { 'd' } else if t == ssh::S_IFLNK { 'l' } else if t == 0x2000 { 'c' }
              else if t == 0x6000 { 'b' } else if t == 0x1000 { 'p' } else if t == 0xc000 { 's' }
-             else if t == S_IFREG { '-' } else { '?' });
+             else if t == ssh::S_IFREG { '-' } else { '?' });
     let rwx = "rwx";
     for k in 3 {
         let bits = (perm >> (6 - 3 * k)) & 7;
@@ -370,7 +370,7 @@ fn sftp_mode_string(out: u8[>..]&, perm: u32) {
 
 // Days since 1970-01-01 as year, month (1-12) and day (Howard Hinnant's
 // civil_from_days).
-fn civil_from_days(days: i64) -> i64, i64, i64 {
+fn ssh_detail::civil_from_days(days: i64) -> i64, i64, i64 {
     let z = days + 719468;
     let era = (if z >= 0 { z } else { z - 146096 }) / 146097;
     let doe = z - era * 146097;
@@ -383,12 +383,12 @@ fn civil_from_days(days: i64) -> i64, i64, i64 {
     return y, mo, d;
 }
 
-fn pad_left(out: u8[>..]&, s: const u8[:], width: i64) {
+fn ssh_detail::pad_left(out: u8[>..]&, s: const u8[:], width: i64) {
     for i in width - s.len { out.push(' '); }
     out.append(s);
 }
 
-fn pad_right(out: u8[>..]&, s: const u8[:], width: i64) {
+fn ssh_detail::pad_right(out: u8[>..]&, s: const u8[:], width: i64) {
     out.append(s);
     for i in width - s.len { out.push(' '); }
 }
@@ -397,24 +397,24 @@ fn pad_right(out: u8[>..]&, s: const u8[:], width: i64) {
 // mode, links, owner, group, size, the modification time (UTC; the year
 // instead of the time for one more than six months from now), the name.
 fn sftp_longname(out: u8[>..]&, name: const u8[:], a: Attrs, nlink: u64, owner: const u8[:], group: const u8[:], now: i64) {
-    sftp_mode_string(out, a.perm);
+    ssh_detail::sftp_mode_string(out, a.perm);
     out.push(' ');
     var n: u8[>..] = [];
     format_uint(n, nlink, 10, 0, ' ');
-    pad_left(out, n, 3);
+    ssh_detail::pad_left(out, n, 3);
     out.push(' ');
-    pad_right(out, owner, 8);
+    ssh_detail::pad_right(out, owner, 8);
     out.push(' ');
-    pad_right(out, group, 8);
+    ssh_detail::pad_right(out, group, 8);
     out.push(' ');
     n.clear();
     format_uint(n, a.size, 10, 0, ' ');
-    pad_left(out, n, 8);
+    ssh_detail::pad_left(out, n, 8);
     out.push(' ');
     let t: i64 = a.mtime;
     var days = t / 86400;
     let secs = t - days * 86400;
-    let y, mo, d = civil_from_days(days);
+    let y, mo, d = ssh_detail::civil_from_days(days);
     let months = "JanFebMarAprMayJunJulAugSepOctNovDec";
     out.append(months[3 * (mo - 1)..3 * mo]);
     out.push(' ');
@@ -433,7 +433,7 @@ fn sftp_longname(out: u8[>..]&, name: const u8[:], a: Attrs, nlink: u64, owner: 
     } else {
         n.clear();
         format_int(n, y, 10, 0, ' ');
-        pad_left(out, n, 5);
+        ssh_detail::pad_left(out, n, 5);
     }
     out.push(' ');
     out.append(name);

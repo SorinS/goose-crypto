@@ -567,7 +567,7 @@ fn sessions() {
     check("3 MB up", sent == big.len && w.got_by_server == big.len);
     // A rekey from the client, then more data under the new keys.
     let before = c.session_id;
-    check("rekey", ssh::client_rekey(c, cc, to_server));
+    check("rekey", ssh_detail::client_rekey(c, cc, to_server));
     let refused = ssh::channel_send(c, ch, "during", to_server);
     pump(c, cc, s, sc, to_server, to_client, w);
     check("no data during rekey", refused == 0);
@@ -577,7 +577,7 @@ fn sessions() {
     pump(c, cc, s, sc, to_server, to_client, w);
     check("data after rekey", n == 15 && w.got_by_server == 15);
     // A rekey from the server.
-    check("server rekey", ssh::server_rekey(s, sc, to_client));
+    check("server rekey", ssh_detail::server_rekey(s, sc, to_client));
     pump(c, cc, s, sc, to_server, to_client, w);
     check("rekeyed again", c.kex_count == 3 && s.kex_count == 3);
     // exec: output, stderr, exit status, close.
@@ -661,7 +661,7 @@ fn rekey_accounting() {
         var to_server: u8[>..] = [];
         var to_client: u8[>..] = [];
         let n0 = p.s.kex_count;
-        p.s.rx_packets = ssh::REKEY_PACKETS - 1;
+        p.s.rx_packets = ssh_detail::REKEY_PACKETS - 1;
         let n = ssh::channel_send(p.c, p.ch, "one more", to_server);
         pump(p.c, cc, p.s, sc, to_server, to_client, w);
         check("received packets rekey", n == 8 && p.s.kex_count == n0 + 1 && p.s.rx_packets < 100);
@@ -679,7 +679,7 @@ fn rekey_accounting() {
         let n0 = p.c.kex_count;
         var started = false;
         for i in 10 {
-            let ok = ssh::global_request(p.c, "keepalive@goose", false, "", to_server);
+            let ok = ssh_detail::global_request(p.c, "keepalive@goose", false, "", to_server);
             if p.c.in_kex { started = true; break; }
         }
         check("send-only rekey starts", started && p.c.sent_kexinit);
@@ -768,7 +768,7 @@ fn kex_holds_messages() {
             if n == 0 { break; }
             sent += n;
         }
-        check("server rekey", ssh::server_rekey(p.s, sc, to_client));
+        check("server rekey", ssh_detail::server_rekey(p.s, sc, to_client));
         var sev: u8[>..] = [];
         let rs = ssh::server_feed(p.s, sc, to_server, to_client, sev);
         to_server.clear();
@@ -786,7 +786,7 @@ fn kex_holds_messages() {
         var to_server: u8[>..] = [];
         var to_client: u8[>..] = [];
         let n0 = p.c.kex_count;
-        check("client rekey", ssh::client_rekey(p.c, cc, to_server));
+        check("client rekey", ssh_detail::client_rekey(p.c, cc, to_server));
         var sent = 0;
         while sent < big.len {
             let n = ssh::channel_send(p.s, 0, big[sent..], to_client);

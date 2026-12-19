@@ -91,26 +91,26 @@ fn pub_file(name: const u8[:]) -> const u8[:] {
 
 fn wire() {
     var b: u8[>..] = [];
-    ssh::put_mpint(b, unhex("00"));
-    ssh::put_mpint(b, unhex("0080"));
-    ssh::put_mpint(b, unhex("09a378f9b2e332a7"));
-    ssh::put_mpint(b, unhex("7f"));
+    ssh_detail::put_mpint(b, unhex("00"));
+    ssh_detail::put_mpint(b, unhex("0080"));
+    ssh_detail::put_mpint(b, unhex("09a378f9b2e332a7"));
+    ssh_detail::put_mpint(b, unhex("7f"));
     // RFC 4251 §5's examples: 0, 0x80 (a zero byte added), 0x9a378f9b2e332a7.
     check("mpints", hex(b) == str("00000000", "000000020080", "0000000809a378f9b2e332a7", "000000017f"));
     var r = ssh::rd(b);
-    let z, ok0 = ssh::get_mpint(r, b);
-    let x80, ok1 = ssh::get_mpint(r, b);
-    let big, ok2 = ssh::get_mpint(r, b);
-    let x7f, ok3 = ssh::get_mpint(r, b);
-    check("mpints back", ok0 && ok1 && ok2 && ok3 && ssh::done(r) && z.end == z.pos &&
+    let z, ok0 = ssh_detail::get_mpint(r, b);
+    let x80, ok1 = ssh_detail::get_mpint(r, b);
+    let big, ok2 = ssh_detail::get_mpint(r, b);
+    let x7f, ok3 = ssh_detail::get_mpint(r, b);
+    check("mpints back", ok0 && ok1 && ok2 && ok3 && ssh_detail::done(r) && z.end == z.pos &&
           hex(ssh::bytes(b, x80)) == "80" && hex(ssh::bytes(b, big)) == "09a378f9b2e332a7");
     let neg = unhex("00000001ff");
     var rn = ssh::rd(neg);
-    let n1, okn = ssh::get_mpint(rn, neg);
+    let n1, okn = ssh_detail::get_mpint(rn, neg);
     check("negative mpint", !okn);
     let lead = unhex("000000020001");
     var rl = ssh::rd(lead);
-    let l1, okl = ssh::get_mpint(rl, lead);
+    let l1, okl = ssh_detail::get_mpint(rl, lead);
     check("non-minimal mpint", !okl);
     let short = unhex("00000005abcd");
     var rs = ssh::rd(short);
@@ -119,7 +119,7 @@ fn wire() {
     check("negotiate", ssh::negotiate("a,b,c", "c,b") == "b" && ssh::negotiate("a", "b").len == 0 &&
           ssh::negotiate("curve25519-sha256,ecdh-sha2-nistp256", "ecdh-sha2-nistp256,curve25519-sha256") ==
           "curve25519-sha256");
-    check("has_name", ssh::has_name("aa,bb", "bb") && !ssh::has_name("aa,bbb", "bb") && !ssh::has_name("", "a"));
+    check("has_name", ssh_detail::has_name("aa,bb", "bb") && !ssh_detail::has_name("aa,bbb", "bb") && !ssh_detail::has_name("", "a"));
 }
 
 fn pem(der: const u8[:]) -> u8[>..] {
@@ -146,7 +146,7 @@ fn encrypted(w: const u8[:][:]) {
     let salg = if k.key.kind == x509::KEY_RSA { "rsa-sha2-256" } else { ssh::key_type(k.key.kind) };
     let s, oks = ssh::sign(k, salg, "data");
     let sb, oksb = ssh::sign(base, salg, "data");
-    check(str("signs ", w[1]), oks && oksb && (s == sb || ssh::is_ecdsa(k.key.kind)));
+    check(str("signs ", w[1]), oks && oksb && (s == sb || ssh_detail::is_ecdsa(k.key.kind)));
     // Written here under the same cipher, read back.
     let mine = ssh::marshal_private_key(k, "another one", w[3], 1);
     let k2, e2 = ssh::parse_private_key(mine, "another one");

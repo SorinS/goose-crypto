@@ -42,7 +42,7 @@ let SIG_RSA_SHA1: const u8[:] = "ssh-rsa";
 // blob, and its parts: the Ed25519 key or the EC point, or RSA's n and e.
 struct PublicKey { kind: i64, point: u8[..133], n: u8[..1024], e: u8[..1024], blob: u8[..2200] }
 
-fn no_public_key() -> PublicKey { PublicKey { kind: x509::KEY_UNKNOWN, point: [], n: [], e: [], blob: [] } }
+fn ssh_detail::no_public_key() -> ssh::PublicKey { ssh::PublicKey { kind: x509::KEY_UNKNOWN, point: [], n: [], e: [], blob: [] } }
 
 // A private key, its public key, and a comment.
 struct PrivateKey { key: x509::PrivateKey, public: PublicKey, comment: u8[..1024] }
@@ -59,23 +59,23 @@ fn key_type(kind: i64) -> const u8[:] {
 }
 
 // RFC 5656's curve identifier.
-fn curve_name(kind: i64) -> const u8[:] {
+fn ssh_detail::curve_name(kind: i64) -> const u8[:] {
     if kind == x509::KEY_EC_P256 { "nistp256" } else if kind == x509::KEY_EC_P384 { "nistp384" } else { "nistp521" }
 }
 
-fn curve_of(kind: i64) -> bignum::Curve {
+fn ssh_detail::curve_of(kind: i64) -> bignum::Curve {
     if kind == x509::KEY_EC_P256 { bignum::p256() } else if kind == x509::KEY_EC_P384 { bignum::p384() } else { bignum::p521() }
 }
 
-fn is_ecdsa(kind: i64) -> bool { kind == x509::KEY_EC_P256 || kind == x509::KEY_EC_P384 || kind == x509::KEY_EC_P521 }
+fn ssh_detail::is_ecdsa(kind: i64) -> bool { kind == x509::KEY_EC_P256 || kind == x509::KEY_EC_P384 || kind == x509::KEY_EC_P521 }
 
 // The kind a key type name stands for; KEY_UNKNOWN for others.
-fn kind_of_type(name: const u8[:]) -> i64 {
-    if name == SIG_ED25519 { return x509::KEY_ED25519; }
-    if name == SIG_ECDSA_P256 { return x509::KEY_EC_P256; }
-    if name == SIG_ECDSA_P384 { return x509::KEY_EC_P384; }
-    if name == SIG_ECDSA_P521 { return x509::KEY_EC_P521; }
-    if name == SIG_RSA_SHA1 { return x509::KEY_RSA; }
+fn ssh_detail::kind_of_type(name: const u8[:]) -> i64 {
+    if name == ssh::SIG_ED25519 { return x509::KEY_ED25519; }
+    if name == ssh::SIG_ECDSA_P256 { return x509::KEY_EC_P256; }
+    if name == ssh::SIG_ECDSA_P384 { return x509::KEY_EC_P384; }
+    if name == ssh::SIG_ECDSA_P521 { return x509::KEY_EC_P521; }
+    if name == ssh::SIG_RSA_SHA1 { return x509::KEY_RSA; }
     return x509::KEY_UNKNOWN;
 }
 
@@ -86,15 +86,15 @@ fn sig_fits(kind: i64, alg: const u8[:]) -> bool {
 }
 
 // The kind of key a signature algorithm needs.
-fn kind_of_sig(alg: const u8[:]) -> i64 {
-    if alg == SIG_RSA_SHA256 || alg == SIG_RSA_SHA512 { return x509::KEY_RSA; }
+fn ssh_detail::kind_of_sig(alg: const u8[:]) -> i64 {
+    if alg == ssh::SIG_RSA_SHA256 || alg == ssh::SIG_RSA_SHA512 { return x509::KEY_RSA; }
     return kind_of_type(alg);
 }
 
 // --- Numbers --------------------------------------------------------------------
 
 // A magnitude left-padded with zeros to n bytes; false if it is longer.
-fn pad_be(mag: const u8[:], n: i64) -> u8[>..], bool {
+fn ssh_detail::pad_be(mag: const u8[:], n: i64) -> u8[>..], bool {
     var out: u8[>..] = [];
     var i = 0;
     while i < mag.len && mag[i] == 0 { i++; }
@@ -108,14 +108,14 @@ fn pad_be(mag: const u8[:], n: i64) -> u8[>..], bool {
 // --- Public keys ----------------------------------------------------------------
 
 // The blob of a key from its parts.
-fn make_blob(k: PublicKey&) {
+fn ssh_detail::make_blob(k: ssh::PublicKey&) {
     var b: u8[>..] = [];
-    put_string(b, key_type(k.kind));
+    ssh::put_string(b, ssh::key_type(k.kind));
     if k.kind == x509::KEY_ED25519 {
-        put_string(b, k.point);
+        ssh::put_string(b, k.point);
     } else if is_ecdsa(k.kind) {
-        put_string(b, curve_name(k.kind));
-        put_string(b, k.point);
+        ssh::put_string(b, curve_name(k.kind));
+        ssh::put_string(b, k.point);
     } else {
         put_mpint(b, k.e);
         put_mpint(b, k.n);
@@ -128,22 +128,22 @@ fn make_blob(k: PublicKey&) {
 // point uncompressed on its curve, and an RSA key of 1024 to 8192 bits
 // (Go's lower bound) with an odd exponent.
 fn parse_public_key(blob: const u8[:]) -> PublicKey, bool {
-    var k = no_public_key();
+    var k = ssh_detail::no_public_key();
     if blob.len > k.blob.cap { return k, false; }
     var r = rd(blob);
     let t = get_string(r, blob);
-    let kind = kind_of_type(bytes(blob, t));
+    let kind = ssh_detail::kind_of_type(bytes(blob, t));
     if r.bad || kind == x509::KEY_UNKNOWN { return k, false; }
     k.kind = kind;
     if kind == x509::KEY_ED25519 {
         let p = get_string(r, blob);
-        if !done(r) || p.end - p.pos != 32 { return k, false; }
+        if !ssh_detail::done(r) || p.end - p.pos != 32 { return k, false; }
         k.point.append(bytes(blob, p));
-    } else if is_ecdsa(kind) {
+    } else if ssh_detail::is_ecdsa(kind) {
         let cn = get_string(r, blob);
         let p = get_string(r, blob);
-        if !done(r) || bytes(blob, cn) != curve_name(kind) { return k, false; }
-        let c = curve_of(kind);
+        if !ssh_detail::done(r) || bytes(blob, cn) != ssh_detail::curve_name(kind) { return k, false; }
+        let c = ssh_detail::curve_of(kind);
         if p.end - p.pos != 2 * c.len + 1 || blob[p.pos] != 4 { return k, false; }
         k.point.append(bytes(blob, p));
         // On the curve: an ECDH with any scalar refuses a point that is not.
@@ -153,9 +153,9 @@ fn parse_public_key(blob: const u8[:]) -> PublicKey, bool {
         let s, ok = bignum::ecdh_shared(c, one, k.point);
         if !ok { return k, false; }
     } else {
-        let e, oke = get_mpint(r, blob);
-        let n, okn = get_mpint(r, blob);
-        if !done(r) || !oke || !okn { return k, false; }
+        let e, oke = ssh_detail::get_mpint(r, blob);
+        let n, okn = ssh_detail::get_mpint(r, blob);
+        if !ssh_detail::done(r) || !oke || !okn { return k, false; }
         let nb = bytes(blob, n);
         let bits = 8 * nb.len - (if nb.len > 0 { ::clz(nb[0]) - 56 } else { 0 });
         if bits < 1024 || bits > 8192 || nb.len > k.n.cap || e.end - e.pos > k.e.cap { return k, false; }
@@ -170,7 +170,7 @@ fn parse_public_key(blob: const u8[:]) -> PublicKey, bool {
 
 // The public key of a private key, or of one held elsewhere
 // (x509::external_key).
-fn public_of(key: const x509::PrivateKey&) -> PublicKey, bool {
+fn ssh_detail::public_of(key: const x509::PrivateKey&) -> ssh::PublicKey, bool {
     var k = no_public_key();
     k.kind = key.kind;
     if x509::is_external(key) {
@@ -207,8 +207,8 @@ fn public_of(key: const x509::PrivateKey&) -> PublicKey, bool {
 
 // --- Signatures -----------------------------------------------------------------
 
-fn rsa_hash(alg: const u8[:]) -> i64 {
-    if alg == SIG_RSA_SHA512 { 512 } else if alg == SIG_RSA_SHA1 { 160 } else { 256 }
+fn ssh_detail::rsa_hash(alg: const u8[:]) -> i64 {
+    if alg == ssh::SIG_RSA_SHA512 { 512 } else if alg == ssh::SIG_RSA_SHA1 { 160 } else { 256 }
 }
 
 // A signature blob over data: string algorithm, string signature, where
@@ -219,11 +219,11 @@ fn sign(k: const PrivateKey&, alg: const u8[:], data: const u8[:]) -> u8[>..], b
         let s, ok = sign(k, alg, data, x509::sign_data);       // refused: no signer
         return s, ok;
     }
-    return sign_in_memory(k, alg, data);
+    return ssh_detail::sign_in_memory(k, alg, data);
 }
 
 // x509's algorithm and hash for an SSH signature algorithm on a key kind.
-fn x509_alg(kind: i64, alg: const u8[:]) -> i64, i64 {
+fn ssh_detail::x509_alg(kind: i64, alg: const u8[:]) -> i64, i64 {
     if kind == x509::KEY_ED25519 { return x509::SIG_ED25519, 0; }
     if is_ecdsa(kind) {
         return x509::SIG_ECDSA, if kind == x509::KEY_EC_P256 { 256 } else if kind == x509::KEY_EC_P384 { 384 } else { 512 };
@@ -239,17 +239,17 @@ fn x509_alg(kind: i64, alg: const u8[:]) -> i64, i64 {
 fn sign<F>(k: const PrivateKey&, alg: const u8[:], data: const u8[:]) -> u8[>..], bool {
     var out: u8[>..] = [];
     if !sig_fits(k.key.kind, alg) { return out, false; }
-    let xa, h = x509_alg(k.key.kind, alg);
+    let xa, h = ssh_detail::x509_alg(k.key.kind, alg);
     let sig, ok = x509::sign(k.key, xa, h, data, F);
     if !ok { return out, false; }
     put_string(out, alg);
-    if is_ecdsa(k.key.kind) {
-        let c = curve_of(k.key.kind);
+    if ssh_detail::is_ecdsa(k.key.kind) {
+        let c = ssh_detail::curve_of(k.key.kind);
         let raw, okr = bignum::ecdsa_sig_from_der(c, sig);
         if !okr { out.clear(); return out, false; }
         var rs: u8[>..] = [];
-        put_mpint(rs, raw[..c.len]);
-        put_mpint(rs, raw[c.len..]);
+        ssh_detail::put_mpint(rs, raw[..c.len]);
+        ssh_detail::put_mpint(rs, raw[c.len..]);
         put_string(out, rs);
     } else {
         put_string(out, sig);
@@ -257,26 +257,26 @@ fn sign<F>(k: const PrivateKey&, alg: const u8[:], data: const u8[:]) -> u8[>..]
     return out, true;
 }
 
-fn sign_in_memory(k: const PrivateKey&, alg: const u8[:], data: const u8[:]) -> u8[>..], bool {
-    assert(sig_fits(k.key.kind, alg));
+fn ssh_detail::sign_in_memory(k: const ssh::PrivateKey&, alg: const u8[:], data: const u8[:]) -> u8[>..], bool {
+    assert(ssh::sig_fits(k.key.kind, alg));
     var out: u8[>..] = [];
-    put_string(out, alg);
+    ssh::put_string(out, alg);
     if k.key.kind == x509::KEY_ED25519 {
-        put_string(out, bignum::ed25519_sign(k.key.seed, data));
+        ssh::put_string(out, bignum::ed25519_sign(k.key.seed, data));
     } else if is_ecdsa(k.key.kind) {
         let c = curve_of(k.key.kind);
         let raw = bignum::ecdsa_sign(c, k.key.ec_sk, data);
         var rs: u8[>..] = [];
         put_mpint(rs, raw[..c.len]);
         put_mpint(rs, raw[c.len..]);
-        put_string(out, rs);
+        ssh::put_string(out, rs);
     } else {
         let s, ok = bignum::rsa_sign_pkcs1(k.key.rsa, data, rsa_hash(alg));
         if !ok {
             var none: u8[>..] = [];
             return none, false;
         }
-        put_string(out, s);
+        ssh::put_string(out, s);
     }
     return out, true;
 }
@@ -288,19 +288,19 @@ fn verify(k: const PublicKey&, alg: const u8[:], data: const u8[:], sig: const u
     var r = rd(sig);
     let a = get_string(r, sig);
     let s = get_string(r, sig);
-    if !done(r) || bytes(sig, a) != alg || !sig_fits(k.kind, alg) { return false; }
+    if !ssh_detail::done(r) || bytes(sig, a) != alg || !sig_fits(k.kind, alg) { return false; }
     let raw = bytes(sig, s);
     if k.kind == x509::KEY_ED25519 {
         return raw.len == 64 && bignum::ed25519_verify(k.point, data, raw);
     }
-    if is_ecdsa(k.kind) {
-        let c = curve_of(k.kind);
+    if ssh_detail::is_ecdsa(k.kind) {
+        let c = ssh_detail::curve_of(k.kind);
         var q = rd(raw);
-        let rr, okr = get_mpint(q, raw);
-        let ss, oks = get_mpint(q, raw);
-        if !done(q) || !okr || !oks { return false; }
-        let rp, ok1 = pad_be(bytes(raw, rr), c.len);
-        let sp, ok2 = pad_be(bytes(raw, ss), c.len);
+        let rr, okr = ssh_detail::get_mpint(q, raw);
+        let ss, oks = ssh_detail::get_mpint(q, raw);
+        if !ssh_detail::done(q) || !okr || !oks { return false; }
+        let rp, ok1 = ssh_detail::pad_be(bytes(raw, rr), c.len);
+        let sp, ok2 = ssh_detail::pad_be(bytes(raw, ss), c.len);
         if !ok1 || !ok2 { return false; }
         var rs: u8[>..] = [];
         rs.append(rp);
@@ -312,8 +312,8 @@ fn verify(k: const PublicKey&, alg: const u8[:], data: const u8[:], sig: const u
         if !okp { return false; }
         // A signature shorter than the modulus is left-padded, as OpenSSH
         // and Go take it.
-        let padded, okl = pad_be(raw, bignum::rsa_size(pub));
-        return okl && bignum::rsa_verify_pkcs1(pub, data, padded, rsa_hash(alg));
+        let padded, okl = ssh_detail::pad_be(raw, bignum::rsa_size(pub));
+        return okl && bignum::rsa_verify_pkcs1(pub, data, padded, ssh_detail::rsa_hash(alg));
     }
     return false;
 }
@@ -334,7 +334,7 @@ fn marshal_authorized_key(k: const PublicKey&, comment: const u8[:] = "") -> u8[
     return out;
 }
 
-fn is_space(c: u8) -> bool { c == ' ' || c == '\t' }
+fn ssh_detail::is_space(c: u8) -> bool { c == ' ' || c == '\t' }
 
 // One authorized_keys line (sshd(8) AUTHORIZED_KEYS FILE FORMAT): options
 // (a comma-separated list, quoted values allowed), the key type, the
@@ -345,39 +345,39 @@ fn parse_authorized_key(line: const u8[:]) -> PublicKey, u8[>..], u8[>..], bool 
     var options: u8[>..] = [];
     var comment: u8[>..] = [];
     var i = 0;
-    while i < line.len && is_space(line[i]) { i++; }
-    if i == line.len || line[i] == '#' || line[i] == '\n' || line[i] == '\r' { return no_public_key(), options, comment, false; }
+    while i < line.len && ssh_detail::is_space(line[i]) { i++; }
+    if i == line.len || line[i] == '#' || line[i] == '\n' || line[i] == '\r' { return ssh_detail::no_public_key(), options, comment, false; }
     // Options come first when the first word is not a key type.
     var j = i;
-    while j < line.len && !is_space(line[j]) { j++; }
-    if kind_of_type(line[i..j]) == x509::KEY_UNKNOWN {
+    while j < line.len && !ssh_detail::is_space(line[j]) { j++; }
+    if ssh_detail::kind_of_type(line[i..j]) == x509::KEY_UNKNOWN {
         var quoted = false;
         j = i;
-        while j < line.len && (quoted || !is_space(line[j])) {
+        while j < line.len && (quoted || !ssh_detail::is_space(line[j])) {
             if line[j] == '"' { quoted = !quoted; }
             else if line[j] == '\\' && quoted && j + 1 < line.len { j++; }
             j++;
         }
-        if quoted { return no_public_key(), options, comment, false; }
+        if quoted { return ssh_detail::no_public_key(), options, comment, false; }
         options.append(line[i..j]);
         i = j;
-        while i < line.len && is_space(line[i]) { i++; }
+        while i < line.len && ssh_detail::is_space(line[i]) { i++; }
         j = i;
-        while j < line.len && !is_space(line[j]) { j++; }
+        while j < line.len && !ssh_detail::is_space(line[j]) { j++; }
     }
-    let kind = kind_of_type(line[i..j]);
+    let kind = ssh_detail::kind_of_type(line[i..j]);
     i = j;
-    while i < line.len && is_space(line[i]) { i++; }
+    while i < line.len && ssh_detail::is_space(line[i]) { i++; }
     j = i;
-    while j < line.len && !is_space(line[j]) && line[j] != '\n' && line[j] != '\r' { j++; }
+    while j < line.len && !ssh_detail::is_space(line[j]) && line[j] != '\n' && line[j] != '\r' { j++; }
     var blob: u8[>..] = [];
-    if kind == x509::KEY_UNKNOWN || !base64::decode(blob, line[i..j]) { return no_public_key(), options, comment, false; }
+    if kind == x509::KEY_UNKNOWN || !base64::decode(blob, line[i..j]) { return ssh_detail::no_public_key(), options, comment, false; }
     let k, ok = parse_public_key(blob);
-    if !ok || k.kind != kind { return no_public_key(), options, comment, false; }
+    if !ok || k.kind != kind { return ssh_detail::no_public_key(), options, comment, false; }
     i = j;
-    while i < line.len && is_space(line[i]) { i++; }
+    while i < line.len && ssh_detail::is_space(line[i]) { i++; }
     var e = line.len;
-    while e > i && (line[e - 1] == '\n' || line[e - 1] == '\r' || is_space(line[e - 1])) { e--; }
+    while e > i && (line[e - 1] == '\n' || line[e - 1] == '\r' || ssh_detail::is_space(line[e - 1])) { e--; }
     comment.append(line[i..e]);
     return k, options, comment, true;
 }
@@ -410,7 +410,7 @@ let OPENSSH_MAGIC: const u8[:] = "openssh-key-v1\x00";
 // A private key from its x509 form, with its public key, and its comment
 // (one longer than 1024 bytes left out: never a part of it).
 fn private_key(key: const x509::PrivateKey&, comment: const u8[:] = "") -> PrivateKey, bool {
-    let pub, ok = public_of(key);
+    let pub, ok = ssh_detail::public_of(key);
     var k = PrivateKey { key: key, public: pub, comment: [] };
     if comment.len <= k.comment.cap { k.comment.append(comment); }
     return k, ok;
@@ -429,8 +429,8 @@ fn generate_key(kind: i64, bits: i64 = 3072) -> PrivateKey {
     key.kind = kind;
     if kind == x509::KEY_ED25519 {
         assert(::random_bytes(key.seed));
-    } else if is_ecdsa(kind) {
-        let c = curve_of(kind);
+    } else if ssh_detail::is_ecdsa(kind) {
+        let c = ssh_detail::curve_of(kind);
         var sk: u8[>..] = [];
         sk.resize(c.len, 0);
         loop {
@@ -487,7 +487,7 @@ let KEY_FILE_ROUNDS: i64 = 16;          // ssh-keygen's bcrypt_pbkdf rounds
 
 // A key file cipher's key, IV and tag lengths and block size.
 fn key_file_cipher(name: const u8[:]) -> i64, i64, i64, i64, bool {
-    if !has_name(KEY_FILE_CIPHERS, name) { return 0, 0, 0, 0, false; }
+    if !ssh_detail::has_name(KEY_FILE_CIPHERS, name) { return 0, 0, 0, 0, false; }
     if name == "chacha20-poly1305@openssh.com" { return 64, 0, 16, 8, true; }
     let klen: i64 = if name.starts_with("aes128") { 16 } else if name.starts_with("aes192") { 24 } else { 32 };
     if name.ends_with("-gcm@openssh.com") { return klen, 12, 16, 16, true; }
@@ -497,8 +497,8 @@ fn key_file_cipher(name: const u8[:]) -> i64, i64, i64, i64, bool {
 // The private section en- or decrypted in place under key || IV (as
 // OpenSSH's cipher_crypt with sequence number 0 and no AAD), returning
 // the tag, or checking it; false for a tag that does not match.
-fn key_file_crypt(name: const u8[:], kiv: const u8[:], data: u8[:], encrypt: bool, tag: u8[16]&) -> bool {
-    let klen, ivlen, taglen, bs, ok = key_file_cipher(name);
+fn ssh_detail::key_file_crypt(name: const u8[:], kiv: const u8[:], data: u8[:], encrypt: bool, tag: u8[16]&) -> bool {
+    let klen, ivlen, taglen, bs, ok = ssh::key_file_cipher(name);
     assert(ok && kiv.len == klen + ivlen);
     let key = kiv[..klen];
     let iv = kiv[klen..];
@@ -543,15 +543,15 @@ fn parse_openssh_key(b: const u8[:], passphrase: const u8[:]) -> PrivateKey, i64
     if r.bad || n != 1 { return none, KEY_MALFORMED; }
     let cn = bytes(b, cipher);
     if cn == "none" && bytes(b, kdf) == "none" {
-        if !done(r) { return none, KEY_MALFORMED; }
-        return parse_openssh_private(b, priv, bytes(b, pub));
+        if !ssh_detail::done(r) { return none, KEY_MALFORMED; }
+        return ssh_detail::parse_openssh_private(b, priv, bytes(b, pub));
     }
     let klen, ivlen, taglen, bs, okc = key_file_cipher(cn);
     if bytes(b, kdf) != "bcrypt" || !okc { return none, if cn == "none" || bytes(b, kdf) == "none" { KEY_MALFORMED } else { KEY_UNSUPPORTED }; }
     var o = kdf_opts;
     let salt = get_string(o, b);
     let rounds = get_u32(o, b);
-    if !done(o) || salt.pos == salt.end || rounds == 0 || (priv.end - priv.pos) % bs != 0 || r.end - r.pos != taglen {
+    if !ssh_detail::done(o) || salt.pos == salt.end || rounds == 0 || (priv.end - priv.pos) % bs != 0 || r.end - r.pos != taglen {
         return none, KEY_MALFORMED;
     }
     if passphrase.len == 0 { return none, KEY_ENCRYPTED; }
@@ -561,35 +561,35 @@ fn parse_openssh_key(b: const u8[:], passphrase: const u8[:]) -> PrivateKey, i64
     dec.append(bytes(b, priv));
     var tag: u8[16] = [0; 16];
     for i in taglen { tag[i] = b[r.pos + i]; }
-    if !key_file_crypt(cn, kiv, dec, false, tag) { return none, KEY_BAD_PASSPHRASE; }
-    return parse_openssh_private(dec, rd(dec), bytes(b, pub));
+    if !ssh_detail::key_file_crypt(cn, kiv, dec, false, tag) { return none, KEY_BAD_PASSPHRASE; }
+    return ssh_detail::parse_openssh_private(dec, rd(dec), bytes(b, pub));
 }
 
-fn parse_openssh_private(b: const u8[:], priv: Rd, pub_blob: const u8[:]) -> PrivateKey, i64 {
-    let none = no_private_key();
+fn ssh_detail::parse_openssh_private(b: const u8[:], priv: ssh::Rd, pub_blob: const u8[:]) -> ssh::PrivateKey, i64 {
+    let none = ssh::no_private_key();
     var p = priv;
-    let c1 = get_u32(p, b);
-    let c2 = get_u32(p, b);
-    if p.bad || c1 != c2 { return none, KEY_BAD_PASSPHRASE; }
-    let t = get_string(p, b);
-    let kind = kind_of_type(bytes(b, t));
+    let c1 = ssh::get_u32(p, b);
+    let c2 = ssh::get_u32(p, b);
+    if p.bad || c1 != c2 { return none, ssh::KEY_BAD_PASSPHRASE; }
+    let t = ssh::get_string(p, b);
+    let kind = kind_of_type(ssh::bytes(b, t));
     var key = x509::empty_key();
     key.kind = kind;
     if kind == x509::KEY_ED25519 {
-        let pk = get_string(p, b);
-        let sk = get_string(p, b);
-        if p.bad || pk.end - pk.pos != 32 || sk.end - sk.pos != 64 { return none, KEY_MALFORMED; }
+        let pk = ssh::get_string(p, b);
+        let sk = ssh::get_string(p, b);
+        if p.bad || pk.end - pk.pos != 32 || sk.end - sk.pos != 64 { return none, ssh::KEY_MALFORMED; }
         for i in 32 { key.seed[i] = b[sk.pos + i]; }
     } else if is_ecdsa(kind) {
-        let cn = get_string(p, b);
-        let q = get_string(p, b);
+        let cn = ssh::get_string(p, b);
+        let q = ssh::get_string(p, b);
         let d, okd = get_mpint(p, b);
         let c = curve_of(kind);
-        let sk, okp = pad_be(bytes(b, d), c.len);
-        if p.bad || !okd || !okp || bytes(b, cn) != curve_name(kind) { return none, KEY_MALFORMED; }
+        let sk, okp = pad_be(ssh::bytes(b, d), c.len);
+        if p.bad || !okd || !okp || ssh::bytes(b, cn) != curve_name(kind) { return none, ssh::KEY_MALFORMED; }
         // 1 <= d < n, as the PKCS#8 and SEC 1 readers hold it.
         let sc, oks = bignum::ec_scalar(c, sk);
-        if !oks { return none, KEY_MALFORMED; }
+        if !oks { return none, ssh::KEY_MALFORMED; }
         key.ec_sk.append(sk);
     } else if kind == x509::KEY_RSA {
         let n, ok1 = get_mpint(p, b);
@@ -598,27 +598,27 @@ fn parse_openssh_private(b: const u8[:], priv: Rd, pub_blob: const u8[:]) -> Pri
         let iqmp, ok4 = get_mpint(p, b);
         let pp, ok5 = get_mpint(p, b);
         let qq, ok6 = get_mpint(p, b);
-        if p.bad || !(ok1 && ok2 && ok3 && ok4 && ok5 && ok6) { return none, KEY_MALFORMED; }
-        let rk, okr = bignum::rsa_key_from(bignum::from_bytes_be(bytes(b, n)), bignum::from_bytes_be(bytes(b, e)),
-                                           bignum::from_bytes_be(bytes(b, d)), bignum::from_bytes_be(bytes(b, pp)),
-                                           bignum::from_bytes_be(bytes(b, qq)));
-        if !okr { return none, KEY_MALFORMED; }
+        if p.bad || !(ok1 && ok2 && ok3 && ok4 && ok5 && ok6) { return none, ssh::KEY_MALFORMED; }
+        let rk, okr = bignum::rsa_key_from(bignum::from_bytes_be(ssh::bytes(b, n)), bignum::from_bytes_be(ssh::bytes(b, e)),
+                                           bignum::from_bytes_be(ssh::bytes(b, d)), bignum::from_bytes_be(ssh::bytes(b, pp)),
+                                           bignum::from_bytes_be(ssh::bytes(b, qq)));
+        if !okr { return none, ssh::KEY_MALFORMED; }
         key.rsa = rk;
     } else {
-        return none, KEY_UNSUPPORTED;
+        return none, ssh::KEY_UNSUPPORTED;
     }
-    let comment = get_string(p, b);
+    let comment = ssh::get_string(p, b);
     // The padding: 1, 2, 3, ... to the cipher's block size.
     var i: u8 = 1;
     while p.pos < p.end {
-        if get_u8(p, b) != i { return none, KEY_MALFORMED; }
+        if ssh::get_u8(p, b) != i { return none, ssh::KEY_MALFORMED; }
         i++;
     }
-    if p.bad { return none, KEY_MALFORMED; }
-    let k, okk = private_key(key, bytes(b, comment));
+    if p.bad { return none, ssh::KEY_MALFORMED; }
+    let k, okk = ssh::private_key(key, ssh::bytes(b, comment));
     // The private part must be the key the public part names.
-    if !okk || k.public.blob[..] != pub_blob { return none, KEY_MALFORMED; }
-    return k, KEY_OK;
+    if !okk || k.public.blob[..] != pub_blob { return none, ssh::KEY_MALFORMED; }
+    return k, ssh::KEY_OK;
 }
 
 // A key in OpenSSH's format as ssh-keygen writes it: unencrypted, or with
@@ -636,10 +636,10 @@ fn marshal_private_key(k: const PrivateKey&, passphrase: const u8[:] = "", ciphe
         assert(::random_bytes(salt));
         put_string(b, cipher);
         put_string(b, "bcrypt");
-        let mark = begin_string(b);
+        let mark = ssh_detail::begin_string(b);
         put_string(b, salt);
         put_u32(b, rounds as! u32);
-        end_string(b, mark);
+        ssh_detail::end_string(b, mark);
     } else {
         put_string(b, "none");
         put_string(b, "none");
@@ -659,18 +659,18 @@ fn marshal_private_key(k: const PrivateKey&, passphrase: const u8[:] = "", ciphe
         sk.append(k.key.seed);
         sk.append(k.public.point);
         put_string(p, sk);
-    } else if is_ecdsa(k.key.kind) {
-        put_string(p, curve_name(k.key.kind));
+    } else if ssh_detail::is_ecdsa(k.key.kind) {
+        put_string(p, ssh_detail::curve_name(k.key.kind));
         put_string(p, k.public.point);
-        put_mpint(p, k.key.ec_sk);
+        ssh_detail::put_mpint(p, k.key.ec_sk);
     } else {
         assert(bignum::rsa_has_primes(k.key.rsa));    // OpenSSH's format holds the primes
-        put_mpint(p, k.public.n);
-        put_mpint(p, k.public.e);
-        put_mpint(p, bignum::rsa_d(k.key.rsa));
-        put_mpint(p, bignum::rsa_qinv(k.key.rsa));
-        put_mpint(p, bignum::rsa_p(k.key.rsa));
-        put_mpint(p, bignum::rsa_q(k.key.rsa));
+        ssh_detail::put_mpint(p, k.public.n);
+        ssh_detail::put_mpint(p, k.public.e);
+        ssh_detail::put_mpint(p, bignum::rsa_d(k.key.rsa));
+        ssh_detail::put_mpint(p, bignum::rsa_qinv(k.key.rsa));
+        ssh_detail::put_mpint(p, bignum::rsa_p(k.key.rsa));
+        ssh_detail::put_mpint(p, bignum::rsa_q(k.key.rsa));
     }
     put_string(p, k.comment);
     var i: u8 = 1;
@@ -678,7 +678,7 @@ fn marshal_private_key(k: const PrivateKey&, passphrase: const u8[:] = "", ciphe
     if passphrase.len > 0 {
         let kiv, okk = bignum::bcrypt_pbkdf(passphrase, salt, rounds, klen + ivlen);
         var tag: u8[16] = [0; 16];
-        let x = key_file_crypt(cipher, kiv, p, true, tag);
+        let x = ssh_detail::key_file_crypt(cipher, kiv, p, true, tag);
         put_string(b, p);
         b.append(tag[..taglen]);
     } else {

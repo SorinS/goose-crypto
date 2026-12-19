@@ -84,7 +84,7 @@ fn kex_keygen(k: Kex&) {
         }
         k.mine.append(pk);
     } else if k.method == KEX_ECDH {
-        let c = curve_of(k.curve_kind);
+        let c = ssh_detail::curve_of(k.curve_kind);
         var sk: u8[>..] = [];
         sk.resize(c.len, 0);
         loop {
@@ -120,21 +120,21 @@ fn kex_client_secret(k: const Kex&, theirs: const u8[:]) -> u8[>..], bool {
         put_string(out, bignum::sha256(both));
         return out, true;
     }
-    let s, ok = shared_secret(k, theirs);
+    let s, ok = ssh_detail::shared_secret(k, theirs);
     return s, ok;
 }
 
 // The ECDH or DH secret with the peer's public value, as an mpint.
-fn shared_secret(k: const Kex&, theirs: const u8[:]) -> u8[>..], bool {
+fn ssh_detail::shared_secret(k: const ssh::Kex&, theirs: const u8[:]) -> u8[>..], bool {
     var out: u8[>..] = [];
-    if k.method == KEX_CURVE25519 {
+    if k.method == ssh::KEX_CURVE25519 {
         if theirs.len != 32 { return out, false; }
         let s, ok = bignum::x25519_shared(k.x25519_sk, theirs);
         if !ok { return out, false; }
         put_mpint(out, s);
         return out, true;
     }
-    if k.method == KEX_ECDH {
+    if k.method == ssh::KEX_ECDH {
         let c = curve_of(k.curve_kind);
         if theirs.len != 2 * c.len + 1 { return out, false; }
         let s, ok = bignum::ecdh_shared(c, k.ec_sk, theirs);
@@ -171,14 +171,14 @@ fn kex_server_secret(k: Kex&, theirs: const u8[:]) -> u8[>..], bool {
         return out, true;
     }
     kex_keygen(k);
-    let s, ok = shared_secret(k, theirs);
+    let s, ok = ssh_detail::shared_secret(k, theirs);
     return s, ok;
 }
 
 // How a public value goes into the exchange hash and the messages: an
 // mpint for DH, a string otherwise.
-fn put_kex_value(out: u8[>..]&, k: const Kex&, v: const u8[:]) {
-    if k.method == KEX_DH { put_mpint(out, v); } else { put_string(out, v); }
+fn ssh_detail::put_kex_value(out: u8[>..]&, k: const ssh::Kex&, v: const u8[:]) {
+    if k.method == ssh::KEX_DH { put_mpint(out, v); } else { ssh::put_string(out, v); }
 }
 
 // The exchange hash H: the hash of both versions and KEXINIT payloads, the
@@ -191,8 +191,8 @@ fn exchange_hash(k: const Kex&, v_c: const u8[:], v_s: const u8[:], i_c: const u
     put_string(b, i_c);
     put_string(b, i_s);
     put_string(b, host_key);
-    put_kex_value(b, k, q_c);
-    put_kex_value(b, k, q_s);
+    ssh_detail::put_kex_value(b, k, q_c);
+    ssh_detail::put_kex_value(b, k, q_s);
     b.append(k_enc);
     return bignum::hash_bits(k.hash, b);
 }

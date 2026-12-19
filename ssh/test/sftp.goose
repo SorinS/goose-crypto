@@ -82,7 +82,7 @@ fn attrs() {
         ssh::put_attrs(out, a);
         var r = ssh::rd(out);
         let b = ssh::get_attrs(r, out);
-        check(str("ATTRS round trip, flags ", f), ssh::done(r) && same_attrs(a, b));
+        check(str("ATTRS round trip, flags ", f), ssh_detail::done(r) && same_attrs(a, b));
     }
     // Every field: size, uid, gid, perm, atime, mtime in order.
     var out: u8[>..] = [];
@@ -118,7 +118,7 @@ fn requests() {
     let fl = ssh::get_u32(r, out);
     let a = ssh::get_attrs(r, out);
     check("OPEN fields", m.id == 7 && ssh::bytes(out, p) == "dir/file" && fl == 0x1a && a.flags == ssh::ATTR_PERMISSIONS &&
-          a.perm == 0x1a4 && ssh::done(r));
+          a.perm == 0x1a4 && ssh_detail::done(r));
 
     out.clear();
     ssh::sftp_read(out, 8, "h1", 1 << 40, 32768);
@@ -127,7 +127,7 @@ fn requests() {
     let h = ssh::get_string(r, out);
     let off = ssh::get_u64(r, out);
     let len = ssh::get_u32(r, out);
-    check("READ fields", m.id == 8 && ssh::bytes(out, h) == "h1" && off == 1 << 40 && len == 32768 && ssh::done(r));
+    check("READ fields", m.id == 8 && ssh::bytes(out, h) == "h1" && off == 1 << 40 && len == 32768 && ssh_detail::done(r));
     check("READ bytes", hex(out) == "000000170500000008000000026831000001000000000000008000");
 
     out.clear();
@@ -137,7 +137,7 @@ fn requests() {
     let h2 = ssh::get_string(r, out);
     let off2 = ssh::get_u64(r, out);
     let d = ssh::get_string(r, out);
-    check("WRITE fields", m.id == 9 && ssh::bytes(out, h2) == "h2" && off2 == 5 && ssh::bytes(out, d) == "hello" && ssh::done(r));
+    check("WRITE fields", m.id == 9 && ssh::bytes(out, h2) == "h2" && off2 == 5 && ssh::bytes(out, d) == "hello" && ssh_detail::done(r));
 
     let path_kinds: u8[7] = [ssh::FXP_LSTAT, ssh::FXP_STAT, ssh::FXP_OPENDIR, ssh::FXP_REMOVE, ssh::FXP_RMDIR,
                              ssh::FXP_REALPATH, ssh::FXP_READLINK];
@@ -147,7 +147,7 @@ fn requests() {
         m = one(out, k, "a path request");
         r = m.body;
         let s = ssh::get_string(r, out);
-        check(str("path request ", k), m.id == 10 && ssh::bytes(out, s) == "/a b" && ssh::done(r));
+        check(str("path request ", k), m.id == 10 && ssh::bytes(out, s) == "/a b" && ssh_detail::done(r));
     }
     let handle_kinds: u8[3] = [ssh::FXP_CLOSE, ssh::FXP_READDIR, ssh::FXP_FSTAT];
     for k in handle_kinds {
@@ -156,7 +156,7 @@ fn requests() {
         m = one(out, k, "a handle request");
         r = m.body;
         let s = ssh::get_string(r, out);
-        check(str("handle request ", k), m.id == 11 && ssh::bytes(out, s) == "\x00\x01" && ssh::done(r));
+        check(str("handle request ", k), m.id == 11 && ssh::bytes(out, s) == "\x00\x01" && ssh_detail::done(r));
     }
 
     out.clear();
@@ -169,7 +169,7 @@ fn requests() {
     r = m.body;
     let hs = ssh::get_string(r, out);
     let ta = ssh::get_attrs(r, out);
-    check("FSETSTAT fields", ssh::bytes(out, hs) == "h" && same_attrs(ta, t) && ssh::done(r));
+    check("FSETSTAT fields", ssh::bytes(out, hs) == "h" && same_attrs(ta, t) && ssh_detail::done(r));
 
     out.clear();
     ssh::sftp_mkdir(out, 13, "new", ssh::perm_attrs(0x1ed));
@@ -177,12 +177,12 @@ fn requests() {
 
     // SYMLINK: the target first, then the link (OpenSSH's order).
     out.clear();
-    ssh::sftp_two_paths(out, ssh::FXP_SYMLINK, 14, "target", "link");
+    ssh_detail::sftp_two_paths(out, ssh::FXP_SYMLINK, 14, "target", "link");
     m = one(out, ssh::FXP_SYMLINK, "SYMLINK");
     r = m.body;
     let s1 = ssh::get_string(r, out);
     let s2 = ssh::get_string(r, out);
-    check("SYMLINK order", ssh::bytes(out, s1) == "target" && ssh::bytes(out, s2) == "link" && ssh::done(r));
+    check("SYMLINK order", ssh::bytes(out, s1) == "target" && ssh::bytes(out, s2) == "link" && ssh_detail::done(r));
 
     out.clear();
     let mk = ssh::sftp_extended(out, 15, "limits@openssh.com");
@@ -190,7 +190,7 @@ fn requests() {
     m = one(out, ssh::FXP_EXTENDED, "EXTENDED");
     r = m.body;
     let en = ssh::get_string(r, out);
-    check("EXTENDED name", m.id == 15 && ssh::bytes(out, en) == "limits@openssh.com" && ssh::done(r));
+    check("EXTENDED name", m.id == 15 && ssh::bytes(out, en) == "limits@openssh.com" && ssh_detail::done(r));
 }
 
 fn replies() {
@@ -228,13 +228,13 @@ fn replies() {
     m = one(out, ssh::FXP_DATA, "DATA");
     var r = m.body;
     let d = ssh::get_string(r, out);
-    check("DATA", ssh::bytes(out, d) == "xyz" && ssh::done(r));
+    check("DATA", ssh::bytes(out, d) == "xyz" && ssh_detail::done(r));
     out.clear();
     ssh::sftp_attrs(out, 24, ssh::perm_attrs(0x41ed));
     m = one(out, ssh::FXP_ATTRS, "ATTRS");
     r = m.body;
     let a = ssh::get_attrs(r, out);
-    check("ATTRS reply", ssh::is_dir_attrs(a) && !ssh::is_reg_attrs(a) && ssh::done(r));
+    check("ATTRS reply", ssh::is_dir_attrs(a) && !ssh::is_reg_attrs(a) && ssh_detail::done(r));
 
     out.clear();
     let nm = ssh::sftp_name_begin(out, 25);
@@ -252,7 +252,7 @@ fn replies() {
     let a2 = ssh::get_attrs(r, out);
     check("NAME entries", m.id == 25 && count == 2 && ssh::bytes(out, f1) == "a" && ssh::bytes(out, l1) == "la" &&
           ssh::is_reg_attrs(a1) && ssh::bytes(out, f2) == "b" && ssh::bytes(out, l2) == "lb" && ssh::is_link_attrs(a2) &&
-          ssh::done(r));
+          ssh_detail::done(r));
     // A reply that is not a STATUS is no status.
     let c3, t3 = ssh::sftp_get_status(out, m);
     check("NAME is no STATUS", c3 == ssh::FX_BAD_MESSAGE);
@@ -295,13 +295,13 @@ fn longnames() {
     let want: const u8[:][6] = ["-rwsr-xr-x", "-rwSr--r--", "drwxrwxrwt", "drwxrwxrwT", "-rwxr-s---", "lrwxrwxrwx"];
     for i in 6 {
         var s: u8[>..] = [];
-        ssh::sftp_mode_string(s, modes[i]);
+        ssh_detail::sftp_mode_string(s, modes[i]);
         check(str("mode string ", want[i]), s == want[i]);
     }
     // Days to dates: the epoch, a leap day, the end of 2099.
-    let y0, m0, d0 = ssh::civil_from_days(0);
-    let y1, m1, d1 = ssh::civil_from_days(11016);
-    let y2, m2, d2 = ssh::civil_from_days(47481);
+    let y0, m0, d0 = ssh_detail::civil_from_days(0);
+    let y1, m1, d1 = ssh_detail::civil_from_days(11016);
+    let y2, m2, d2 = ssh_detail::civil_from_days(47481);
     check("civil dates", y0 == 1970 && m0 == 1 && d0 == 1 && y1 == 2000 && m1 == 2 && d1 == 29 && y2 == 2099 && m2 == 12 && d2 == 31);
 }
 

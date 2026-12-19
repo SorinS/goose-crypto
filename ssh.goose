@@ -69,7 +69,7 @@ let DISCONNECT_NO_MORE_AUTH_METHODS_AVAILABLE: u32 = 14;
 
 fn put_u8(out: u8[>..]&, v: u8) { out.push(v); }
 
-fn put_bool(out: u8[>..]&, v: bool) { out.push(if v { 1 } else { 0 }); }
+fn ssh_detail::put_bool(out: u8[>..]&, v: bool) { out.push(if v { 1 } else { 0 }); }
 
 fn put_u32(out: u8[>..]&, v: u32) {
     for i in 4 { out.push((v >> (24 - 8 * i)) as! u8); }
@@ -88,25 +88,25 @@ fn put_string(out: u8[>..]&, s: const u8[:]) {
 // An mpint of an unsigned big-endian magnitude: leading zeros dropped, and
 // a zero byte added when the top bit is set, so it does not read negative;
 // zero is the empty string.
-fn put_mpint(out: u8[>..]&, mag: const u8[:]) {
+fn ssh_detail::put_mpint(out: u8[>..]&, mag: const u8[:]) {
     var i = 0;
     while i < mag.len && mag[i] == 0 { i++; }
     let body = mag[i..];
     let lead = body.len > 0 && body[0] >= 0x80;
-    put_u32(out, (body.len + (if lead { 1 } else { 0 })) as! u32);
+    ssh::put_u32(out, (body.len + (if lead { 1 } else { 0 })) as! u32);
     if lead { out.push(0); }
     out.append(body);
 }
 
 // A string whose contents are written after it: begin_string, append, then
 // end_string with what it returned.
-fn begin_string(out: u8[>..]&) -> i64 {
+fn ssh_detail::begin_string(out: u8[>..]&) -> i64 {
     let mark = out.len;
-    put_u32(out, 0);
+    ssh::put_u32(out, 0);
     return mark;
 }
 
-fn end_string(out: u8[>..]&, mark: i64) {
+fn ssh_detail::end_string(out: u8[>..]&, mark: i64) {
     let n = out.len - mark - 4;
     for i in 4 { out[mark + i] = (n >> (24 - 8 * i)) as! u8; }
 }
@@ -120,7 +120,7 @@ fn rd(m: const u8[:]) -> Rd { Rd { pos: 0, end: m.len, bad: false } }
 
 fn rd_at(pos: i64, end: i64) -> Rd { Rd { pos: pos, end: end, bad: false } }
 
-fn empty_rd() -> Rd { Rd { pos: 0, end: 0, bad: false } }
+fn ssh_detail::empty_rd() -> ssh::Rd { ssh::Rd { pos: 0, end: 0, bad: false } }
 
 fn get_u8(r: Rd&, m: const u8[:]) -> u8 {
     if r.bad || r.pos + 1 > r.end { r.bad = true; return 0; }
@@ -128,7 +128,7 @@ fn get_u8(r: Rd&, m: const u8[:]) -> u8 {
     return m[r.pos - 1];
 }
 
-fn get_bool(r: Rd&, m: const u8[:]) -> bool { get_u8(r, m) != 0 }
+fn ssh_detail::get_bool(r: ssh::Rd&, m: const u8[:]) -> bool { ssh::get_u8(r, m) != 0 }
 
 fn get_u32(r: Rd&, m: const u8[:]) -> u32 {
     if r.bad || r.pos + 4 > r.end { r.bad = true; return 0; }
@@ -162,26 +162,26 @@ fn get_rest(r: Rd&) -> Rd {
 
 // An mpint that must not be negative, as its magnitude without leading
 // zeros; false for a negative or non-minimal one.
-fn get_mpint(r: Rd&, m: const u8[:]) -> Rd, bool {
-    let s = get_string(r, m);
+fn ssh_detail::get_mpint(r: ssh::Rd&, m: const u8[:]) -> ssh::Rd, bool {
+    let s = ssh::get_string(r, m);
     if s.bad { return s, false; }
     if s.end == s.pos { return s, true; }
     if m[s.pos] >= 0x80 { return s, false; }
     if m[s.pos] == 0 {
         if s.end - s.pos == 1 || m[s.pos + 1] < 0x80 { return s, false; }
-        return Rd { pos: s.pos + 1, end: s.end, bad: false }, true;
+        return ssh::Rd { pos: s.pos + 1, end: s.end, bad: false }, true;
     }
     return s, true;
 }
 
-fn done(r: const Rd&) -> bool { !r.bad && r.pos == r.end }
+fn ssh_detail::done(r: const ssh::Rd&) -> bool { !r.bad && r.pos == r.end }
 
 fn bytes(m: const u8[:], r: Rd) -> const u8[:] { m[r.pos..r.end] }
 
 // --- Name-lists -----------------------------------------------------------------
 
 // Whether a comma-separated name-list has a name.
-fn has_name(list: const u8[:], name: const u8[:]) -> bool {
+fn ssh_detail::has_name(list: const u8[:], name: const u8[:]) -> bool {
     var i = 0;
     while i <= list.len {
         var j = i;
@@ -200,7 +200,7 @@ fn negotiate(client: const u8[:], server: const u8[:]) -> u8[>..] {
     while i < client.len {
         var j = i;
         while j < client.len && client[j] != ',' { j++; }
-        if j > i && has_name(server, client[i..j]) {
+        if j > i && ssh_detail::has_name(server, client[i..j]) {
             out.append(client[i..j]);
             return out;
         }
@@ -212,7 +212,7 @@ fn negotiate(client: const u8[:], server: const u8[:]) -> u8[>..] {
 // The names of a list that are also in another, in the first list's order:
 // a configured list cut down to what this package implements, as Go's
 // SetDefaults does, so that it never offers a name it can't use.
-fn supported_names(list: const u8[:], supported: const u8[:]) -> u8[>..] {
+fn ssh_detail::supported_names(list: const u8[:], supported: const u8[:]) -> u8[>..] {
     var out: u8[>..] = [];
     var i = 0;
     while i < list.len {
@@ -225,7 +225,7 @@ fn supported_names(list: const u8[:], supported: const u8[:]) -> u8[>..] {
 }
 
 // The first name of a list.
-fn first_name(list: const u8[:]) -> u8[>..] {
+fn ssh_detail::first_name(list: const u8[:]) -> u8[>..] {
     var j = 0;
     while j < list.len && list[j] != ',' { j++; }
     var out: u8[>..] = [];
@@ -234,7 +234,7 @@ fn first_name(list: const u8[:]) -> u8[>..] {
 }
 
 // Appends a name to a comma-separated list.
-fn add_name(list: u8[>..]&, name: const u8[:]) {
+fn ssh_detail::add_name(list: u8[>..]&, name: const u8[:]) {
     if list.len > 0 { list.push(','); }
     list.append(name);
 }

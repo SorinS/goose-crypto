@@ -104,7 +104,7 @@ fn kexes() {
     for name in names {
         var c, okc = ssh::kex_method(name);
         var s, oks = ssh::kex_method(name);
-        check(str("method ", name), okc && oks && ssh::has_name(ssh::KEX_SUPPORTED, name));
+        check(str("method ", name), okc && oks && ssh_detail::has_name(ssh::KEX_SUPPORTED, name));
         ssh::kex_keygen(c);
         let ks, ok1 = ssh::kex_server_secret(s, c.mine);
         let kc, ok2 = ssh::kex_client_secret(c, s.mine);

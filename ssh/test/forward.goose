@@ -178,8 +178,8 @@ fn main() {
     let n2 = ssh::channel_send(s, fch, "GET / HTTP/1.0\r\n\r\n", tc);
     pump(c, cc, s, sc, ts, tc, a);
     check("forwarded-tcpip data", a.client_got == "GET / HTTP/1.0\r\n\r\n");
-    check("cancel", ssh::cancel_tcpip_forward(c, "localhost", 8080, ts));
-    check("unknown request", ssh::global_request(c, "no-such@example.com", true, "", ts));
+    check("cancel", ssh_detail::cancel_tcpip_forward(c, "localhost", 8080, ts));
+    check("unknown request", ssh_detail::global_request(c, "no-such@example.com", true, "", ts));
     pump(c, cc, s, sc, ts, tc, a);
     check("replies in order", a.replies == "1:8080 1 0 ");
 
