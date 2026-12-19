@@ -696,13 +696,15 @@ fn bignum_detail::rsa_crt(key, mb: u32[:], cb: const u32[:]) {
 }
 
 // The raw RSA functions on k-byte big-endian strings (k = rsa_size): x^e
-// and x^d mod n. False when x is not k bytes or not below n.
+// and x^d mod n. False when x is not k bytes or not below n. x^e for a
+// public x (verification), which may branch on x; for now it is
+// rsa_public_op.
 fn rsa_public_op_vartime(key, x: const u8[:]) -> u8[>..], bool {
     return rsa_public_op(key, x);
 }
 
 // x^e mod n in constant time in x, for a secret x (an encryption's padded
-// message) as for a public one: the same checks as rsa_public_op_vartime, with only
+// message) as for a public one: x's length and x < n checked with only
 // their outcome branched on, then mont_modexp_public, which branches on
 // e's bits only. n and e are public.
 fn rsa_public_op(key, x: const u8[:]) -> u8[>..], bool {
