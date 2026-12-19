@@ -96,9 +96,9 @@ fn main() {
     guard ro == x509::ERR_UNKNOWN_ISSUER else { fail("untrusted signer", ro); }
 
     // No signer at all: anonymous PKINIT's form; it parses, does not verify.
-    let u = x509::cms_unsigned(CONTENT_TYPE, "anonymous");
+    let u, oku = x509::cms_unsigned(CONTENT_TYPE, "anonymous");
     let sd, ep = x509::cms_parse_signed(u);
-    guard ep == x509::OK && !x509::cms_signed(sd) && x509::cms_content(sd) == "anonymous" else {
+    guard oku && ep == x509::OK && !x509::cms_signed(sd) && x509::cms_content(sd) == "anonymous" else {
         print("cms_signed: unsigned form");
         exit(1);
     }

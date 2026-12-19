@@ -436,8 +436,11 @@ ContentInfo holding a SignedData with the content encapsulated, the
 signer's certificate and `others` in `certificates`, and one SignerInfo
 (issuer and serial number) with the signed attributes contentType and
 messageDigest, by PKCS #1 v1.5, PSS or ECDSA over SHA-256, -384 or -512
-(more below), and returns it with an x509 code. `cms_unsigned` makes one with no certificates and
-no signer (anonymous PKINIT). `cms_parse_signed(der) -> SignedData, err`
+(more below), and returns it with an x509 code. Its content type, a
+signing time and extra attributes are checked before anything is written
+(`ERR_MALFORMED`). `cms_unsigned` makes one with no certificates and no
+signer (anonymous PKINIT; false for a content type that is not a dotted
+OID). `cms_parse_signed(der) -> SignedData, err`
 reads strict DER with at most one signer; `cms_verify(sd, allow_sha1)`
 finds the signer's certificate among those sent (by issuer and serial or
 by key identifier), requires both signed attributes once with one value
@@ -476,7 +479,8 @@ sent.
 For SCEP (gslib's `scep`) and EST (`est`): `cms_signed_attr(sd, oid)`
 gives one signed attribute's value (refusing one there twice or with
 other than one value), `cms_certs_only(certs, crls)` makes a certs-only
-SignedData and `cms_crls(sd)` reads its CRLs; `cms_sign` signs by
+SignedData (false when either is not whole elements) and `cms_crls(sd)`
+reads its CRLs; `cms_sign` signs by
 SHA-1 with an RSA key when h is 160 (signature algorithm rsaEncryption),
 for SCEP servers that know nothing newer; `cms_encrypt` makes
 DES-EDE3-CBC (`CMS_CIPHER_DES3_CBC`) and with `any_usage` encrypts to an RSA

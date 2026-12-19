@@ -504,6 +504,23 @@ fn main() {
 
     path_search_bounded(root);
 
+    // Times asn1 cannot write (past the year 9999), and an extension OID
+    // that is not one, are refused.
+    let fk = x509::generate_key(x509::KEY_EC_P256);
+    var ft, okft = x509::template("CN=far future", NOW, 300000000000);
+    let far, efar = x509::create_certificate(ft, x509::marshal_public_key(fk), fk);
+    check("a certificate time past 9999", efar == x509::ERR_MALFORMED && far.len == 0);
+    var crt, okcrt = x509::template("CN=CRL refusals", NOW - 3600, NOW + 86400);
+    crt.is_ca = true;
+    crt.key_usage = x509::KU_KEY_CERT_SIGN | x509::KU_CRL_SIGN;
+    let crder, ecrc = x509::create_certificate(crt, x509::marshal_public_key(fk), fk);
+    let crc, ecrp = x509::parse(crder);
+    var nothing: x509::Revoked[>..] = [];
+    let bad_crl, ebc = x509::create_crl(crc, fk, nothing, NOW, 300000000000, 1);
+    check("a CRL time past 9999", okcrt && ecrc == x509::OK && ecrp == x509::OK && ebc == x509::ERR_MALFORMED &&
+          bad_crl.len == 0);
+    var xs: u8[>..] = [];
+    check("put_ext refuses an OID that is not one", !x509::put_ext(xs, "2.5.29.x", false, "\x05\x00") && xs.len == 0);
     print("keys and creation: ", checks, " checks, ", failures, " failed");
     assert(failures == 0);
 }

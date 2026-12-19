@@ -12,6 +12,7 @@ import crypto from "../..";
 import crypto.x509;
 import crypto.asn1;
 import crypto.x509.keys;
+import crypto.x509.create;
 import crypto.x509.cms;
 
 var failures = 0;
@@ -113,11 +114,33 @@ fn main() {
         seen++;
     }
     check("vectors read", seen == 24);
-    let u = x509::cms_unsigned("1.3.6.1.5.2.3.1", "anonymous");
+    let u, oku = x509::cms_unsigned("1.3.6.1.5.2.3.1", "anonymous");
     let sd, ep = x509::cms_parse_signed(u);
     let s, ev = x509::cms_verify(sd);
-    check("unsigned", ep == x509::OK && !x509::cms_signed(sd) && x509::cms_content(sd) == "anonymous"
+    check("unsigned", oku && ep == x509::OK && !x509::cms_signed(sd) && x509::cms_content(sd) == "anonymous"
           && x509::cms_certs(sd).len == 0 && ev == x509::ERR_MALFORMED);
+
+    // What cms_sign and the helpers cannot write is refused, not left out.
+    let rk = x509::generate_key(x509::KEY_EC_P256);
+    var rt, okt = x509::template("CN=CMS refusals", 1793000000 - 86400, 1793000000 + 86400);
+    let rder, erc = x509::create_certificate(rt, x509::marshal_public_key(rk), rk);
+    let rc, erp = x509::parse(rder);
+    let s1, es1 = x509::cms_sign("not an oid", "x", rc, rk, "", x509::SIG_ECDSA, 256);
+    let late = x509::CmsSignOptions { signing_time: 300000000000, .. };
+    let s2, es2 = x509::cms_sign(x509::OID_CMS_DATA, "x", rc, rk, "", x509::SIG_ECDSA, 256, late);
+    var junk = x509::CmsSignOptions { .. };
+    junk.extra_attrs.append("\x30\x05");
+    let s3, es3 = x509::cms_sign(x509::OID_CMS_DATA, "x", rc, rk, "", x509::SIG_ECDSA, 256, junk);
+    check("cms_sign refuses what it cannot write", okt && erc == x509::OK && erp == x509::OK &&
+          es1 == x509::ERR_MALFORMED && es2 == x509::ERR_MALFORMED && es3 == x509::ERR_MALFORMED &&
+          s1.len == 0 && s2.len == 0 && s3.len == 0);
+    let ub, okub = x509::cms_unsigned("not an oid", "x");
+    let co, okco = x509::cms_certs_only("junk", "");
+    var attrs: u8[>..] = [];
+    var set: u8[>..] = [];
+    check("the helpers refuse what they cannot write", !okub && ub.len == 0 && !okco && co.len == 0 &&
+          !x509::cms_attr(attrs, "1..2", "\x05\x00") && !x509::cms_attr(attrs, "1.2.3", "\x30\x05") &&
+          attrs.len == 0 && !x509::cms_set_of(set, "\x04\x09ab") && set.len == 0);
     print("cms vectors: ", checks, " checks, ", failures, " failed");
     assert(failures == 0);
 }

@@ -452,12 +452,14 @@ fn x509_detail::cms_recipient_info(out: u8[>..]&, rc: const x509::Cert&, cek: co
 // A ContentInfo holding `content` (of type content_type, a dotted OID)
 // encrypted to each of `recipients` (certificates, DER laid end to end):
 // an EnvelopedData for a CBC cipher, an AuthEnvelopedData for GCM. Returns
-// it and OK, or ERR_MALFORMED (a certificate that does not parse, or
-// none), ERR_KEY_USAGE or ERR_UNSUPPORTED_ALGORITHM (a recipient's key
-// cannot be encrypted to).
+// it and OK, or ERR_MALFORMED (a content type that is not a dotted OID, a
+// certificate that does not parse, or none), ERR_KEY_USAGE or
+// ERR_UNSUPPORTED_ALGORITHM (a recipient's key cannot be encrypted to).
 fn cms_encrypt(content_type: const u8[:], content: const u8[:], recipients: const u8[:],
                o: const CmsEncryptOptions&) -> u8[>..], i64 {
     var out: u8[>..] = [];
+    let cte, okct = asn1::oid_encode(content_type);
+    if !okct { return out, ERR_MALFORMED; }
     let c = o.cipher;
     if c != CMS_CIPHER_AES128_CBC && c != CMS_CIPHER_AES256_CBC && c != CMS_CIPHER_AES128_GCM && c != CMS_CIPHER_AES256_GCM && c != CMS_CIPHER_DES3_CBC {
         return out, ERR_UNSUPPORTED_ALGORITHM;

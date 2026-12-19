@@ -91,15 +91,27 @@ struct SignedData {
 }
 
 
+// Whether b is whole TLVs laid end to end (or empty).
+fn x509_detail::tlvs_ok(b: const u8[:]) -> bool {
+    var at = 0;
+    while at < b.len {
+        let t, ok = asn1::read(b, at, b.len);
+        if !ok { return false; }
+        at = t.end;
+    }
+    return true;
+}
+
 // A SET OF from elements laid end to end in `elems` (each a whole TLV),
-// sorted by their encodings as DER wants.
-fn cms_set_of(out: u8[>..]&, elems: const u8[:]) {
+// sorted by their encodings as DER wants; false, writing nothing, when
+// elems is not whole TLVs.
+fn cms_set_of(out: u8[>..]&, elems: const u8[:]) -> bool {
     var starts: i64[>..] = [];
     var ends: i64[>..] = [];
     var at = 0;
     while at < elems.len {
         let t, ok = asn1::read(elems, at, elems.len);
-        assert(ok);
+        if !ok { return false; }
         starts.push(t.start);
         ends.push(t.end);
         at = t.end;
@@ -122,6 +134,7 @@ fn cms_set_of(out: u8[>..]&, elems: const u8[:]) {
         k += 1;
     }
     asn1::put(out, asn1::SET, body);
+    return true;
 }
 
 // X.690 §11.6's order: as octet strings, the shorter padded with zeros.
@@ -193,12 +206,14 @@ fn x509_detail::cms_signed_attrs(content_type: const u8[:], digest: const u8[:])
     return cms_signed_attrs_with(content_type, digest, o);
 }
 
-// An Attribute of one value (an encoded element), appended to out.
-fn cms_attr(out: u8[>..]&, oid: const u8[:], value: const u8[:]) {
+// An Attribute of one value (an encoded element), appended to out; false,
+// writing nothing, for an OID that is not dotted text or a value that is
+// not whole elements.
+fn cms_attr(out: u8[>..]&, oid: const u8[:], value: const u8[:]) -> bool {
     var a: u8[>..] = [];
-    asn1::put_oid(a, oid);
-    cms_set_of(a, value);
+    if !asn1::put_oid(a, oid) || !cms_set_of(a, value) { return false; }
     asn1::put(out, asn1::SEQUENCE, a);
+    return true;
 }
 
 // SMIMECapabilities (RFC 8551 §2.5.2), the ciphers this reads, the
@@ -253,8 +268,10 @@ fn x509_detail::cms_signed_attrs_with(content_type: const u8[:], digest: const u
 // algorithm rsaEncryption, for SCEP servers that know nothing newer (RFC
 // 8894 §3.5.2); nothing else should. The SignedData and OK; else
 // ERR_UNSUPPORTED_ALGORITHM (an algorithm or hash the key cannot sign
-// with), ERR_MALFORMED (by key identifier, and the certificate has none)
-// or ERR_SIGNING.
+// with), ERR_MALFORMED (a content type that is not a dotted OID, a signing
+// time asn1::put_time cannot write, extra attributes that are not whole
+// elements, or by key identifier and the certificate has none) or
+// ERR_SIGNING.
 fn cms_sign(content_type: const u8[:], content: const u8[:], signer: const Cert&, key: const PrivateKey&,
             others: const u8[:], alg: i64, h: i64) -> u8[>..], i64 {
     let o = CmsSignOptions { .. };
@@ -280,6 +297,11 @@ fn cms_sign<F>(content_type: const u8[:], content: const u8[:], signer: const Ce
     var none: u8[>..] = [];
     if alg != SIG_RSA_PKCS1 && alg != SIG_RSA_PSS && alg != SIG_ECDSA && alg != SIG_ED25519 && alg != SIG_ED448 &&
        alg != SIG_MLDSA { return none, ERR_UNSUPPORTED_ALGORITHM; }
+    let cte, okct = asn1::oid_encode(content_type);
+    var when: u8[>..] = [];
+    if !okct || !x509_detail::tlvs_ok(o.extra_attrs) || (o.signing_time >= 0 && !asn1::put_time(when, o.signing_time)) {
+        return none, ERR_MALFORMED;
+    }
     let ed = alg == SIG_ED25519 || alg == SIG_ED448;
     let ml = alg == SIG_MLDSA;
     if ml && (!is_mldsa(key.kind) || (h != 0 && h != 256 && h != 384 && h != 512 && h != CMS_SHAKE256)) { return none, ERR_UNSUPPORTED_ALGORITHM; }
@@ -356,8 +378,11 @@ fn cms_sign<F>(content_type: const u8[:], content: const u8[:], signer: const Ce
 }
 
 // A ContentInfo holding a SignedData of `content` with no certificates
-// and no signers (RFC 8062's anonymous PKINIT).
-fn cms_unsigned(content_type: const u8[:], content: const u8[:]) -> u8[>..] {
+// and no signers (RFC 8062's anonymous PKINIT); false, writing nothing,
+// for a content type that is not a dotted OID.
+fn cms_unsigned(content_type: const u8[:], content: const u8[:]) -> u8[>..], bool {
+    let cte, okct = asn1::oid_encode(content_type);
+    if !okct { return [], false; }
     var sd: u8[>..] = [];
     asn1::put_i64(sd, 3);
     asn1::put(sd, asn1::SET, "");
@@ -365,7 +390,7 @@ fn cms_unsigned(content_type: const u8[:], content: const u8[:]) -> u8[>..] {
     asn1::put(sd, asn1::SET, "");
     var sdq: u8[>..] = [];
     asn1::put(sdq, asn1::SEQUENCE, sd);
-    return x509_detail::cms_content_info(sdq);
+    return x509_detail::cms_content_info(sdq), true;
 }
 
 // Reads a ContentInfo holding a SignedData: OK, or ERR_MALFORMED (more
@@ -800,8 +825,10 @@ fn cms_signed_attr(sd: const SignedData&, oid: const u8[:]) -> asn1::Tlv, i64 {
 // A ContentInfo holding a certs-only SignedData (RFC 5652 §5, as RFC 7030
 // §4.1.3 and RFC 8894 §3.4 call it; "degenerate" in PKCS #7): no signers,
 // id-data without content, the certificates `certs` and the CRLs `crls`
-// (DER, each laid end to end; either may be empty).
-fn cms_certs_only(certs: const u8[:], crls: const u8[:]) -> u8[>..] {
+// (DER, each laid end to end; either may be empty). False, writing
+// nothing, when either is not whole elements.
+fn cms_certs_only(certs: const u8[:], crls: const u8[:]) -> u8[>..], bool {
+    if !x509_detail::tlvs_ok(certs) || !x509_detail::tlvs_ok(crls) { return [], false; }
     var sd: u8[>..] = [];
     asn1::put_i64(sd, 1);
     asn1::put(sd, asn1::SET, "");
@@ -823,7 +850,7 @@ fn cms_certs_only(certs: const u8[:], crls: const u8[:]) -> u8[>..] {
     asn1::put(sd, asn1::SET, "");
     var sdq: u8[>..] = [];
     asn1::put(sdq, asn1::SEQUENCE, sd);
-    return x509_detail::cms_content_info(sdq);
+    return x509_detail::cms_content_info(sdq), true;
 }
 
 // The CRLs a SignedData carries ([1] crls), DER laid end to end (X.509

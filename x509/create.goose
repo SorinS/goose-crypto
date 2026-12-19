@@ -36,16 +36,6 @@ fn x509_detail::attr_oid(name: const u8[:]) -> const u8[:] {
     return "";
 }
 
-fn x509_detail::printable(s: const u8[:]) -> bool {
-    for c in s {
-        let ok = (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == ' '
-            || c == '\'' || c == '(' || c == ')' || c == '+' || c == ',' || c == '-' || c == '.' || c == '/'
-            || c == ':' || c == '=' || c == '?';
-        if !ok { return false; }
-    }
-    return true;
-}
-
 // One AttributeTypeAndValue. Values are PrintableString where they fit,
 // else UTF8String; emailAddress and DC are IA5String; C and serialNumber
 // must be printable.
@@ -55,7 +45,7 @@ fn x509_detail::put_atv(out: u8[>..]&, oid: const u8[:], value: const u8[:]) -> 
     if oid == "1.2.840.113549.1.9.1" || oid == "0.9.2342.19200300.100.1.25" {
         for c in value { if c >= 0x80 { return false; } }
         asn1::put(body, asn1::IA5_STRING, value);
-    } else if printable(value) {
+    } else if asn1::printable_ok(value) {
         asn1::put(body, asn1::PRINTABLE_STRING, value);
     } else {
         if oid == "2.5.4.6" || oid == "2.5.4.5" || !asn1::utf8_valid(value) { return false; }
@@ -186,12 +176,16 @@ fn template(subject_text: const u8[:], not_before: i64, not_after: i64) -> Templ
     return t, ok;
 }
 
-fn put_ext(out: u8[>..]&, oid: const u8[:], critical: bool, value: const u8[:]) {
+// An Extension (its OID, criticality, and the value's DER as the OCTET
+// STRING's content), appended to out; false, writing nothing, for an OID
+// that is not dotted text.
+fn put_ext(out: u8[>..]&, oid: const u8[:], critical: bool, value: const u8[:]) -> bool {
     var body: u8[>..] = [];
-    asn1::put_oid(body, oid);
+    if !asn1::put_oid(body, oid) { return false; }
     if critical { asn1::put_bool(body, true); }
     asn1::put_octets(body, value);
     asn1::put(out, asn1::SEQUENCE, body);
+    return true;
 }
 
 // A BIT STRING of the lowest `nbits` bits of mask, bit i of the mask as
@@ -426,8 +420,7 @@ fn x509_detail::create_certificate_impl<F>(t: const x509::Template&, spki: const
     tbs.append(alg_id);
     tbs.append(issuer_name);
     var validity: u8[>..] = [];
-    asn1::put_time(validity, t.not_before);
-    asn1::put_time(validity, t.not_after);
+    if !asn1::put_time(validity, t.not_before) || !asn1::put_time(validity, t.not_after) { return none, x509::ERR_MALFORMED; }
     asn1::put(tbs, asn1::SEQUENCE, validity);
     if t.subject.len == 0 { asn1::put(tbs, asn1::SEQUENCE, ""); } else { tbs.append(t.subject); }
     tbs.append(spki);
@@ -613,8 +606,10 @@ fn csr_dns_names(r: const Csr&) -> u8[][>..] {
 // why (a REASON_* value, or -1 for none given).
 struct Revoked { serial: u8[..20], time: i64, reason: i64 }
 
-// A v2 CRL from `issuer` (DER) and its key, with an authority key
-// identifier and a CRL number.
+// A v2 CRL from `issuer` and its key, with an authority key identifier
+// and a CRL number. OK, or ERR_KEY_USAGE (the issuer may not sign CRLs),
+// ERR_KEY_MISMATCH (key is not the issuer's), ERR_UNSUPPORTED_ALGORITHM,
+// ERR_MALFORMED (a time asn1::put_time cannot write) or ERR_SIGNING.
 fn create_crl(issuer: const Cert&, key: const PrivateKey&, entries: const Revoked[:], this_update: i64,
               next_update: i64, number: i64) -> u8[>..], i64 {
     let r0, r1 = create_crl(issuer, key, entries, this_update, next_update, number, sign_data);
@@ -633,14 +628,13 @@ fn create_crl<F>(issuer: const Cert&, key: const PrivateKey&, entries: const Rev
     asn1::put_i64(tbs, 1);
     tbs.append(alg_id);
     tbs.append(issuer.der[issuer.subject.start..issuer.subject.end]);
-    asn1::put_time(tbs, this_update);
-    asn1::put_time(tbs, next_update);
+    if !asn1::put_time(tbs, this_update) || !asn1::put_time(tbs, next_update) { return none, ERR_MALFORMED; }
     if entries.len > 0 {
         var list: u8[>..] = [];
         for r in entries {
             var ent: u8[>..] = [];
             asn1::put_uint(ent, r.serial);
-            asn1::put_time(ent, r.time);
+            if !asn1::put_time(ent, r.time) { return none, ERR_MALFORMED; }
             if r.reason >= 0 {
                 var reason: u8[>..] = [];
                 asn1::put_i64(reason, r.reason, asn1::ENUMERATED);
