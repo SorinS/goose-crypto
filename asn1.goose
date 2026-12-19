@@ -54,6 +54,9 @@ struct Tlv { tag: u32, cls: u8, constructed: bool, number: u32, start: i64, off:
 
 fn content_len(t: Tlv) -> i64 { t.end - t.off }
 
+// An empty Tlv, as a field holds before anything is read into it.
+fn no_tlv() -> Tlv { Tlv { tag: 0, cls: 0, constructed: false, number: 0, start: 0, off: 0, end: 0 } }
+
 // Reads the element at `at`, which must end by `limit`.
 fn read(buf: const u8[:], at: i64, limit: i64, ber: bool = false) -> Tlv, bool {
     var t = Tlv { tag: 0, cls: 0, constructed: false, number: 0, start: at, off: at, end: at };

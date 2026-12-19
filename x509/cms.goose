@@ -90,7 +90,6 @@ struct SignedData {
     der: u8[>..],
 }
 
-fn cms_no_tlv() -> asn1::Tlv { asn1::Tlv { tag: 0, cls: 0, constructed: false, number: 0, start: 0, off: 0, end: 0 } }
 
 // A SET OF from elements laid end to end in `elems` (each a whole TLV),
 // sorted by their encodings as DER wants.
@@ -370,8 +369,8 @@ fn cms_unsigned(content_type: const u8[:], content: const u8[:]) -> u8[>..] {
 // Reads a ContentInfo holding a SignedData: OK, or ERR_MALFORMED (more
 // than one signer, or anything but DER), or ERR_UNSUPPORTED_ALGORITHM.
 fn cms_parse_signed(der: const u8[:]) -> SignedData, i64 {
-    var sd = SignedData { content_type: cms_no_tlv(), content: cms_no_tlv(), has_content: false, certs: cms_no_tlv(),
-                          signer: cms_no_tlv(), der: der };
+    var sd = SignedData { content_type: asn1::no_tlv(), content: asn1::no_tlv(), has_content: false, certs: asn1::no_tlv(),
+                          signer: asn1::no_tlv(), der: der };
     let d = sd.der[..];
     let top, ok = asn1::parse(d);
     if !ok { return sd, ERR_MALFORMED; }
@@ -776,20 +775,20 @@ fn cms_octets(d: const u8[:], t: asn1::Tlv) -> u8[>..], bool {
 // there more than once or with other than one value, or there is no signer.
 fn cms_signed_attr(sd: const SignedData&, oid: const u8[:]) -> asn1::Tlv, i64 {
     let d = sd.der[..];
-    if !cms_signed(sd) { return cms_no_tlv(), -1; }
+    if !cms_signed(sd) { return asn1::no_tlv(), -1; }
     let p, ok = asn1::children_of(d, sd.signer, asn1::SEQUENCE);
-    if !ok || p.len < 4 { return cms_no_tlv(), -1; }
-    if p[3].tag != asn1::ctx(0, true) { return cms_no_tlv(), 0; }
+    if !ok || p.len < 4 { return asn1::no_tlv(), -1; }
+    if p[3].tag != asn1::ctx(0, true) { return asn1::no_tlv(), 0; }
     let list, okl = asn1::children(d, p[3]);
-    if !okl { return cms_no_tlv(), -1; }
-    var found = cms_no_tlv();
+    if !okl { return asn1::no_tlv(), -1; }
+    var found = asn1::no_tlv();
     var n: i64 = 0;
     for a in list {
         let av, oka = asn1::children_of(d, a, asn1::SEQUENCE);
-        if !oka || av.len != 2 || av[1].tag != asn1::SET { return cms_no_tlv(), -1; }
+        if !oka || av.len != 2 || av[1].tag != asn1::SET { return asn1::no_tlv(), -1; }
         if !asn1::oid_is(d, av[0], oid) { continue; }
         let vals, oks = asn1::children(d, av[1]);
-        if !oks || vals.len != 1 || n > 0 { return cms_no_tlv(), -1; }
+        if !oks || vals.len != 1 || n > 0 { return asn1::no_tlv(), -1; }
         for v in vals { found = v; }
         n = 1;
     }

@@ -159,8 +159,8 @@ fn ocsp_empty_response() -> OcspResponse {
     OcspResponse {
         response_status: -1, status: OCSP_UNKNOWN, id: OcspCertId { hash: 0, name_hash: [], key_hash: [], serial: [] },
         produced_at: 0, this_update: 0, next_update: -1, revoked_at: -1, reason: -1,
-        tbs: no_tlv(), sig_alg: SIG_UNKNOWN, sig_hash: 0, pss_salt: 0, sig: no_tlv(),
-        responder_name: no_tlv(), responder_key_hash: no_tlv(), has_cert: false, cert: no_tlv(), der: [],
+        tbs: asn1::no_tlv(), sig_alg: SIG_UNKNOWN, sig_hash: 0, pss_salt: 0, sig: asn1::no_tlv(),
+        responder_name: asn1::no_tlv(), responder_key_hash: asn1::no_tlv(), has_cert: false, cert: asn1::no_tlv(), der: [],
     }
 }
 

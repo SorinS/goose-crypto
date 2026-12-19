@@ -24,7 +24,8 @@ for der in ders {
 
 An element is a `Tlv`: its tag, class, constructed flag and number, plus
 the offsets of its header (`start`), content (`off`) and end (`end`) in
-your buffer, with `content_len(t)` the content's length. `read(buf, at,
+your buffer, with `content_len(t)` the content's length (`no_tlv()` is an
+empty one, as a field holds before anything is read into it). `read(buf, at,
 limit)` reads one element, and `parse(buf)` reads the element that must
 fill `buf`. `children(buf, t)` and
 `children_of(buf, t, tag)` return what a constructed element holds, which
@@ -140,6 +141,6 @@ python3 scripts/gen_vectors.py          # regenerate vectors/der.txt with openss
 Every public name of `asn1`, by module: what this README describes and 1.0
 keeps. (Generated from the sources by `scripts/api_index.py`.)
 
-- **`crypto.asn1`**: types `Tlv`; constants `BOOLEAN` `INTEGER` `BIT_STRING` `OCTET_STRING` `NULL` `OID` `ENUMERATED` `UTF8_STRING` `PRINTABLE_STRING` `T61_STRING` `IA5_STRING` `UTC_TIME` `GENERALIZED_TIME` `VISIBLE_STRING` `UNIVERSAL_STRING` `BMP_STRING` `SEQUENCE` `SET` `CLASS_UNIVERSAL` `CLASS_APPLICATION` `CLASS_CONTEXT` `CLASS_PRIVATE`; `ctx` `content_len` `read` `parse` `children` `children_of` `explicit` `read_bool` `read_null` `int_minimal` `read_i64` `read_uint` `read_int_bytes` `read_bits` `bit` `read_octets` `read_oid` `oid_encode` `oid_is` `is_leap` `days_in_month` `days_from_civil` `civil_from_days` `read_time` `utf8_valid` `read_string` `put_header` `put` `put_bool` `put_null` `put_i64` `put_uint` `put_bits` `put_octets` `put_oid` `put_utf8_string` `printable_ok` `put_printable` `put_ia5` `put_time` `pem_decode` `pem_encode` `dump`
+- **`crypto.asn1`**: types `Tlv`; constants `BOOLEAN` `INTEGER` `BIT_STRING` `OCTET_STRING` `NULL` `OID` `ENUMERATED` `UTF8_STRING` `PRINTABLE_STRING` `T61_STRING` `IA5_STRING` `UTC_TIME` `GENERALIZED_TIME` `VISIBLE_STRING` `UNIVERSAL_STRING` `BMP_STRING` `SEQUENCE` `SET` `CLASS_UNIVERSAL` `CLASS_APPLICATION` `CLASS_CONTEXT` `CLASS_PRIVATE`; `ctx` `content_len` `no_tlv` `read` `parse` `children` `children_of` `explicit` `read_bool` `read_null` `int_minimal` `read_i64` `read_uint` `read_int_bytes` `read_bits` `bit` `read_octets` `read_oid` `oid_encode` `oid_is` `is_leap` `days_in_month` `days_from_civil` `civil_from_days` `read_time` `utf8_valid` `read_string` `put_header` `put` `put_bool` `put_null` `put_i64` `put_uint` `put_bits` `put_octets` `put_oid` `put_utf8_string` `printable_ok` `put_printable` `put_ia5` `put_time` `pem_decode` `pem_encode` `dump`
 
 <!-- /api-index -->

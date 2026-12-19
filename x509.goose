@@ -166,19 +166,18 @@ struct Cert {
     der: u8[>..],
 }
 
-fn no_tlv() -> asn1::Tlv { asn1::Tlv { tag: 0, cls: 0, constructed: false, number: 0, start: 0, off: 0, end: 0 } }
 
 fn empty_cert() -> Cert {
     Cert {
-        version: 0, serial: no_tlv(), tbs: no_tlv(), sig_alg: SIG_UNKNOWN, sig_hash: 0, pss_salt: 0,
-        sig: no_tlv(), issuer: no_tlv(), subject: no_tlv(), not_before: 0, not_after: 0,
-        spki: no_tlv(), key_type: KEY_UNKNOWN, key: no_tlv(),
+        version: 0, serial: asn1::no_tlv(), tbs: asn1::no_tlv(), sig_alg: SIG_UNKNOWN, sig_hash: 0, pss_salt: 0,
+        sig: asn1::no_tlv(), issuer: asn1::no_tlv(), subject: asn1::no_tlv(), not_before: 0, not_after: 0,
+        spki: asn1::no_tlv(), key_type: KEY_UNKNOWN, key: asn1::no_tlv(),
         has_basic_constraints: false, is_ca: false, path_len: -1,
         has_key_usage: false, key_usage: 0, has_ext_key_usage: false, ext_key_usage: 0,
-        has_san: false, san: no_tlv(), ski: no_tlv(), aki: no_tlv(),
-        has_name_constraints: false, name_constraints: no_tlv(), has_policies: false, policies: no_tlv(),
-        has_policy_mappings: false, policy_mappings: no_tlv(), require_explicit_policy: -1,
-        inhibit_policy_mapping: -1, inhibit_any_policy: -1, has_crl_dp: false, crl_dp: no_tlv(),
+        has_san: false, san: asn1::no_tlv(), ski: asn1::no_tlv(), aki: asn1::no_tlv(),
+        has_name_constraints: false, name_constraints: asn1::no_tlv(), has_policies: false, policies: asn1::no_tlv(),
+        has_policy_mappings: false, policy_mappings: asn1::no_tlv(), require_explicit_policy: -1,
+        inhibit_policy_mapping: -1, inhibit_any_policy: -1, has_crl_dp: false, crl_dp: asn1::no_tlv(),
         unknown_critical: false,
         der: [],
     }

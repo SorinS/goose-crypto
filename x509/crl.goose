@@ -43,9 +43,9 @@ struct Crl {
 
 fn empty_crl() -> Crl {
     Crl {
-        version: 1, tbs: no_tlv(), sig_alg: SIG_UNKNOWN, sig_hash: 0, pss_salt: 0, sig: no_tlv(),
-        issuer: no_tlv(), this_update: 0, next_update: -1, has_revoked: false, revoked: no_tlv(),
-        crl_number: -1, only_user: false, only_ca: false, has_dp: false, dp: no_tlv(), unsupported: false,
+        version: 1, tbs: asn1::no_tlv(), sig_alg: SIG_UNKNOWN, sig_hash: 0, pss_salt: 0, sig: asn1::no_tlv(),
+        issuer: asn1::no_tlv(), this_update: 0, next_update: -1, has_revoked: false, revoked: asn1::no_tlv(),
+        crl_number: -1, only_user: false, only_ca: false, has_dp: false, dp: asn1::no_tlv(), unsupported: false,
         der: [],
     }
 }

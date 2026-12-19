@@ -124,7 +124,7 @@ fn enveloped_vector(text: const u8[:], label: const u8[:], whos: const u8[:], de
         let pt, ct, ed = x509::cms_decrypt(der, k, c);
         if has_name(whos, who) {
             check(label, ed == x509::OK && pt == data && ct == "1.2.840.113549.1.7.1");
-            if ed != x509::OK { print("  ", label, " ", who, ": ", x509::cms_error_text(ed)); }
+            if ed != x509::OK { print("  ", label, " ", who, ": ", x509::error_text(ed)); }
         } else {
             check(label, ed == x509::ERR_CMS_NOT_RECIPIENT);
         }
@@ -221,7 +221,7 @@ fn encrypt_round_trip() {
             let k, ok = x509::parse_private_key(kd);
             let pt, ct, ed = x509::cms_decrypt(der, k, c);
             check("decrypt", ed == x509::OK && pt == data);
-            if ed != x509::OK { print("  ", who, " cipher ", cipher, ": ", x509::cms_error_text(ed)); }
+            if ed != x509::OK { print("  ", who, " cipher ", cipher, ": ", x509::error_text(ed)); }
         }
         // Dave is not a recipient (and his key cannot be one).
         let dd, dk = key_of("dave");
@@ -349,7 +349,7 @@ fn pq_encrypt_round_trip() {
             let k, ok = x509::parse_private_key(kd);
             let pt, ct, ed = x509::cms_decrypt(der, k, c);
             check(str("pq decrypt ", who), ed == x509::OK && pt == data);
-            if ed != x509::OK { print("  ", who, " cipher ", cipher, ": ", x509::cms_error_text(ed)); }
+            if ed != x509::OK { print("  ", who, " cipher ", cipher, ": ", x509::error_text(ed)); }
         }
         if i == 0 {
             let ac, eac = x509::parse(ad);

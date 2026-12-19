@@ -100,10 +100,8 @@ let CMS_AES256_GCM: i64 = 6;
 let CMS_DES3_CBC:   i64 = 7;    // DES-EDE3-CBC: for SCEP servers without AES only; read by cms_decrypt_legacy
 let CMS_DES_CBC:    i64 = 8;    // single DES-CBC: read only, by cms_decrypt_legacy
 
-// Its errors are x509's, ERR_CMS_NOT_RECIPIENT and ERR_CMS_DECRYPT among them.
-fn cms_error_text(e: i64) -> const u8[:] {
-    return error_text(e);
-}
+// CMS's errors are x509's (error_text names them), ERR_CMS_NOT_RECIPIENT and
+// ERR_CMS_DECRYPT among them.
 
 // How cms_encrypt encrypts.
 struct CmsEncryptOptions {

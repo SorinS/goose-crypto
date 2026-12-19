@@ -495,8 +495,8 @@ fn create_csr_attrs<F>(subject: const u8[:], san: const u8[:], key: const Privat
 }
 
 fn parse_csr(der: const u8[:]) -> Csr, i64 {
-    var r = Csr { subject: no_tlv(), spki: no_tlv(), key_type: KEY_UNKNOWN, key: no_tlv(), info: no_tlv(),
-                  sig_alg: SIG_UNKNOWN, sig_hash: 0, pss_salt: 0, sig: no_tlv(), has_san: false, san: no_tlv(), der: [] };
+    var r = Csr { subject: asn1::no_tlv(), spki: asn1::no_tlv(), key_type: KEY_UNKNOWN, key: asn1::no_tlv(), info: asn1::no_tlv(),
+                  sig_alg: SIG_UNKNOWN, sig_hash: 0, pss_salt: 0, sig: asn1::no_tlv(), has_san: false, san: asn1::no_tlv(), der: [] };
     r.der.append(der);
     let d = r.der[..];
     let top, ok = asn1::parse(d);
@@ -548,17 +548,17 @@ fn parse_csr(der: const u8[:]) -> Csr, i64 {
 fn csr_attribute(r: const Csr&, oid: const u8[:]) -> asn1::Tlv, i64 {
     let d = r.der[..];
     let f, okf = asn1::children_of(d, r.info, asn1::SEQUENCE);
-    if !okf || f.len != 4 { return no_tlv(), -1; }
+    if !okf || f.len != 4 { return asn1::no_tlv(), -1; }
     let attrs, oka = asn1::children(d, f[3]);
-    if !oka { return no_tlv(), -1; }
-    var found = no_tlv();
+    if !oka { return asn1::no_tlv(), -1; }
+    var found = asn1::no_tlv();
     var n: i64 = 0;
     for a in attrs {
         let p, okp = asn1::children_of(d, a, asn1::SEQUENCE);
-        if !okp || p.len != 2 { return no_tlv(), -1; }
+        if !okp || p.len != 2 { return asn1::no_tlv(), -1; }
         if !asn1::oid_is(d, p[0], oid) { continue; }
         let vals, okv = asn1::children(d, p[1]);
-        if !okv || vals.len != 1 || n > 0 { return no_tlv(), -1; }
+        if !okv || vals.len != 1 || n > 0 { return asn1::no_tlv(), -1; }
         for v in vals { found = v; }
         n = 1;
     }
