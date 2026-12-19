@@ -44,6 +44,8 @@ let ALERT_BAD_RECORD_MAC: u8 = 20;
 let ALERT_RECORD_OVERFLOW: u8 = 22;
 let ALERT_HANDSHAKE_FAILURE: u8 = 40;
 let ALERT_BAD_CERTIFICATE: u8 = 42;
+let ALERT_UNSUPPORTED_CERTIFICATE: u8 = 43;
+let ALERT_CERTIFICATE_REVOKED: u8 = 44;
 let ALERT_CERTIFICATE_EXPIRED: u8 = 45;
 let ALERT_ILLEGAL_PARAMETER: u8 = 47;
 let ALERT_UNKNOWN_CA: u8 = 48;
@@ -54,6 +56,7 @@ let ALERT_INAPPROPRIATE_FALLBACK: u8 = 86;
 let ALERT_INTERNAL_ERROR: u8 = 80;
 let ALERT_NO_RENEGOTIATION: u8 = 100;
 let ALERT_MISSING_EXTENSION: u8 = 109;
+let ALERT_UNSUPPORTED_EXTENSION: u8 = 110;
 let ALERT_UNRECOGNIZED_NAME: u8 = 112;
 let ALERT_CERTIFICATE_REQUIRED: u8 = 116;
 let ALERT_NO_APPLICATION_PROTOCOL: u8 = 120;
@@ -150,7 +153,9 @@ fn tls_detail::is_tls12_suite(s: tls::Suite) -> bool { s.kx != tls::KX_NONE }
 
 fn tls_detail::hash_len(s: tls::Suite) -> i64 { s.hash / 8 }
 
-// Go's default TLS 1.2 suites, in its order.
-let tls_detail::DEFAULT_SUITES12: u16[10] = [
+// The suites a configuration offers by default: TLS 1.3's, and Go's TLS 1.2
+// ones in its order (no RSA key exchange; add those to suites12 to take them).
+let DEFAULT_SUITES: u16[3] = [TLS_AES_128_GCM_SHA256, TLS_AES_256_GCM_SHA384, TLS_CHACHA20_POLY1305_SHA256];
+let DEFAULT_SUITES12: u16[10] = [
     0xc02b, 0xc02f, 0xc02c, 0xc030, 0xcca9, 0xcca8, 0xc009, 0xc013, 0xc00a, 0xc014,
 ];

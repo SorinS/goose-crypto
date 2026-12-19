@@ -75,6 +75,13 @@ let GROUP_BRAINPOOLP256R1: u16 = 26;
 let GROUP_BRAINPOOLP384R1: u16 = 27;
 let GROUP_BRAINPOOLP512R1: u16 = 28;
 
+// The groups a configuration offers by default, in order: the hybrid
+// post-quantum ones, the elliptic curves, then X448 and TLS 1.3's
+// Brainpool groups (TLS 1.2's only if added).
+let DEFAULT_GROUPS: u16[11] = [GROUP_X25519MLKEM768, GROUP_SECP256R1MLKEM768, GROUP_SECP384R1MLKEM1024, GROUP_X25519,
+                               GROUP_SECP256R1, GROUP_SECP384R1, GROUP_SECP521R1, GROUP_X448, GROUP_BRAINPOOLP256R1TLS13,
+                               GROUP_BRAINPOOLP384R1TLS13, GROUP_BRAINPOOLP512R1TLS13];
+
 // Extension types.
 let EXT_SERVER_NAME: u16 = 0;
 let EXT_SUPPORTED_GROUPS: u16 = 10;
@@ -178,42 +185,47 @@ let MAX_EARLY_SKIP: i64 = 1 << 16;
 // none when empty) and its key for servers that ask for one (set with
 // set_client_certificate), an ECHConfigList to encrypt the ClientHello
 // under (Go's EncryptedClientHelloConfigList; none when empty), and the
-// trusted roots: the system's
-// (x509::system_roots), or a pool of its own when system_roots is false.
+// trusted roots: a pool, or the system's (x509::system_roots) when it is
+// empty, as Go takes no RootCAs. Every field has a default.
 struct ClientConfig {
-    server_name: u8[..255], verify: bool, now: i64, min_version: u16, max_version: u16,
-    groups: u16[..16], suites: u16[..8], suites12: u16[..24], alpn: u8[..255], seed: u64,
-    session: Session,
-    cert_key: x509::PrivateKey, cert_chain: u8[..65536],
-    ech_config_list: u8[..8192],
-    system_roots: bool,
-    roots: x509::CertPool,
+    server_name:     u8[..255]        = [],
+    verify:          bool             = true,
+    now:             i64              = 0,
+    min_version:     u16              = VERSION_TLS12,
+    max_version:     u16              = VERSION_TLS13,
+    groups:          u16[..16]        = DEFAULT_GROUPS,
+    suites:          u16[..8]         = DEFAULT_SUITES,
+    suites12:        u16[..24]        = DEFAULT_SUITES12,
+    alpn:            u8[..255]        = [],
+    seed:            u64              = 0,
+    session:         Session          = no_session(),
+    key:             x509::PrivateKey = x509::empty_key(),
+    chain:           u8[..65536]      = [],
+    ech_config_list: u8[..8192]       = [],
+    roots:           x509::CertPool   = x509::new_pool(),
 }
 
 // A client trusting the given roots (DER certificates concatenated), or,
-// as Go does with no RootCAs, the system's when there are none.
-fn client_config(server_name: const u8[:], roots: const u8[:]) -> ClientConfig {
-    var c = ClientConfig {
-        server_name: [], verify: true, now: 0, min_version: VERSION_TLS12, max_version: VERSION_TLS13,
-        groups: [GROUP_X25519MLKEM768, GROUP_SECP256R1MLKEM768, GROUP_SECP384R1MLKEM1024, GROUP_X25519,
-                 GROUP_SECP256R1, GROUP_SECP384R1, GROUP_SECP521R1, GROUP_X448, GROUP_BRAINPOOLP256R1TLS13,
-                 GROUP_BRAINPOOLP384R1TLS13, GROUP_BRAINPOOLP512R1TLS13],
-        suites: [TLS_AES_128_GCM_SHA256, TLS_AES_256_GCM_SHA384, TLS_CHACHA20_POLY1305_SHA256],
-        suites12: [], alpn: [], seed: 0, session: no_session(), cert_key: x509::empty_key(), cert_chain: [], ech_config_list: [],
-        system_roots: roots.len == 0, roots: x509::new_pool(),
-    };
+// as Go does with no RootCAs, the system's when there are none. False for
+// a name past 255 bytes or a root that does not parse.
+fn client_config(server_name: const u8[:], roots: const u8[:]) -> ClientConfig, bool {
+    var c = ClientConfig { .. };
+    if server_name.len > c.server_name.cap { return c, false; }
     c.server_name.append(server_name);
-    c.suites12.append(tls_detail::DEFAULT_SUITES12);
-    let ok = x509::pool_add_concatenated(c.roots, roots);
-    return c;
+    let n = x509::pool_add_concatenated(c.roots, roots);     // before c is returned
+    return c, n >= 0;
 }
 
-// A client trusting the roots of a pool (built from files or a directory
-// with x509::pool_add_file and pool_add_dir, say), and not the system's.
-fn client_config_pool(server_name: const u8[:], roots: const x509::CertPool&) -> ClientConfig {
-    var c = client_config(server_name, "");
-    c.system_roots = false;
+// The same with the roots in a pool (built from files or a directory with
+// x509::pool_add_file and pool_add_dir, say); the system's when it is empty.
+fn client_config(server_name: const u8[:], roots: const x509::CertPool&) -> ClientConfig, bool {
+    var c, ok = client_config(server_name, "");
     c.roots = copy(roots);
+    return c, ok;
+}
+
+deprecated "client_config(server_name, pool)" fn client_config_pool(server_name: const u8[:], roots: const x509::CertPool&) -> ClientConfig {
+    var c, ok = client_config(server_name, roots);
     return c;
 }
 
@@ -227,19 +239,19 @@ fn client_config_pool(server_name: const u8[:], roots: const x509::CertPool&) ->
 // standing for the key, and the handshake fed with a signer (feed).
 fn set_client_certificate(cfg: ClientConfig&, chain: const u8[:]) -> bool {
     let k, ok = tls_detail::leaf_key(chain);
-    if !ok || chain.len > cfg.cert_chain.cap { return false; }
-    cfg.cert_key = k;
-    cfg.cert_chain.clear();
-    cfg.cert_chain.append(chain);
+    if !ok || chain.len > cfg.chain.cap { return false; }
+    cfg.key = k;
+    cfg.chain.clear();
+    cfg.chain.append(chain);
     return true;
 }
 
 fn set_client_certificate(cfg: ClientConfig&, chain: const u8[:], key_der: const u8[:]) -> bool {
     let k, ek = x509::parse_private_key(key_der);
-    if ek != x509::OK || chain.len > cfg.cert_chain.cap { return false; }
-    cfg.cert_key = k;
-    cfg.cert_chain.clear();
-    cfg.cert_chain.append(chain);
+    if ek != x509::OK || chain.len > cfg.chain.cap { return false; }
+    cfg.key = k;
+    cfg.chain.clear();
+    cfg.chain.append(chain);
     return true;
 }
 
@@ -283,15 +295,24 @@ fn add_alpn(list: u8[..255]&, proto: const u8[:]) {
 // DER, the leaf first, what it asks of clients (NO_CLIENT_CERT, ...), and
 // the CAs it accepts client certificates from: named to clients in the
 // request, and the roots their chains are checked against (the system's
-// when there are none, as Go does), and its ECH keys (add_ech_key).
+// when there are none, as Go does), and its ECH keys (add_ech_key; their
+// encoding is not API). Every field has a default.
 struct ServerConfig {
-    key: x509::PrivateKey, min_version: u16, max_version: u16,
-    groups: u16[..16], suites: u16[..8], suites12: u16[..24], alpn: u8[..255], seed: u64, now: i64,
-    tickets: i64, ticket_key: u8[32],
-    chain: u8[..65536],
-    client_auth: i64,
-    ech_keys: u8[..16384],            // each: config (u16 length), private key (u16 length), send as retry (u8)
-    client_cas: x509::CertPool,
+    key:         x509::PrivateKey = x509::empty_key(),
+    min_version: u16              = VERSION_TLS12,
+    max_version: u16              = VERSION_TLS13,
+    groups:      u16[..16]        = DEFAULT_GROUPS,
+    suites:      u16[..8]         = DEFAULT_SUITES,
+    suites12:    u16[..24]        = DEFAULT_SUITES12,
+    alpn:        u8[..255]        = [],
+    seed:        u64              = 0,
+    now:         i64              = 0,
+    tickets:     i64              = 1,
+    ticket_key:  u8[32]           = [0; 32],     // server_config makes a random one
+    chain:       u8[..65536]      = [],
+    client_auth: i64              = NO_CLIENT_CERT,
+    ech_keys:    u8[..16384]      = [],          // each: config (u16 length), private key (u16 length), send as retry (u8)
+    client_cas:  x509::CertPool   = x509::new_pool(),
 }
 
 // A server configuration from a chain (concatenated DER) and a private key
@@ -300,17 +321,8 @@ struct ServerConfig {
 fn server_config(chain: const u8[:], key_der: const u8[:]) -> ServerConfig, bool {
     let k, ek = x509::parse_private_key(key_der);
     let ok = ek == x509::OK;
-    var s = ServerConfig {
-        key: k, min_version: VERSION_TLS12, max_version: VERSION_TLS13,
-        groups: [GROUP_X25519MLKEM768, GROUP_SECP256R1MLKEM768, GROUP_SECP384R1MLKEM1024, GROUP_X25519,
-                 GROUP_SECP256R1, GROUP_SECP384R1, GROUP_SECP521R1, GROUP_X448, GROUP_BRAINPOOLP256R1TLS13,
-                 GROUP_BRAINPOOLP384R1TLS13, GROUP_BRAINPOOLP512R1TLS13],
-        suites: [TLS_AES_128_GCM_SHA256, TLS_AES_256_GCM_SHA384, TLS_CHACHA20_POLY1305_SHA256],
-        suites12: [], alpn: [], seed: 0, now: 0, tickets: 1, ticket_key: [0; 32], chain: [],
-        client_auth: NO_CLIENT_CERT, ech_keys: [], client_cas: x509::new_pool(),
-    };
+    var s = ServerConfig { key: k, .. };
     assert(::random_bytes(s.ticket_key));
-    s.suites12.append(tls_detail::DEFAULT_SUITES12);
     if chain.len > s.chain.cap { return s, false; }
     s.chain.append(chain);
     return s, ok;
@@ -980,7 +992,7 @@ fn tls_detail::cert_alert(e: i64) -> u8 {
     if e == x509::ERR_EXPIRED || e == x509::ERR_NOT_YET_VALID { return tls::ALERT_CERTIFICATE_EXPIRED; }
     if e == x509::ERR_UNKNOWN_ISSUER || e == x509::ERR_BAD_SIGNATURE { return tls::ALERT_UNKNOWN_CA; }
     if e == x509::ERR_UNSUPPORTED_ALGORITHM { return tls::ALERT_BAD_CERTIFICATE; }
-    if e == x509::ERR_REVOKED { return 44; }                 // certificate_revoked
+    if e == x509::ERR_REVOKED { return tls::ALERT_CERTIFICATE_REVOKED; }
     return tls::ALERT_BAD_CERTIFICATE;
 }
 
@@ -1492,7 +1504,6 @@ fn tls_detail::client_server_hello(c: tls::Conn&, cfg: const tls::ClientConfig&,
     return 0;
 }
 
-let ALERT_UNSUPPORTED_EXTENSION: u8 = 110;
 
 // The server's ALPN extension (e, offsets into m): one protocol, which the
 // client offered. 0, or -1 after failing.
@@ -1593,7 +1604,7 @@ fn tls_detail::server_chain_error(cfg: const tls::ClientConfig&, chain: const u8
     let ct, okt = asn1::read(chain, 0, chain.len);
     if !okt { return x509::ERR_MALFORMED; }
     let now = if cfg.now != 0 { cfg.now } else { time_ns() / 1000000000 };
-    if cfg.system_roots {
+    if x509::pool_len(cfg.roots) == 0 {
         let es = x509::verify_with_system_roots(chain[..ct.end], chain[ct.end..], now, name);
         return es;
     }
@@ -1727,9 +1738,9 @@ fn tls_detail::client_certificate_request(c: tls::Conn&, cfg: const tls::ClientC
     c.cr_context.append(m[ctx.pos..ctx.end]);
     c.cert_requested = true;
     c.cert_scheme = 0;
-    if cfg.cert_chain.len > 0 {
-        let sch = pick_scheme(cfg.cert_key, schemes);
-        if sch != 0 && (!has_cas || issued_by_one_of(cfg.cert_chain, m, cas)) { c.cert_scheme = sch; }
+    if cfg.chain.len > 0 {
+        let sch = pick_scheme(cfg.key, schemes);
+        if sch != 0 && (!has_cas || issued_by_one_of(cfg.chain, m, cas)) { c.cert_scheme = sch; }
     }
     if c.ech_offered && !c.ech_accepted { c.cert_scheme = 0; }    // none for the public name
     tls::transcript_add(c.th, m);
@@ -1818,10 +1829,10 @@ fn tls_detail::client_finished<F>(c: tls::Conn&, cfg: const tls::ClientConfig&, 
         let cm, okm = certificate_message(c.cr_context, "");
         send_hs(c, cm, out);
     } else if c.cert_requested {
-        let cm, okm = certificate_message(c.cr_context, cfg.cert_chain);
+        let cm, okm = certificate_message(c.cr_context, cfg.chain);
         if !okm { return fail(c, tls::ALERT_INTERNAL_ERROR, out); }
         send_hs(c, cm, out);
-        let cv, okv = certificate_verify_message(cfg.cert_key, c.cert_scheme, false, tls::transcript_hash(c.th), F);
+        let cv, okv = certificate_verify_message(cfg.key, c.cert_scheme, false, tls::transcript_hash(c.th), F);
         if !okv { return fail(c, tls::ALERT_INTERNAL_ERROR, out); }
         send_hs(c, cv, out);
     }

@@ -98,7 +98,6 @@ fn main() {
     } else {
         // Roots from a PEM file or a directory of them, or the system's.
         if a[3] != "system" {
-            cc.system_roots = false;
             if is_dir(a[3]) { let n = x509::pool_add_dir(cc.roots, a[3]); }
             else { let n = x509::pool_add_file(cc.roots, a[3]); }
         }

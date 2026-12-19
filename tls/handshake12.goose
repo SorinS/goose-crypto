@@ -130,7 +130,6 @@ fn tls_detail::kx_fits(kx: i64, kind: i64) -> bool {
 }
 
 
-let ALERT_UNSUPPORTED_CERTIFICATE: u8 = 43;
 
 // --- Keys ---------------------------------------------------------------------
 
@@ -385,12 +384,12 @@ fn tls_detail::client_certificate_request12(c: tls::Conn&, cfg: const tls::Clien
     }
     c.cert_requested = true;
     c.cert_scheme = 0;
-    if cfg.cert_chain.len > 0 {
-        let want: i64 = if cfg.cert_key.kind == x509::KEY_RSA { 1 } else { 64 };     // rsa_sign, ecdsa_sign
+    if cfg.chain.len > 0 {
+        let want: i64 = if cfg.key.kind == x509::KEY_RSA { 1 } else { 64 };     // rsa_sign, ecdsa_sign
         var type_ok = false;
         while types.pos < types.end { if get_u8(types, m) == want { type_ok = true; } }
-        let sch = pick_scheme12(cfg.cert_key.kind, schemes, CV_SCHEMES12);
-        if type_ok && sch != 0 && (cas.end == cas.pos || issued_by_one_of(cfg.cert_chain, m, cas)) { c.cert_scheme = sch; }
+        let sch = pick_scheme12(cfg.key.kind, schemes, CV_SCHEMES12);
+        if type_ok && sch != 0 && (cas.end == cas.pos || issued_by_one_of(cfg.chain, m, cas)) { c.cert_scheme = sch; }
     }
     hs_add(c, m);
     c.state = ST12_WAIT_SHD;
@@ -405,7 +404,7 @@ fn tls_detail::client_server_hello_done12<F>(c: tls::Conn&, cfg: const tls::Clie
     hs_add(c, m);
     if c.cert_requested {
         var chain: u8[>..] = [];
-        if c.cert_scheme != 0 { chain.append(cfg.cert_chain); }
+        if c.cert_scheme != 0 { chain.append(cfg.chain); }
         let cm, okm = certificate_message12(chain);
         if !okm { return fail(c, tls::ALERT_INTERNAL_ERROR, out); }
         send_hs(c, cm, out);
@@ -442,7 +441,7 @@ fn tls_detail::client_server_hello_done12<F>(c: tls::Conn&, cfg: const tls::Clie
     send_hs(c, tls::handshake_message(tls::HS_CLIENT_KEY_EXCHANGE, cke), out);
     set48(c.master, tls::master_secret12(c.suite.hash, pms, c.ems, tls::transcript_hash(c.th), c.random, c.peer_random));
     if c.cert_scheme != 0 {
-        let sig, oks = cv_sign12(cfg.cert_key, c.cert_scheme, c.log, F);
+        let sig, oks = cv_sign12(cfg.key, c.cert_scheme, c.log, F);
         if !oks { return fail(c, tls::ALERT_INTERNAL_ERROR, out); }
         var cv: u8[>..] = [];
         put_u16(cv, c.cert_scheme);

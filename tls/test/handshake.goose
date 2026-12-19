@@ -330,27 +330,27 @@ fn client_failures() {
     check("unknown ca", a1 == tls::ALERT_UNKNOWN_CA);
     // Roots: the system's when none are given (which do not include the
     // test root), a pool from the root's file, from a directory of
-    // certificates, and an empty pool.
+    // certificates, and an empty pool (the system's again).
     var sys_cfg = tls::client_config("example.com", "");
     sys_cfg.now = NOW;
-    check("system roots by default", sys_cfg.system_roots);
+    check("system roots by default", x509::pool_len(sys_cfg.roots) == 0);
     let a0, b0 = handshake_alert(sys_cfg, srv_wrong_root);
     check("system roots: unknown ca", a0 == tls::ALERT_UNKNOWN_CA);
     var from_file = x509::new_pool();
     check("root file", x509::pool_add_file(from_file, "vectors/hs_root.pem") == 1);
-    var file_cfg = tls::client_config_pool("example.com", from_file);
+    var file_cfg = tls::client_config("example.com", from_file);
     file_cfg.now = NOW;
-    check("pool from a file", !file_cfg.system_roots && handshake_ok("ed25519", file_cfg, srv_wrong_root));
+    check("pool from a file", x509::pool_len(file_cfg.roots) == 1 && handshake_ok("ed25519", file_cfg, srv_wrong_root));
     var from_dir = x509::new_pool();
     check("root directory", x509::pool_add_dir(from_dir, "vectors") > 1);
-    var dir_cfg = tls::client_config_pool("example.com", from_dir);
+    var dir_cfg = tls::client_config("example.com", from_dir);
     dir_cfg.now = NOW;
     check("pool from a directory", handshake_ok("ed25519", dir_cfg, srv_wrong_root));
     let none = x509::new_pool();
-    var none_cfg = tls::client_config_pool("example.com", none);
+    var none_cfg = tls::client_config("example.com", none);
     none_cfg.now = NOW;
     let a00, b00 = handshake_alert(none_cfg, srv_wrong_root);
-    check("empty pool: unknown ca", a00 == tls::ALERT_UNKNOWN_CA);
+    check("empty pool, the system's: unknown ca", a00 == tls::ALERT_UNKNOWN_CA);
     var wrong_name = client_cfg();
     wrong_name.server_name.clear();
     wrong_name.server_name.append("other.org");

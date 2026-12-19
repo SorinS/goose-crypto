@@ -74,7 +74,7 @@ fn run(kind: const u8[:], client_kind: const u8[:], max_version: u16, fail_serve
         sc.client_auth = tls::REQUIRE_AND_VERIFY_CLIENT_CERT;
         check("client CA", x509::pool_add(sc.client_cas, field("clientca", "", 2)) >= 0);
         check(str(client_kind, ": client certificate from the chain alone"),
-              tls::set_client_certificate(cc, field("client", client_kind, 2)) && x509::is_external(cc.cert_key));
+              tls::set_client_certificate(cc, field("client", client_kind, 2)) && x509::is_external(cc.key));
         let k, okc_e = x509::parse_private_key(field("client", client_kind, 3));
         let okc = okc_e == x509::OK;
         client_real = k;

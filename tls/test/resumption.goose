@@ -128,7 +128,7 @@ fn verification_policy(sc: const tls::ServerConfig&, sess: const tls::Session&) 
     strict.session = unverified;
     check("unverified: not offered when verifying", !offered(strict));
     let empty = x509::new_pool();
-    var no_roots = tls::client_config_pool("example.com", empty);
+    var no_roots = tls::client_config("example.com", empty);
     no_roots.now = NOW;
     no_roots.session = unverified;
     check("unverified, no roots: not offered", !offered(no_roots));
