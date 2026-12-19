@@ -90,7 +90,7 @@ let ST_SERVICE: i64 = 2;               // client: waiting for SERVICE_ACCEPT; se
 let ST_AUTH: i64 = 3;                  // authentication
 let ST_CONNECTED: i64 = 4;             // authenticated: channels
 let ST_CLOSED: i64 = 5;                // a DISCONNECT was sent or received
-let ST_FAILED: i64 = 6;                // an error: c.reason and c.message say what
+let ST_FAILED: i64 = 6;                // an error: disconnect_reason and disconnect_message say what
 
 // Channel states.
 let ssh_detail::CH_FREE: i64 = 0;
@@ -1342,6 +1342,10 @@ fn ssh_detail::open_channel(c: ssh::Conn&, kind: const u8[:], extra: const u8[:]
     return i;
 }
 
+// A session channel (for exec, shell or a subsystem): its number, or -1
+// when the connection is not up, a key exchange is under way, or all
+// MAX_CHANNELS are in use. EV_CHANNEL_OPENED or EV_CHANNEL_OPEN_FAILED
+// follows.
 fn open_session(c: Conn&, out: u8[>..]&) -> i64 { ssh_detail::open_channel(c, "session", "", out) }
 
 // The server takes a channel the peer asked for (EV_CHANNEL_OPEN).
@@ -1926,11 +1930,12 @@ fn ssh_detail::take_version(c: ssh::Conn&, out: u8[>..]&) -> i64 {
 }
 
 // Feeds received bytes; appends what to send to `out` and what happened to
-// `events`. Returns 0, or -1 once the connection has failed (c.reason and
-// c.message say why). A server's host key, or a client's user key, held
-// elsewhere (ssh::private_key of an x509::external_key) signs through a
-// signer passed last, as x509::sign_data describes it; the signer is
-// given the x509 key, so one signer can tell several keys apart:
+// `events`. Returns 0, or -1 once the connection has failed
+// (disconnect_reason and disconnect_message say why). A server's host key,
+// or a client's user key, held elsewhere (ssh::private_key of an
+// x509::external_key) signs through a signer passed last, as
+// x509::sign_data describes it; the signer is given the x509 key, so one
+// signer can tell several keys apart:
 //
 //   ssh::feed(c, cfg, input, out, events) { k, req => tpm2::sign_data(t, key, req) }
 fn feed(c: Conn&, cfg, input: const u8[:], out: u8[>..]&, events: u8[>..]&) -> i64 {
