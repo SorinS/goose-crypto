@@ -128,6 +128,15 @@ fn main() {
     check("put printable", asn1::put_printable(ps, "AB") && ps == "\x13\x02AB");
     check("put printable &", !asn1::put_printable(ps, "A&B") && !asn1::put_printable(ps, "*") && ps.len == 4);
     check("printable_ok", asn1::printable_ok("a'()+,-./:=? Z9") && !asn1::printable_ok("a@b"));
+    // The other writers of caller text refuse too, writing nothing.
+    var w: u8[>..] = [];
+    check("put oid", asn1::put_oid(w, "1.2.840") && !asn1::put_oid(w, "1") && !asn1::put_oid(w, "1.x") && w.len == 5);
+    w.clear();
+    check("put ia5", asn1::put_ia5(w, "a@b") && !asn1::put_ia5(w, "\xc3\xa9") && w.len == 5);
+    w.clear();
+    check("put utf8", asn1::put_utf8_string(w, "\xc3\xa9") && !asn1::put_utf8_string(w, "\xc3") && w.len == 4);
+    w.clear();
+    check("put time", asn1::put_time(w, 0) && w.len == 15 && !asn1::put_time(w, 253402300800) && w.len == 15);
     check("ia5 high", !decodes("160180"));
     check("utf8 overlong", !decodes("0c02c0af"));
     check("utf8 surrogate", !decodes("0c03eda080"));

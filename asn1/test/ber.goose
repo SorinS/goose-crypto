@@ -47,7 +47,7 @@ fn main() {
     check("padded integer", okn && n == 5);
     let n0, okn0 = asn1::read_i64(m, cs[0]);
     check("padded integer not DER", !okn0);
-    let b, okb = asn1::read_bool(m, cs[1], true);
+    let b, okb = asn1::read_bool(m, cs[1], asn1::BOOLEAN, true);
     check("boolean 01 is true", okb && b);
     let b0, okb0 = asn1::read_bool(m, cs[1]);
     check("boolean 01 not DER", !okb0);
@@ -69,7 +69,7 @@ fn main() {
 
     let ctx = unhex("870100");
     let tc, oktc = asn1::parse(ctx, true);
-    let f, okf = asn1::read_bool(ctx, tc, true, 0x87);
+    let f, okf = asn1::read_bool(ctx, tc, 0x87, true);
     check("implicit boolean", oktc && okf && !f);
 
     check("indefinite", !ber_parses("30800201050000"));

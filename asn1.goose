@@ -140,11 +140,9 @@ fn explicit(buf: const u8[:], t: Tlv, ber: bool = false) -> Tlv, bool {
     return cs[0], true;
 }
 
-fn is_tag(t: Tlv, tag: u32) -> bool { t.tag == tag }
-
 // BOOLEAN: DER allows only 0x00 and 0xff, BER any nonzero octet for true.
-// tag is for an IMPLICIT one.
-fn read_bool(buf: const u8[:], t: Tlv, ber: bool = false, tag: u32 = BOOLEAN) -> bool, bool {
+// tag is for an IMPLICIT one, before ber as in read_i64.
+fn read_bool(buf: const u8[:], t: Tlv, tag: u32 = BOOLEAN, ber: bool = false) -> bool, bool {
     if t.tag != tag || content_len(t) != 1 { return false, false; }
     let v = buf[t.off];
     if ber { return v != 0, true; }
@@ -325,7 +323,7 @@ fn civil_from_days(days: i64) -> i64, i64, i64 {
     return yoe + era * 400 + (if m <= 2 { 1 } else { 0 }), m, d;
 }
 
-fn digits(s: const u8[:], at: i64, n: i64) -> i64 {
+fn asn1_detail::digits(s: const u8[:], at: i64, n: i64) -> i64 {
     var v = 0;
     for i in n {
         let c = s[at + i];
@@ -343,22 +341,22 @@ fn read_time(buf: const u8[:], t: Tlv) -> i64, bool {
     var y = 0;
     var p = 0;
     if t.tag == UTC_TIME && s.len == 13 {
-        let yy = digits(s, 0, 2);
+        let yy = asn1_detail::digits(s, 0, 2);
         if yy < 0 { return 0, false; }
         y = if yy < 50 { 2000 + yy } else { 1900 + yy };
         p = 2;
     } else if t.tag == GENERALIZED_TIME && s.len == 15 {
-        y = digits(s, 0, 4);
+        y = asn1_detail::digits(s, 0, 4);
         if y < 0 { return 0, false; }
         p = 4;
     } else {
         return 0, false;
     }
-    let mo = digits(s, p, 2);
-    let d = digits(s, p + 2, 2);
-    let h = digits(s, p + 4, 2);
-    let mi = digits(s, p + 6, 2);
-    let se = digits(s, p + 8, 2);
+    let mo = asn1_detail::digits(s, p, 2);
+    let d = asn1_detail::digits(s, p + 2, 2);
+    let h = asn1_detail::digits(s, p + 4, 2);
+    let mi = asn1_detail::digits(s, p + 6, 2);
+    let se = asn1_detail::digits(s, p + 8, 2);
     if s[s.len - 1] != 'Z' || mo < 1 || mo > 12 || d < 1 || d > days_in_month(y, mo)
         || h < 0 || h > 23 || mi < 0 || mi > 59 || se < 0 || se > 59 {
         return 0, false;
@@ -367,7 +365,7 @@ fn read_time(buf: const u8[:], t: Tlv) -> i64, bool {
 }
 
 // Appends the UTF-8 of a code point.
-fn put_utf8(out: u8[>..]&, cp: u32) {
+fn asn1_detail::put_utf8(out: u8[>..]&, cp: u32) {
     if cp < 0x80 {
         out.push(cp as! u8);
     } else if cp < 0x800 {
@@ -411,7 +409,7 @@ fn utf8_valid(s: const u8[:]) -> bool {
     return true;
 }
 
-fn printable_char(c: u8) -> bool {
+fn asn1_detail::printable_char(c: u8) -> bool {
     (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9')
         || c == ' ' || c == '\'' || c == '(' || c == ')' || c == '+' || c == ','
         || c == '-' || c == '.' || c == '/' || c == ':' || c == '=' || c == '?'
@@ -429,7 +427,7 @@ fn read_string(buf: const u8[:], t: Tlv) -> u8[>..], bool {
         if !utf8_valid(s) { return out, false; }
         out.append(s);
     } else if t.tag == PRINTABLE_STRING {
-        for c in s { if !printable_char(c) { return out, false; } }
+        for c in s { if !asn1_detail::printable_char(c) { return out, false; } }
         out.append(s);
     } else if t.tag == IA5_STRING || t.tag == VISIBLE_STRING {
         for c in s {
@@ -437,14 +435,14 @@ fn read_string(buf: const u8[:], t: Tlv) -> u8[>..], bool {
         }
         out.append(s);
     } else if t.tag == T61_STRING {
-        for c in s { put_utf8(out, c); }
+        for c in s { asn1_detail::put_utf8(out, c); }
     } else if t.tag == BMP_STRING {
         if s.len % 2 != 0 { return out, false; }
         var i = 0;
         while i < s.len {
             let cp = (s[i] as u32) << 8 | s[i + 1];
             if cp >= 0xd800 && cp <= 0xdfff { out.clear(); return out, false; }
-            put_utf8(out, cp);
+            asn1_detail::put_utf8(out, cp);
             i += 2;
         }
     } else if t.tag == UNIVERSAL_STRING {
@@ -453,7 +451,7 @@ fn read_string(buf: const u8[:], t: Tlv) -> u8[>..], bool {
         while i < s.len {
             let cp = (s[i] as u32) << 24 | (s[i + 1] as u32) << 16 | (s[i + 2] as u32) << 8 | s[i + 3];
             if cp > 0x10ffff || (cp >= 0xd800 && cp <= 0xdfff) { out.clear(); return out, false; }
-            put_utf8(out, cp);
+            asn1_detail::put_utf8(out, cp);
             i += 4;
         }
     } else {
@@ -545,22 +543,27 @@ fn put_bits(out: u8[>..]&, bits: const u8[:], unused: i64 = 0) {
 
 fn put_octets(out: u8[>..]&, b: const u8[:]) { put(out, OCTET_STRING, b); }
 
-fn put_oid(out: u8[>..]&, text: const u8[:]) {
+// The OID in dotted text ("1.2.840.113549"); false, writing nothing, when
+// the text is not one (oid_encode).
+fn put_oid(out: u8[>..]&, text: const u8[:]) -> bool {
     let enc, ok = oid_encode(text);
-    assert(ok);
+    if !ok { return false; }
     put(out, OID, enc);
+    return true;
 }
 
-fn put_utf8_string(out: u8[>..]&, s: const u8[:]) {
-    assert(utf8_valid(s));
+// s as a UTF8String; false, writing nothing, when it is not UTF-8.
+fn put_utf8_string(out: u8[>..]&, s: const u8[:]) -> bool {
+    if !utf8_valid(s) { return false; }
     put(out, UTF8_STRING, s);
+    return true;
 }
 
 // Whether s can be written as a PrintableString: X.680's set alone, without
 // the '*' and '&' printable_char lets a reader take.
 fn printable_ok(s: const u8[:]) -> bool {
     for c in s {
-        if c == '*' || c == '&' || !printable_char(c) { return false; }
+        if c == '*' || c == '&' || !asn1_detail::printable_char(c) { return false; }
     }
     return true;
 }
@@ -573,17 +576,20 @@ fn put_printable(out: u8[>..]&, s: const u8[:]) -> bool {
     return true;
 }
 
-fn put_ia5(out: u8[>..]&, s: const u8[:]) {
-    for c in s { assert(c < 0x80); }
+// s as an IA5String; false, writing nothing, when it is not ASCII.
+fn put_ia5(out: u8[>..]&, s: const u8[:]) -> bool {
+    for c in s { if c >= 0x80 { return false; } }
     put(out, IA5_STRING, s);
+    return true;
 }
 
-// A time as RFC 5280 wants it: UTCTime through 2049, GeneralizedTime after.
-fn put_time(out: u8[>..]&, unix: i64) {
+// A time as RFC 5280 wants it: UTCTime through 2049, GeneralizedTime after;
+// false, writing nothing, for a year outside 0 to 9999.
+fn put_time(out: u8[>..]&, unix: i64) -> bool {
     let days = if unix >= 0 { unix / 86400 } else { (unix - 86399) / 86400 };
     let secs = unix - days * 86400;
     let y, m, d = civil_from_days(days);
-    assert(y >= 0 && y <= 9999);
+    if y < 0 || y > 9999 { return false; }
     var s: u8[>..] = [];
     let utc = y >= 1950 && y < 2050;
     if utc { format_int(s, y % 100, 10, 2, '0'); } else { format_int(s, y, 10, 4, '0'); }
@@ -594,6 +600,7 @@ fn put_time(out: u8[>..]&, unix: i64) {
     format_int(s, secs % 60, 10, 2, '0');
     s.push('Z');
     put(out, if utc { UTC_TIME } else { GENERALIZED_TIME }, s);
+    return true;
 }
 
 // --- PEM (RFC 7468) ---------------------------------------------------------
@@ -604,16 +611,16 @@ fn pem_decode(text: const u8[:], label: const u8[:]) -> u8[][>..], bool {
     var out: u8[][>..] = [];
     var p = 0;
     loop {
-        let begin = find_from(text, "-----BEGIN ", p);
+        let begin = asn1_detail::find_from(text, "-----BEGIN ", p);
         if begin < 0 { break; }
-        let lab_end = find_from(text, "-----", begin + 11);
+        let lab_end = asn1_detail::find_from(text, "-----", begin + 11);
         if lab_end < 0 { return out, false; }
         let lab = text[begin + 11..lab_end];
         var endm: u8[>..] = [];
         endm.append("-----END ");
         endm.append(lab);
         endm.append("-----");
-        let end = find_from(text, endm, lab_end + 5);
+        let end = asn1_detail::find_from(text, endm, lab_end + 5);
         if end < 0 { return out, false; }
         p = end + endm.len;
         if label.len > 0 && lab != label { continue; }
@@ -629,7 +636,7 @@ fn pem_decode(text: const u8[:], label: const u8[:]) -> u8[][>..], bool {
     return out, true;
 }
 
-fn find_from(s: const u8[:], pat: const u8[:], from: i64) -> i64 {
+fn asn1_detail::find_from(s: const u8[:], pat: const u8[:], from: i64) -> i64 {
     var i = from;
     while i + pat.len <= s.len {
         if s[i..i + pat.len] == pat { return i; }

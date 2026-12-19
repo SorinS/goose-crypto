@@ -81,7 +81,7 @@ fn main() {
     let b = unhex("010101");
     let tb, okb = asn1::parse(b);
     let v0, strict_b = asn1::read_bool(b, tb);
-    let v1, loose_b = asn1::read_bool(b, tb, true);
+    let v1, loose_b = asn1::read_bool(b, tb, asn1::BOOLEAN, true);
     let n = unhex("02020005");
     let tn, okn2 = asn1::parse(n);
     let i0, strict_i = asn1::read_i64(n, tn);

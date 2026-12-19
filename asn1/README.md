@@ -24,14 +24,22 @@ for der in ders {
 
 An element is a `Tlv`: its tag, class, constructed flag and number, plus
 the offsets of its header (`start`), content (`off`) and end (`end`) in
-your buffer. `read(buf, at, limit)` reads one element, and `parse(buf)`
-reads the element that must fill `buf`. `children(buf, t)` and
+your buffer, with `content_len(t)` the content's length. `read(buf, at,
+limit)` reads one element, and `parse(buf)` reads the element that must
+fill `buf`. `children(buf, t)` and
 `children_of(buf, t, tag)` return what a constructed element holds, which
 must fill it exactly. `explicit(buf, t)` unwraps an EXPLICIT tag. Tags
 compare as `t.tag == asn1::SEQUENCE`, or `asn1::ctx(0, true)` for `[0]`.
 A tag number below 31 is its one identifier octet; a higher one is that
 first octet (low bits 0x1f) shifted up 24 bits with the number below, so
 a high-form tag never equals a one-octet tag (universal 130 is not `[2]`).
+The universal tags are constants of that form: `BOOLEAN`, `INTEGER`,
+`BIT_STRING`, `OCTET_STRING`, `NULL`, `OID`, `ENUMERATED`, `UTF8_STRING`,
+`PRINTABLE_STRING`, `T61_STRING`, `IA5_STRING`, `UTC_TIME`,
+`GENERALIZED_TIME`, `VISIBLE_STRING`, `UNIVERSAL_STRING`, `BMP_STRING`,
+`SEQUENCE` and `SET` (0x30 and 0x31, the constructed bit included). A
+`Tlv`'s `cls` is `CLASS_UNIVERSAL`, `CLASS_APPLICATION`, `CLASS_CONTEXT` or
+`CLASS_PRIVATE`.
 
 The reader refuses BER: indefinite lengths, lengths longer than needed,
 lengths past the parent, trailing bytes, and high tag numbers that are
@@ -42,15 +50,15 @@ For a protocol that sends BER, as LDAP does (RFC 4511 §5.1), `read`,
 `read_i64` take `ber = true`: lengths in more octets than they need
 (Active Directory's `84 00 00 00 nn`), any nonzero BOOLEAN as true,
 integers with redundant leading octets. Lengths stay definite, and
-`read_bool(buf, t, true, tag)` reads an IMPLICIT one.
+`read_bool(buf, t, tag, true)` reads an IMPLICIT one.
 
 | Reader | Gives | Refuses |
 |---|---|---|
-| `read_bool` | `bool` | anything but 00 and ff |
+| `read_bool(buf, t, tag = BOOLEAN)` | `bool` | anything but 00 and ff |
 | `read_i64(buf, t, tag = INTEGER)` | `i64`, also for ENUMERATED | non-minimal, more than 8 bytes |
 | `read_uint` | magnitude bytes, no sign octet | negative, non-minimal |
 | `read_int_bytes` | two's-complement content | non-minimal |
-| `read_bits` | bytes, unused-bit count | unused bits > 7 or not zero |
+| `read_bits` | bytes, unused-bit count; `bit(bytes, i)` tests bit i (0 the first, most significant) | unused bits > 7 or not zero |
 | `read_octets`, `read_null` | | |
 | `read_oid` | dotted text, arcs up to 2^64 − 1 | padded or unfinished arcs, overflow |
 | `oid_is(buf, t, "1.2.840...")` | whether t is that OID | |
@@ -59,6 +67,14 @@ integers with redundant leading octets. Lengths stay definite, and
 
 T61String is read as Latin-1, as most decoders do. PrintableString also
 accepts `*` and `&`, which are outside its set but common in real names.
+`int_minimal(buf, t)` tells whether an INTEGER's content is minimal, for a
+reader that takes the bytes itself, and `utf8_valid(s)` whether bytes are
+well-formed UTF-8 (shortest forms, no surrogates, at most U+10FFFF).
+
+Times are seconds since 1970 (UTC). The calendar behind them is public:
+`days_from_civil(y, m, d)` gives the days since 1970-01-01,
+`civil_from_days(days)` the year, month and day back, and
+`days_in_month(y, m)` and `is_leap(y)` the rest.
 
 ## Writing
 
@@ -68,10 +84,13 @@ The writer appends to a `u8[>..]`. `put_header(out, tag, len)` and
 `put_bits(out, bytes, unused = 0)`, `put_octets`, `put_oid(out, "1.2.3")`,
 `put_utf8_string`, `put_printable`, `put_ia5`, and `put_time(out, unix)`
 (UTCTime through 2049, GeneralizedTime after, as RFC 5280 asks).
-`put_printable` keeps to X.680's PrintableString set and returns false,
-writing nothing, for a string outside it; `printable_ok(s)` says beforehand
-whether a string fits, to choose between it and `put_utf8_string`. (A reader
-also takes `*` and `&`, which real names carry.) Build a
+The writers of text a caller supplies return false, writing nothing, when
+it doesn't fit: `put_oid` for text that isn't an OID, `put_utf8_string` for
+invalid UTF-8, `put_ia5` past ASCII, `put_time` for a year outside 0 to
+9999, and `put_printable` outside X.680's PrintableString set
+(`printable_ok(s)` says beforehand whether a string fits, to choose between
+it and `put_utf8_string`; a reader also takes `*` and `&`, which real names
+carry). Build a
 SEQUENCE by writing its content into a buffer of its own, then
 `put(out, asn1::SEQUENCE, content)`. `oid_encode` returns an OID's content
 octets.
