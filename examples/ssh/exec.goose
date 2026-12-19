@@ -104,8 +104,12 @@ fn run() {
     ssh::start(c, cc, to_server);                          // both send their version lines
     ssh::start(s, sc, to_client);
     pump(c, cc, s, sc, to_server, to_client, w);
-    guard ssh::connected(c) && ssh::connected(s) else { print("exec: failed: ", c.message, s.message); exit(1); }
-    print("client: connected with ", c.kex_name, ", ", c.cipher_c2s, ", host key ", c.host_key_alg);
+    guard ssh::connected(c) && ssh::connected(s) else {
+        print("exec: failed: ", ssh::disconnect_message(c), ssh::disconnect_message(s));
+        exit(1);
+    }
+    let c2s, s2c = ssh::ciphers(c);
+    print("client: connected with ", ssh::kex_name(c), ", ", c2s, ", host key ", ssh::host_key_alg(c));
 
     let ch = ssh::open_session(c, to_server);
     pump(c, cc, s, sc, to_server, to_client, w);

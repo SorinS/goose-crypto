@@ -43,10 +43,11 @@ fn login(cc: const ssh::ClientConfig&, sc: const ssh::ServerConfig&, password: c
             if !ok { break; }
             if e.kind == ssh::EV_HOST_KEY_UNKNOWN {
                 print("The authenticity of host 'example.com' can't be established.");
-                print("ED25519 key fingerprint is ", ssh::fingerprint_sha256(c.host_key), ". Accepting.");
+                let hk = ssh::host_key(c);
+                print("ED25519 key fingerprint is ", ssh::fingerprint_sha256(hk), ". Accepting.");
                 var more: u8[>..] = [];                       // only EV_HOST_KEY can come here
                 let r = ssh::host_key_accept(c, cc, to_server, more);
-                accepted = ssh::known_hosts_line(cc, c.host_key, true);   // hashed, as HashKnownHosts
+                accepted = ssh::known_hosts_line(cc, hk, true);   // hashed, as HashKnownHosts
             }
             if e.kind == ssh::EV_BANNER { banner.append(ssh::bytes(e.data, cev)); }
             if e.kind == ssh::EV_PASSWORD_NEEDED {
@@ -55,7 +56,7 @@ fn login(cc: const ssh::ClientConfig&, sc: const ssh::ServerConfig&, password: c
             }
         }
     }
-    if !ssh::connected(c) { print("refused: ", c.message); }
+    if !ssh::connected(c) { print("refused: ", ssh::disconnect_message(c)); }
     return ssh::connected(c) && ssh::connected(s), accepted, banner;
 }
 

@@ -179,6 +179,15 @@ fn connect(cc: const ssh::ClientConfig&, sc: const ssh::ServerConfig&, session: 
     ssh::start(s, sc, to_client);
     pump(c, cc, s, sc, to_server, to_client, w);
     var ok = ssh::connected(c) && ssh::connected(s) && w.client_auth && w.server_auth;
+    if ok {
+        // The accessors agree across the two sides.
+        let cc2s, cs2c = ssh::ciphers(c);
+        let sc2s, ss2c = ssh::ciphers(s);
+        let chk = ssh::host_key(c);
+        ok = ssh::session_id(c).len > 0 && ssh::session_id(c) == ssh::session_id(s) && ssh::kex_name(c) == ssh::kex_name(s) &&
+             ssh::host_key_alg(c) == ssh::host_key_alg(s) && cc2s == sc2s && cs2c == ss2c && ssh::user(c) == ssh::user(s) &&
+             chk.blob.len > 0 && ssh::peer_version(c).len > 0;
+    }
     if ok && session {
         let ch = ssh::open_session(c, to_server);
         pump(c, cc, s, sc, to_server, to_client, w);

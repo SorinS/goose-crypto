@@ -108,32 +108,33 @@ let MAX_CHANNELS: i64 = 64;
 // the host key check; its keys and password; how to check the host key,
 // with known_hosts lines or the one key; the algorithms in order of
 // preference; its version string; and after how many bytes to rekey (Go's
-// 1 GB by default).
+// 1 GB by default). Every field has a default, the algorithms and version
+// this package's.
 struct ClientConfig {
-    user: u8[..255], host: u8[..255], port: i64,
-    keys: PrivateKey[..4], password: u8[..256], has_password: bool,
-    host_key_check: i64, fixed_host_key: u8[..2200],
-    kex: u8[..1024], host_key_algs: u8[..512], ciphers: u8[..512], macs: u8[..512],
-    version: u8[..255], rekey_bytes: i64,
-    known_hosts: u8[>..],                     // the whole file, however long
+    user:           u8[..255]       = [],
+    host:           u8[..255]       = [],
+    port:           i64             = 22,
+    keys:           PrivateKey[..4] = [],
+    password:       u8[..256]       = [],
+    has_password:   bool            = false,
+    host_key_check: i64             = HOST_KEY_CHECK_KNOWN_HOSTS,
+    fixed_host_key: u8[..2200]      = [],
+    kex:            u8[..1024]      = KEX_ALGS,
+    host_key_algs:  u8[..512]       = HOST_KEY_ALGS,
+    ciphers:        u8[..512]       = CIPHERS,
+    macs:           u8[..512]       = MACS,
+    version:        u8[..255]       = IDENTIFICATION,
+    rekey_bytes:    i64             = 1073741824,
+    known_hosts:    u8[>..]         = [],     // the whole file, however long
 }
 
 // A client's configuration, the algorithms Go's defaults; false for a user
 // or host name past 255 bytes.
 fn client_config(user: const u8[:], host: const u8[:], port: i64 = 22) -> ClientConfig, bool {
-    var c = ClientConfig {
-        user: [], host: [], port: port, keys: [], password: [], has_password: false,
-        host_key_check: HOST_KEY_CHECK_KNOWN_HOSTS, fixed_host_key: [],
-        kex: [], host_key_algs: [], ciphers: [], macs: [], version: [], rekey_bytes: 1073741824, known_hosts: [],
-    };
+    var c = ClientConfig { port: port, .. };
     if user.len > c.user.cap || host.len > c.host.cap { return c, false; }
     c.user.append(user);
     c.host.append(host);
-    c.kex.append(KEX_ALGS);
-    c.host_key_algs.append(HOST_KEY_ALGS);
-    c.ciphers.append(CIPHERS);
-    c.macs.append(MACS);
-    c.version.append(IDENTIFICATION);
     return c, true;
 }
 
@@ -158,24 +159,22 @@ fn set_password(cfg: ClientConfig&, pw: const u8[:]) -> bool {
 // many failed attempts it takes (Go's 6), a banner, the algorithms, its
 // version and when to rekey.
 struct ServerConfig {
-    host_keys: PrivateKey[..4],
-    passwords: u8[..8192], auth_user: u8[..255], no_client_auth: bool,
-    max_auth_tries: i64, banner: u8[..1024],
-    kex: u8[..1024], ciphers: u8[..512], macs: u8[..512], version: u8[..255], rekey_bytes: i64,
-    authorized_keys: u8[>..],                 // the whole file, however long
+    host_keys:       PrivateKey[..4] = [],
+    passwords:       u8[..8192]      = [],
+    auth_user:       u8[..255]       = [],
+    no_client_auth:  bool            = false,
+    max_auth_tries:  i64             = 6,
+    banner:          u8[..1024]      = [],
+    kex:             u8[..1024]      = KEX_ALGS,
+    ciphers:         u8[..512]       = CIPHERS,
+    macs:            u8[..512]       = MACS,
+    version:         u8[..255]       = IDENTIFICATION,
+    rekey_bytes:     i64             = 1073741824,
+    authorized_keys: u8[>..]         = [],    // the whole file, however long
 }
 
-fn server_config() -> ServerConfig {
-    var s = ServerConfig {
-        host_keys: [], passwords: [], auth_user: [], no_client_auth: false, max_auth_tries: 6,
-        banner: [], kex: [], ciphers: [], macs: [], version: [], rekey_bytes: 1073741824, authorized_keys: [],
-    };
-    s.kex.append(KEX_ALGS);
-    s.ciphers.append(CIPHERS);
-    s.macs.append(MACS);
-    s.version.append(IDENTIFICATION);
-    return s;
-}
+// A server's configuration: ServerConfig { .. }, every field defaulted.
+fn server_config() -> ServerConfig { ServerConfig { .. } }
 
 fn add_host_key(cfg: ServerConfig&, k: const PrivateKey&) -> bool {
     if cfg.host_keys.len == cfg.host_keys.cap { return false; }
@@ -209,7 +208,8 @@ let ssh_detail::AUTH_PASSWORD: i64 = 3;
 let ssh_detail::AUTH_KBD: i64 = 4;
 let ssh_detail::AUTH_WAIT_PASSWORD: i64 = 5;       // EV_PASSWORD_NEEDED given, waiting for client_password
 
-// One connection, either side.
+// One connection, either side. Its fields are not API: the functions
+// below (connected, disconnect_message, session_id, ...) read it.
 struct Conn {
     is_server: bool, state: i64,
     reason: u32,                      // the disconnect reason of a failure, or the peer's
@@ -281,6 +281,28 @@ fn server(cfg: const ServerConfig&) -> Conn {
 fn connected(c: const Conn&) -> bool { c.state == ST_CONNECTED }
 fn failed(c: const Conn&) -> bool { c.state == ST_FAILED }
 fn closed(c: const Conn&) -> bool { c.state == ST_CLOSED || c.state == ST_FAILED }
+
+// Why a connection ended: the DISCONNECT_* reason and the words, ours on a
+// failure or the peer's.
+fn disconnect_reason(c: const Conn&) -> u32 { c.reason }
+fn disconnect_message(c: const Conn&) -> const u8[:] { c.message[..] }
+
+// The peer's identification string, the session identifier (the first
+// exchange hash, RFC 4253 §7.2), and on a client the server's host key.
+fn peer_version(c: const Conn&) -> const u8[:] { c.peer_version[..] }
+fn session_id(c: const Conn&) -> const u8[:] { c.session_id[..] }
+fn host_key(c: const Conn&) -> PublicKey { c.host_key }
+
+// The algorithms the last key exchange chose: its method, the host key
+// algorithm, and the ciphers and MACs client to server, then server to
+// client (a MAC is empty with an AEAD cipher).
+fn kex_name(c: const Conn&) -> const u8[:] { c.kex_name[..] }
+fn host_key_alg(c: const Conn&) -> const u8[:] { c.host_key_alg[..] }
+fn ciphers(c: const Conn&) -> const u8[:], const u8[:] { return c.cipher_c2s[..], c.cipher_s2c[..]; }
+fn macs(c: const Conn&) -> const u8[:], const u8[:] { return c.mac_c2s[..], c.mac_s2c[..]; }
+
+// The user: the client's, or whom the server let in.
+fn user(c: const Conn&) -> const u8[:] { c.user[..] }
 
 // --- Events -----------------------------------------------------------------------
 

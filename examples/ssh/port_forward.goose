@@ -104,7 +104,7 @@ fn run() {
     ssh::start(c, cc, to_server);
     ssh::start(s, sc, to_client);
     pump(c, cc, s, sc, to_server, to_client, w);
-    guard ssh::connected(c) else { print("port_forward: login failed: ", c.message); exit(1); }
+    guard ssh::connected(c) else { print("port_forward: login failed: ", ssh::disconnect_message(c)); exit(1); }
 
     // -L 8000:intranet.example.com:80, a connection to local port 8000
     // having come from 127.0.0.1:50000.

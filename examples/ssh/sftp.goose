@@ -178,7 +178,7 @@ fn run() {
     ssh::start(c, cc, to_server);                       // both send their version lines
     ssh::start(s, sc, to_client);
     pump(c, cc, s, sc, srv, to_server, to_client, cin);
-    guard ssh::connected(c) else { print("sftp: login failed: ", c.message); exit(1); }
+    guard ssh::connected(c) else { print("sftp: login failed: ", ssh::disconnect_message(c)); exit(1); }
     let ch = ssh::open_session(c, to_server);
     pump(c, cc, s, sc, srv, to_server, to_client, cin);
     guard ssh::subsystem(c, ch, "sftp", to_server) else { print("sftp: no session"); exit(1); }
