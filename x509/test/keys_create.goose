@@ -118,7 +118,7 @@ fn digest_checks(kind: const u8[:], k: const x509::PrivateKey&, alg: i64, h: i64
     let d = bignum::hash_bits(h, msg);
     let s1, ok1 = x509::sign_digest(k, alg, h, d);
     check(str(kind, " sign_digest"), ok1);
-    check(str(kind, " its signature verifies"), x509::verify_with(c, alg, h, salt, msg, s1) == x509::OK);
+    check(str(kind, " its signature verifies"), x509::verify(c, alg, h, salt, msg, s1) == x509::OK);
     let s2, ok2 = x509::sign(k, alg, h, msg);
     check(str(kind, " verify_digest"), ok2 && x509::verify_digest(c, alg, h, salt, d, s2) == x509::OK);
     check(str(kind, " other digest refused"),
@@ -167,23 +167,27 @@ fn main() {
         let pkcs8 = key_line(kind, 2);
         let native = key_line(kind, 3);
         let spki = key_line(kind, 4);
-        let k, ok = x509::parse_private_key(pkcs8);
+        let k, ok_e = x509::parse_private_key(pkcs8);
+        let ok = ok_e == x509::OK;
         check(kind, ok);
         check("pkcs8 round trip", x509::marshal_pkcs8(k) == pkcs8);
         check("spki", x509::marshal_public_key(k) == spki);
         if native.len > 0 {
-            let k2, ok2 = x509::parse_private_key(native);
+            let k2, ok2_e = x509::parse_private_key(native);
+            let ok2 = ok2_e == x509::OK;
             check("native parse", ok2 && k2.kind == k.kind);
             let again = if k.kind == x509::KEY_RSA { x509::marshal_pkcs1(k2) } else { x509::marshal_sec1(k2) };
             check("native round trip", again == native);
         }
     }
-    let bad, okbad = x509::parse_private_key("junk");
+    let bad, okbad_e = x509::parse_private_key("junk");
+    let okbad = okbad_e == x509::OK;
     check("bad key", !okbad);
 
     // Signatures over digests: RSA, ECDSA (any hash on any curve), and
     // none for Ed25519, which signs messages.
-    let rsa_key, okrk = x509::parse_private_key(key_line("rsa", 2));
+    let rsa_key, okrk_e = x509::parse_private_key(key_line("rsa", 2));
+    let okrk = okrk_e == x509::OK;
     check("rsa key", okrk);
     digest_checks("pkcs1 sha256", rsa_key, x509::SIG_RSA_PKCS1, 256, 0);
     digest_checks("pkcs1 sha512", rsa_key, x509::SIG_RSA_PKCS1, 512, 0);
@@ -215,7 +219,8 @@ fn main() {
           && x509::check_signature(rc, rc) == x509::OK && rc.sig_hash == 384);
 
     // An RSA intermediate under it, constrained to example.com.
-    let int_key, oki = x509::parse_private_key(key_line("rsa", 2));
+    let int_key, oki_e = x509::parse_private_key(key_line("rsa", 2));
+    let oki = oki_e == x509::OK;
     var it, okit = x509::template("CN=Goose Made Issuing,O=Goose,C=US", NOW - YEAR, NOW + 5 * YEAR);
     it.is_ca = true;
     it.path_len = 0;
@@ -349,10 +354,10 @@ fn main() {
     for l in leaves { if lf.len == 0 { lf = copy(l); } }
     let nk = x509::generate_key(x509::KEY_EC_P256);
     let ok_wrong, ew = x509::create_certificate(bt, x509::marshal_public_key(nk), lf, nk);
-    check("leaf as issuer", ew == x509::ERR_KEY_USAGE);
+    check("leaf as issuer", ew == x509::ERR_NOT_CA);
     // The wrong key for the issuer.
     let mismatch, em = x509::create_certificate(bt, x509::marshal_public_key(nk), inter, root_key);
-    check("issuer key mismatch", em == x509::ERR_BAD_SIGNATURE);
+    check("issuer key mismatch", em == x509::ERR_KEY_MISMATCH);
 
     // A CSR, made, parsed, checked, and turned into a certificate.
     let ck = x509::generate_key(x509::KEY_EC_P256);

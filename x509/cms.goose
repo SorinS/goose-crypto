@@ -574,7 +574,7 @@ fn x509_detail::cms_verify_over(sd: const x509::SignedData&, content: const u8[:
         // Pure ML-DSA (RFC 9882), parameters absent; any digest but SHA-1.
         if h == 160 { return x509::empty_cert(), x509::ERR_UNSUPPORTED_ALGORITHM; }
         alg = x509::SIG_MLDSA;
-        salt = mldsa_set_of_oid(d, sp[0]);       // the set, for verify_with
+        salt = mldsa_set_of_oid(d, sp[0]);       // the set, for verify
     } else {
         let a, sh, sl = sig_alg_of(d, salg);
         if a == x509::SIG_UNKNOWN || sh != h { return x509::empty_cert(), x509::ERR_UNSUPPORTED_ALGORITHM; }
@@ -602,8 +602,8 @@ fn x509_detail::cms_verify_over(sd: const x509::SignedData&, content: const u8[:
         } else {
             signed.append(content);
         }
-        if alg == x509::SIG_ED25519 || alg == x509::SIG_ED448 { return c, x509::verify_with(c, alg, 0, 0, signed, sig); }
-        if alg == x509::SIG_MLDSA { return c, x509::verify_with(c, x509::SIG_MLDSA, salt, 0, signed, sig); }
+        if alg == x509::SIG_ED25519 || alg == x509::SIG_ED448 { return c, x509::verify(c, alg, 0, 0, signed, sig); }
+        if alg == x509::SIG_MLDSA { return c, x509::verify(c, x509::SIG_MLDSA, salt, 0, signed, sig); }
         let digest = bignum::hash_bits(h, signed);
         let ev = x509::verify_digest(c, alg, h, salt, digest, sig);
         return c, ev;

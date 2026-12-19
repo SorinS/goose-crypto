@@ -129,7 +129,7 @@ fn x509_detail::pkcs12_hmac_hash(d: const u8[:], t: asn1::Tlv) -> i64 {
 }
 
 // Decrypts data under the AlgorithmIdentifier alg; the plaintext, or
-// ERR_BAD_SIGNATURE for a wrong password (bad padding),
+// ERR_BAD_PASSWORD for a wrong password (bad padding),
 // ERR_UNSUPPORTED_ALGORITHM, ERR_MALFORMED.
 fn x509_detail::pkcs12_decrypt(d: const u8[:], alg: asn1::Tlv, data: const u8[:], password: const u8[:]) -> u8[>..], i64 {
     var none: u8[>..] = [];
@@ -172,7 +172,7 @@ fn x509_detail::pkcs12_decrypt(d: const u8[:], alg: asn1::Tlv, data: const u8[:]
         let c = bignum::aes_init(key);
         bignum::cbc_decrypt(c, iv, buf);
         let pt, okpad = bignum::pkcs7_unpad(buf, 16);
-        return pt, if okpad { x509::OK } else { x509::ERR_BAD_SIGNATURE };
+        return pt, if okpad { x509::OK } else { x509::ERR_BAD_PASSWORD };
     }
     // The PKCS #12 PBEs, keyed by the KDF over SHA-1.
     let salt, it, okp = pkcs12_pbe_params(d, a[1]);
@@ -196,7 +196,7 @@ fn x509_detail::pkcs12_decrypt(d: const u8[:], alg: asn1::Tlv, data: const u8[:]
         return none, x509::ERR_UNSUPPORTED_ALGORITHM;
     }
     let pt, okpad = bignum::pkcs7_unpad(buf, 8);
-    return pt, if okpad { x509::OK } else { x509::ERR_BAD_SIGNATURE };
+    return pt, if okpad { x509::OK } else { x509::ERR_BAD_PASSWORD };
 }
 
 // The bags of one SafeContents into key and certs; false-like errors as
@@ -221,7 +221,7 @@ fn x509_detail::pkcs12_bags(sc: const u8[:], password: const u8[:], key: u8[>..]
             let pt, err = pkcs12_decrypt(sc, e[0], sc[e[1].off..e[1].end], password);
             if err != x509::OK { return err; }
             let pk, okpk = asn1::parse(pt);
-            if !okpk || pk.tag != asn1::SEQUENCE { return x509::ERR_BAD_SIGNATURE; }
+            if !okpk || pk.tag != asn1::SEQUENCE { return x509::ERR_BAD_PASSWORD; }
             key.clear();
             key.append(pt);
             nkeys++;
@@ -241,10 +241,10 @@ fn x509_detail::pkcs12_bags(sc: const u8[:], password: const u8[:], key: u8[>..]
 // Decode: the private key (PKCS #8 PrivateKeyInfo DER, for
 // parse_private_key; empty if the file has none) and the certificates
 // (DER concatenated, in the file's order). OK, or ERR_MALFORMED,
-// ERR_UNSUPPORTED_ALGORITHM, ERR_BAD_SIGNATURE for a wrong password (a
+// ERR_UNSUPPORTED_ALGORITHM, ERR_BAD_PASSWORD for a wrong password (a
 // MAC or padding that does not check out). A file with several keys is
 // refused (ERR_MALFORMED), as in Go; so is one without a MAC under a
-// password (ERR_BAD_SIGNATURE), since nothing then holds its contents to
+// password (ERR_BAD_PASSWORD), since nothing then holds its contents to
 // the password: only the empty password reads such a file.
 fn pkcs12_decode(pfx: const u8[:], password: const u8[:]) -> u8[>..], u8[>..], i64 {
     var key: u8[>..] = [];
@@ -262,7 +262,7 @@ fn pkcs12_decode(pfx: const u8[:], password: const u8[:]) -> u8[>..], u8[>..], i
     let os, okos = asn1::explicit(pfx, ci[1]);
     if !okos || os.tag != asn1::OCTET_STRING { return key, certs, ERR_MALFORMED; }
     let auth_safe = pfx[os.off..os.end];
-    if p.len == 2 && password.len > 0 { return key, certs, ERR_BAD_SIGNATURE; }
+    if p.len == 2 && password.len > 0 { return key, certs, ERR_BAD_PASSWORD; }
     if p.len == 3 {
         // MacData: SEQUENCE { DigestInfo, macSalt, iterations DEFAULT 1 }.
         let md, okmd = asn1::children_of(pfx, p[2], asn1::SEQUENCE);
@@ -283,7 +283,7 @@ fn pkcs12_decode(pfx: const u8[:], password: const u8[:]) -> u8[>..], u8[>..], i
         if !okb { return key, certs, ERR_MALFORMED; }
         let mk = x509_detail::pkcs12_kdf(h, 3, bmp, salt, it, bignum::hash_len(h));
         let mac = bignum::hmac(h, mk, auth_safe);
-        if bignum::ct_eq_bytes(mac, pfx[di[1].off..di[1].end]) == 0 { return key, certs, ERR_BAD_SIGNATURE; }
+        if bignum::ct_eq_bytes(mac, pfx[di[1].off..di[1].end]) == 0 { return key, certs, ERR_BAD_PASSWORD; }
     }
     let at, oka = asn1::parse(auth_safe);
     let infos, oki = asn1::children_of(auth_safe, at, asn1::SEQUENCE);

@@ -244,7 +244,7 @@ fn check_crl(crl: const Crl&, issuer: const Cert&, now: i64) -> i64 {
     let d = crl.der[..];
     let sig, ok = key_bytes(d, crl.sig);
     if !ok { return ERR_MALFORMED; }
-    return verify_with(issuer, crl.sig_alg, crl.sig_hash, crl.pss_salt, d[crl.tbs.start..crl.tbs.end], sig);
+    return verify(issuer, crl.sig_alg, crl.sig_hash, crl.pss_salt, d[crl.tbs.start..crl.tbs.end], sig);
 }
 
 // Whether the CRL lists c's serial number, and the reason given.

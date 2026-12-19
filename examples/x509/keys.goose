@@ -32,7 +32,8 @@ fn round_trip(name: const u8[:], k: const x509::PrivateKey&, ms: i64) {
     // PKCS #8 in PEM ("BEGIN PRIVATE KEY"), as openssl and Go write it.
     var pem: u8[>..] = [];
     asn1::pem_encode(pem, "PRIVATE KEY", x509::marshal_pkcs8(k));
-    let k2, ok = x509::parse_private_key_pem(pem);
+    let k2, ok_e = x509::parse_private_key_pem(pem);
+    let ok = ok_e == x509::OK;
     guard ok && k2.kind == k.kind && x509::marshal_pkcs8(k2) == x509::marshal_pkcs8(k) else {
         fail(str(name, ": PKCS #8 round trip"));
     }
@@ -42,8 +43,8 @@ fn round_trip(name: const u8[:], k: const x509::PrivateKey&, ms: i64) {
     let alg, h = x509::default_sig(k.kind);
     let sig, oks = x509::sign(k, alg, h, "a message");
     let c = self_signed(k);
-    guard oks && x509::verify_with(c, alg, h, c.pss_salt, "a message", sig) == x509::OK &&
-          x509::verify_with(c, alg, h, c.pss_salt, "another", sig) == x509::ERR_BAD_SIGNATURE else {
+    guard oks && x509::verify(c, alg, h, c.pss_salt, "a message", sig) == x509::OK &&
+          x509::verify(c, alg, h, c.pss_salt, "another", sig) == x509::ERR_BAD_SIGNATURE else {
         fail(str(name, ": signature"));
     }
     print(name, ": made in ", ms, " ms; PKCS #8 ", x509::marshal_pkcs8(k).len, " bytes, public key ", spki.len,
@@ -73,13 +74,16 @@ fn main() {
 
     // The older forms: SEC 1 for EC keys, PKCS #1 for RSA; parse_private_key
     // reads all three without being told which.
-    let ec2, ok1 = x509::parse_private_key(x509::marshal_sec1(ec));
-    let rsa2, ok2 = x509::parse_private_key(x509::marshal_pkcs1(rsa));
+    let ec2, ok1_e = x509::parse_private_key(x509::marshal_sec1(ec));
+    let ok1 = ok1_e == x509::OK;
+    let rsa2, ok2_e = x509::parse_private_key(x509::marshal_pkcs1(rsa));
+    let ok2 = ok2_e == x509::OK;
     guard ok1 && ok2 && x509::marshal_public_key(ec2) == x509::marshal_public_key(ec) &&
           x509::marshal_public_key(rsa2) == x509::marshal_public_key(rsa) else {
         fail("SEC 1 / PKCS #1");
     }
-    let junk, okj = x509::parse_private_key("not a key");
+    let junk, okj_e = x509::parse_private_key("not a key");
+    let okj = okj_e == x509::OK;
     guard !okj else { fail("junk parsed as a key"); }
     print("SEC 1 and PKCS #1 read back; junk refused");
 

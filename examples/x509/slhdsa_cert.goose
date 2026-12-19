@@ -76,7 +76,8 @@ fn main() {
             print("wrote ", a[1], "/", files[i]);
         }
     }
-    let k2, okk = x509::parse_private_key_pem(key_pem);
+    let k2, okk_e = x509::parse_private_key_pem(key_pem);
+    let okk = okk_e == x509::OK;
     guard okk && k2.kind == x509::KEY_SLHDSA_SHAKE_128F && k2.slh == srv_key.slh else { fail("PKCS #8 read back"); }
     let srv2 = cert_from_pem(srv_pem);
     let c, ep = x509::parse(srv2);

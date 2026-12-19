@@ -69,7 +69,8 @@ fn main() {
     assert(er == x509::OK);
     save(dir, "root.pem", "CERTIFICATE", root);
     save(dir, "root.key", "PRIVATE KEY", x509::marshal_pkcs8(root_key));
-    let int_key, oki = x509::parse_private_key(kder);
+    let int_key, oki_e = x509::parse_private_key(kder);
+    let oki = oki_e == x509::OK;
     assert(oki);
     var it, okit = x509::template("CN=Goose Made Issuing,O=Goose,C=US", now - 3600, now + 5 * year);
     it.is_ca = true;

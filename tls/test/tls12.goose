@@ -495,7 +495,8 @@ fn certificate_verify_schemes() {
     let kinds: const u8[:][4] = ["rsa", "p256", "p384", "p521"];
     var signed = 0;
     for kind in kinds {
-        let k, okk = x509::parse_private_key(field("server", kind, 3));
+        let k, okk_e = x509::parse_private_key(field("server", kind, 3));
+        let okk = okk_e == x509::OK;
         let leaf, e = x509::parse(field("server", kind, 2));
         check("cv key", okk && e == x509::OK);
         for s in tls::CV_SCHEMES12 {
@@ -514,7 +515,8 @@ fn certificate_verify_schemes() {
         }
     }
     check("cv schemes", signed == 3 * 3 + 6);
-    let edk, oke = x509::parse_private_key(field("server", "ed25519", 3));
+    let edk, oke_e = x509::parse_private_key(field("server", "ed25519", 3));
+    let oke = oke_e == x509::OK;
     let edleaf, ee = x509::parse(field("server", "ed25519", 2));
     let edsig, okes = tls::sign(edk, x509::SCHEME_ED25519, raw);
     check("cv ed25519 refused", oke && ee == x509::OK && okes && !tls::cv_verify12(edleaf, x509::SCHEME_ED25519, log, edsig));
@@ -703,7 +705,8 @@ fn key_usage() {
     s = usage_server(usage_leaf(root, root_key, ek, x509::KU_DIGITAL_SIGNATURE), ek, 0);
     check("1.3, digitalSignature", connect(cc13, s).ok);
     check("1.2 ECDHE_ECDSA, digitalSignature", connect(cc12, s).ok);
-    let rk, okk = x509::parse_private_key(field("server", "rsa", 3));
+    let rk, okk_e = x509::parse_private_key(field("server", "rsa", 3));
+    let okk = okk_e == x509::OK;
     check("rsa key", okk);
     let rsa_enc = usage_leaf(root, root_key, rk, x509::KU_KEY_ENCIPHERMENT);
     let rsa_sign = usage_leaf(root, root_key, rk, x509::KU_DIGITAL_SIGNATURE);

@@ -174,13 +174,12 @@ fn verify_with_roots(leaf_der: const u8[:], intermediates: const u8[:], roots: c
 }
 
 // Validates a TLS server certificate with default options and no CRLs
-// against the system's roots (system_roots), loaded the first time; false
-// in `found` if there are none, when the result is ERR_UNKNOWN_ISSUER.
+// against the system's roots (system_roots), loaded the first time; with
+// none, the result is ERR_UNKNOWN_ISSUER.
 fn verify_with_system_roots(leaf_der: const u8[:], intermediates: const u8[:], now: i64,
-                            host: const u8[:]) -> i64, bool {
+                            host: const u8[:]) -> i64 {
     x509_detail::load_system_roots_once();
-    let e = verify_with_roots(leaf_der, intermediates, x509_detail::SYSTEM_ROOTS, now, host);
-    return e, x509_detail::SYSTEM_ROOTS_OK;
+    return verify_with_roots(leaf_der, intermediates, x509_detail::SYSTEM_ROOTS, now, host);
 }
 
 // Validates a TLS client certificate against a pool of roots: as
@@ -194,11 +193,10 @@ fn verify_client_with_roots(leaf_der: const u8[:], intermediates: const u8[:], r
     return verify_pools(leaf_der, inters, roots, "", now, "", opts);
 }
 
-// The same against the system's roots; false in `found` if there are none.
-fn verify_client_with_system_roots(leaf_der: const u8[:], intermediates: const u8[:], now: i64) -> i64, bool {
+// The same against the system's roots (ERR_UNKNOWN_ISSUER with none).
+fn verify_client_with_system_roots(leaf_der: const u8[:], intermediates: const u8[:], now: i64) -> i64 {
     x509_detail::load_system_roots_once();
-    let e = verify_client_with_roots(leaf_der, intermediates, x509_detail::SYSTEM_ROOTS, now);
-    return e, x509_detail::SYSTEM_ROOTS_OK;
+    return verify_client_with_roots(leaf_der, intermediates, x509_detail::SYSTEM_ROOTS, now);
 }
 
 // Validates a TLS server certificate (Go's Certificate.Verify): a path from

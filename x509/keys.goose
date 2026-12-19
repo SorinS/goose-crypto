@@ -250,92 +250,97 @@ fn x509_detail::parse_dsa_legacy(k: x509::PrivateKey&, d: const u8[:], f: const 
 }
 
 // A private key in PKCS #8, SEC 1, PKCS #1 or openssl's DSA DER
-// (ParsePKCS8PrivateKey, ParseECPrivateKey and ParsePKCS1PrivateKey in one).
-fn parse_private_key(d: const u8[:]) -> PrivateKey, bool {
+// (ParsePKCS8PrivateKey, ParseECPrivateKey and ParsePKCS1PrivateKey in one),
+// and OK; ERR_MALFORMED, or ERR_UNSUPPORTED_ALGORITHM for a key of a kind or
+// curve x509 does not know.
+fn parse_private_key(d: const u8[:]) -> PrivateKey, i64 {
     var k = empty_key();
     let top, ok = asn1::parse(d);
     let f, okf = asn1::children_of(d, top, asn1::SEQUENCE);
-    if !ok || !okf || f.len < 2 { return k, false; }
+    if !ok || !okf || f.len < 2 { return k, ERR_MALFORMED; }
     if f.len >= 3 && f[1].tag == asn1::SEQUENCE && f[2].tag == asn1::OCTET_STRING {
         // PrivateKeyInfo: version 0 (or 1 with a public key), algorithm, key.
         let alg, oka = asn1::children(d, f[1]);
-        if !oka || alg.len < 1 { return k, false; }
+        if !oka || alg.len < 1 { return k, ERR_MALFORMED; }
         // SLH-DSA's privateKey holds the 4n key bytes themselves (RFC 9909),
         // no inner encoding. PK.root is taken as it is: checking it against
         // the seeds would cost a key generation (bignum::slhdsa_check_key).
         let slh = x509_detail::slhdsa_set_of_oid(d, alg[0]);
         if slh != 0 {
             let raw = d[f[2].off..f[2].end];
-            if alg.len != 1 || raw.len != bignum::slhdsa_sk_len(slh) { return k, false; }
+            if alg.len != 1 || raw.len != bignum::slhdsa_sk_len(slh) { return k, ERR_MALFORMED; }
             k.slh.append(raw);
             k.kind = slhdsa_kind(slh);
-            return k, true;
+            return k, OK;
         }
         let inner, oki = asn1::read(d, f[2].off, f[2].end);
-        if !oki || inner.end != f[2].end { return k, false; }
+        if !oki || inner.end != f[2].end { return k, ERR_MALFORMED; }
         if asn1::oid_is(d, alg[0], "1.2.840.113549.1.1.1") {
-            if alg.len != 2 || !asn1::read_null(d, alg[1]) { return k, false; }
+            if alg.len != 2 || !asn1::read_null(d, alg[1]) { return k, ERR_MALFORMED; }
             let okr = x509_detail::parse_rsa_private(k, d, inner);
-            return k, okr;
+            return k, if okr { OK } else { ERR_MALFORMED };
         }
         if asn1::oid_is(d, alg[0], "1.3.101.112") {
             let seed, okseed = asn1::read_octets(d, inner);
-            if alg.len != 1 || !okseed || seed.len != 32 { return k, false; }
+            if alg.len != 1 || !okseed || seed.len != 32 { return k, ERR_MALFORMED; }
             for i in 32 { k.seed[i] = seed[i]; }
             k.kind = KEY_ED25519;
-            return k, true;
+            return k, OK;
         }
         if asn1::oid_is(d, alg[0], "1.3.101.113") || asn1::oid_is(d, alg[0], "1.3.101.111") {
             let ed = asn1::oid_is(d, alg[0], "1.3.101.113");
             let raw, okraw = asn1::read_octets(d, inner);
-            if alg.len != 1 || !okraw || raw.len != (if ed { 57 } else { 56 }) { return k, false; }
+            if alg.len != 1 || !okraw || raw.len != (if ed { 57 } else { 56 }) { return k, ERR_MALFORMED; }
             k.key448.append(raw);
             k.kind = if ed { KEY_ED448 } else { KEY_X448 };
-            return k, true;
+            return k, OK;
         }
         let kem = x509_detail::mlkem_k_of_oid(d, alg[0]);
         if kem != 0 {
-            if alg.len != 1 { return k, false; }
+            if alg.len != 1 { return k, ERR_MALFORMED; }
             let okk = x509_detail::parse_mlkem_private(k, d, inner, kem);
-            return k, okk;
+            return k, if okk { OK } else { ERR_MALFORMED };
         }
         let set = x509_detail::mldsa_set_of_oid(d, alg[0]);
         if set != 0 {
-            if alg.len != 1 { return k, false; }
+            if alg.len != 1 { return k, ERR_MALFORMED; }
             let okm = x509_detail::parse_mldsa_private(k, d, inner, set);
-            return k, okm;
+            return k, if okm { OK } else { ERR_MALFORMED };
         }
         if asn1::oid_is(d, alg[0], "1.2.840.10040.4.1") {
-            if alg.len != 2 { return k, false; }
+            if alg.len != 2 { return k, ERR_MALFORMED; }
             let p, q, g, okp = x509_detail::dss_parms(d, alg[1]);
             let x, okx = asn1::read_uint(d, inner);
-            if !okp || !okx { return k, false; }
+            if !okp || !okx { return k, ERR_MALFORMED; }
             let okd = dsa_private(k, p, q, g, x);
-            return k, okd;
+            return k, if okd { OK } else { ERR_MALFORMED };
         }
         if asn1::oid_is(d, alg[0], "1.2.840.10045.2.1") && alg.len == 2 {
             let curve = x509_detail::ec_named_curve(d, alg[1]);
-            if curve == KEY_UNKNOWN { return k, false; }
+            if curve == KEY_UNKNOWN { return k, ERR_UNSUPPORTED_ALGORITHM; }
             let oke = x509_detail::parse_ec_private(k, d, inner, curve);
-            return k, oke;
+            return k, if oke { OK } else { ERR_MALFORMED };
         }
-        return k, false;
+        return k, ERR_UNSUPPORTED_ALGORITHM;
     }
-    if f.len == 9 { let okr = x509_detail::parse_rsa_private(k, d, top); return k, okr; }
-    if f.len == 6 { let okd = x509_detail::parse_dsa_legacy(k, d, f); return k, okd; }
-    if f[1].tag == asn1::OCTET_STRING { let oke = x509_detail::parse_ec_private(k, d, top, KEY_UNKNOWN); return k, oke; }
-    return k, false;
+    if f.len == 9 { let okr = x509_detail::parse_rsa_private(k, d, top); return k, if okr { OK } else { ERR_MALFORMED }; }
+    if f.len == 6 { let okd = x509_detail::parse_dsa_legacy(k, d, f); return k, if okd { OK } else { ERR_MALFORMED }; }
+    if f[1].tag == asn1::OCTET_STRING { let oke = x509_detail::parse_ec_private(k, d, top, KEY_UNKNOWN); return k, if oke { OK } else { ERR_MALFORMED }; }
+    return k, ERR_MALFORMED;
 }
 
 // The first private key in a PEM text ("PRIVATE KEY", "EC PRIVATE KEY",
-// "RSA PRIVATE KEY" or "DSA PRIVATE KEY").
-fn parse_private_key_pem(text: const u8[:]) -> PrivateKey, bool {
+// "RSA PRIVATE KEY" or "DSA PRIVATE KEY"), and OK; else the error of the
+// last block that held one, or ERR_MALFORMED.
+fn parse_private_key_pem(text: const u8[:]) -> PrivateKey, i64 {
     let ders, ok = asn1::pem_decode(text, "");
+    var e = ERR_MALFORMED;
     for d in ders {
-        let k, okk = parse_private_key(d);
-        if okk { return k, true; }
+        let k, ek = parse_private_key(d);
+        if ek == OK { return k, OK; }
+        e = ek;
     }
-    return empty_key(), false;
+    return empty_key(), e;
 }
 
 // --- Marshalling ------------------------------------------------------------

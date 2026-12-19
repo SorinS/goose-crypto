@@ -45,10 +45,12 @@ let ERR_TOO_MANY_SIGNATURES: i64 = 19;
 let ERR_CMS_NOT_RECIPIENT: i64 = 20;     // no RecipientInfo names the certificate (x509.cms_env)
 let ERR_CMS_DECRYPT: i64 = 21;           // the key or the content does not decrypt (x509.cms_env)
 let ERR_TOO_MANY_CANDIDATES: i64 = 22;   // path building: too many issuers of one name, or tried (x509.verify)
+let ERR_BAD_PASSWORD: i64 = 23;          // a PKCS #12 file's MAC or padding under a wrong password (x509.pkcs12)
+let ERR_KEY_MISMATCH: i64 = 24;          // a key that is not the certificate's (x509.create)
 
 fn error_text(e: i64) -> const u8[:] {
     if e == OK { return "ok"; }
-    if e == ERR_MALFORMED { return "malformed certificate"; }
+    if e == ERR_MALFORMED { return "malformed"; }
     if e == ERR_UNSUPPORTED_ALGORITHM { return "unsupported algorithm"; }
     if e == ERR_BAD_SIGNATURE { return "bad signature"; }
     if e == ERR_EXPIRED { return "expired"; }
@@ -70,6 +72,8 @@ fn error_text(e: i64) -> const u8[:] {
     if e == ERR_CMS_NOT_RECIPIENT { return "not a recipient of the message"; }
     if e == ERR_CMS_DECRYPT { return "does not decrypt"; }
     if e == ERR_TOO_MANY_CANDIDATES { return "too many candidate issuers building the chain"; }
+    if e == ERR_BAD_PASSWORD { return "wrong password"; }
+    if e == ERR_KEY_MISMATCH { return "the key is not the certificate's"; }
     return "unknown error";
 }
 
@@ -962,7 +966,7 @@ fn rsa_public_key(c: const Cert&) -> bignum::RsaPublicKey, bool {
 
 // Verifies sig over msg with the key of `key_cert`, by algorithm alg with
 // hash h (and PSS salt length).
-fn verify_with(key_cert: const Cert&, alg: i64, h: i64, salt: i64, msg: const u8[:], sig: const u8[:]) -> i64 {
+fn verify(key_cert: const Cert&, alg: i64, h: i64, salt: i64, msg: const u8[:], sig: const u8[:]) -> i64 {
     let d = key_cert.der[..];
     let kb, okk = key_bytes(d, key_cert.key);
     if !okk { return ERR_MALFORMED; }
@@ -1029,7 +1033,7 @@ fn check_signature(c: const Cert&, issuer: const Cert&) -> i64 {
     let d = c.der[..];
     let sig, ok = key_bytes(d, c.sig);
     if !ok { return ERR_MALFORMED; }
-    return verify_with(issuer, c.sig_alg, c.sig_hash, c.pss_salt, d[c.tbs.start..c.tbs.end], sig);
+    return verify(issuer, c.sig_alg, c.sig_hash, c.pss_salt, d[c.tbs.start..c.tbs.end], sig);
 }
 
 // TLS 1.3 SignatureScheme values (RFC 8446 §4.2.3).
@@ -1059,41 +1063,41 @@ fn mldsa_scheme(set: i64) -> u16 { if set == 44 { SCHEME_MLDSA44 } else if set =
 // Verifies a TLS signature (CertificateVerify, say) made with c's key
 // under a SignatureScheme. ECDSA schemes bind the curve, as TLS 1.3 does.
 fn verify_scheme(c: const Cert&, scheme: u16, msg: const u8[:], sig: const u8[:]) -> i64 {
-    if scheme == SCHEME_RSA_PKCS1_SHA256 { return verify_with(c, SIG_RSA_PKCS1, 256, 0, msg, sig); }
-    if scheme == SCHEME_RSA_PKCS1_SHA384 { return verify_with(c, SIG_RSA_PKCS1, 384, 0, msg, sig); }
-    if scheme == SCHEME_RSA_PKCS1_SHA512 { return verify_with(c, SIG_RSA_PKCS1, 512, 0, msg, sig); }
-    if scheme == SCHEME_RSA_PSS_RSAE_SHA256 { return verify_with(c, SIG_RSA_PSS, 256, 32, msg, sig); }
-    if scheme == SCHEME_RSA_PSS_RSAE_SHA384 { return verify_with(c, SIG_RSA_PSS, 384, 48, msg, sig); }
-    if scheme == SCHEME_RSA_PSS_RSAE_SHA512 { return verify_with(c, SIG_RSA_PSS, 512, 64, msg, sig); }
+    if scheme == SCHEME_RSA_PKCS1_SHA256 { return verify(c, SIG_RSA_PKCS1, 256, 0, msg, sig); }
+    if scheme == SCHEME_RSA_PKCS1_SHA384 { return verify(c, SIG_RSA_PKCS1, 384, 0, msg, sig); }
+    if scheme == SCHEME_RSA_PKCS1_SHA512 { return verify(c, SIG_RSA_PKCS1, 512, 0, msg, sig); }
+    if scheme == SCHEME_RSA_PSS_RSAE_SHA256 { return verify(c, SIG_RSA_PSS, 256, 32, msg, sig); }
+    if scheme == SCHEME_RSA_PSS_RSAE_SHA384 { return verify(c, SIG_RSA_PSS, 384, 48, msg, sig); }
+    if scheme == SCHEME_RSA_PSS_RSAE_SHA512 { return verify(c, SIG_RSA_PSS, 512, 64, msg, sig); }
     if scheme == SCHEME_ECDSA_SECP256R1_SHA256 {
         if c.key_type != KEY_EC_P256 { return ERR_BAD_SIGNATURE; }
-        return verify_with(c, SIG_ECDSA, 256, 0, msg, sig);
+        return verify(c, SIG_ECDSA, 256, 0, msg, sig);
     }
     if scheme == SCHEME_ECDSA_SECP384R1_SHA384 {
         if c.key_type != KEY_EC_P384 { return ERR_BAD_SIGNATURE; }
-        return verify_with(c, SIG_ECDSA, 384, 0, msg, sig);
+        return verify(c, SIG_ECDSA, 384, 0, msg, sig);
     }
     if scheme == SCHEME_ECDSA_SECP521R1_SHA512 {
         if c.key_type != KEY_EC_P521 { return ERR_BAD_SIGNATURE; }
-        return verify_with(c, SIG_ECDSA, 512, 0, msg, sig);
+        return verify(c, SIG_ECDSA, 512, 0, msg, sig);
     }
     if scheme == SCHEME_ECDSA_BRAINPOOLP256R1TLS13_SHA256 {
         if c.key_type != KEY_EC_BP256 { return ERR_BAD_SIGNATURE; }
-        return verify_with(c, SIG_ECDSA, 256, 0, msg, sig);
+        return verify(c, SIG_ECDSA, 256, 0, msg, sig);
     }
     if scheme == SCHEME_ECDSA_BRAINPOOLP384R1TLS13_SHA384 {
         if c.key_type != KEY_EC_BP384 { return ERR_BAD_SIGNATURE; }
-        return verify_with(c, SIG_ECDSA, 384, 0, msg, sig);
+        return verify(c, SIG_ECDSA, 384, 0, msg, sig);
     }
     if scheme == SCHEME_ECDSA_BRAINPOOLP512R1TLS13_SHA512 {
         if c.key_type != KEY_EC_BP512 { return ERR_BAD_SIGNATURE; }
-        return verify_with(c, SIG_ECDSA, 512, 0, msg, sig);
+        return verify(c, SIG_ECDSA, 512, 0, msg, sig);
     }
-    if scheme == SCHEME_ED25519 { return verify_with(c, SIG_ED25519, 0, 0, msg, sig); }
-    if scheme == SCHEME_ED448 { return verify_with(c, SIG_ED448, 0, 0, msg, sig); }
-    if scheme == SCHEME_MLDSA44 { return verify_with(c, SIG_MLDSA, 44, 0, msg, sig); }
-    if scheme == SCHEME_MLDSA65 { return verify_with(c, SIG_MLDSA, 65, 0, msg, sig); }
-    if scheme == SCHEME_MLDSA87 { return verify_with(c, SIG_MLDSA, 87, 0, msg, sig); }
+    if scheme == SCHEME_ED25519 { return verify(c, SIG_ED25519, 0, 0, msg, sig); }
+    if scheme == SCHEME_ED448 { return verify(c, SIG_ED448, 0, 0, msg, sig); }
+    if scheme == SCHEME_MLDSA44 { return verify(c, SIG_MLDSA, 44, 0, msg, sig); }
+    if scheme == SCHEME_MLDSA65 { return verify(c, SIG_MLDSA, 65, 0, msg, sig); }
+    if scheme == SCHEME_MLDSA87 { return verify(c, SIG_MLDSA, 87, 0, msg, sig); }
     return ERR_UNSUPPORTED_ALGORITHM;
 }
 

@@ -68,15 +68,17 @@ fn main() {
         if w.len == 0 { continue; }
         let label = w[1];
         let pw = unhex(w[2]);
-        let want_key, okw = x509::parse_private_key(unhex(w[3]));
+        let want_key, okw_e = x509::parse_private_key(unhex(w[3]));
+        let okw = okw_e == x509::OK;
         let pfx = unhex(w[5]);
         let key, certs, e = x509::pkcs12_decode(pfx, pw);
         if (label == "rsa-nomac" || label == "p256-nomac") && pw.len > 0 {
             // No MAC to hold the file to a password: refused, as in Go.
-            check("no MAC under a password", e == x509::ERR_BAD_SIGNATURE && key.len == 0 && certs.len == 0);
+            check("no MAC under a password", e == x509::ERR_BAD_PASSWORD && key.len == 0 && certs.len == 0);
             continue;
         }
-        let k, okk = x509::parse_private_key(key);
+        let k, okk_e = x509::parse_private_key(key);
+        let okk = okk_e == x509::OK;
         check(label, okw && e == x509::OK && okk && x509::marshal_pkcs8(k) == x509::marshal_pkcs8(want_key));
         // The same certificates, in either order (openssl writes the
         // leaf's bag last when it has a key id).
@@ -96,7 +98,8 @@ fn main() {
         // encryption but no MAC it shows as bad padding or a broken key,
         // or (rarely) a key that does not parse.
         if !plain || !nomac {
-            let pk2, okp2 = x509::parse_private_key(k2);
+            let pk2, okp2_e = x509::parse_private_key(k2);
+            let okp2 = okp2_e == x509::OK;
             check("wrong password", e2 != x509::OK || (nomac && !okp2) || plain);
         }
         var bad: u8[>..] = [];
@@ -109,11 +112,12 @@ fn main() {
         if okk {
             let again, ee = x509::pkcs12_encode(key, want, pw, 16);
             let k4, c4, e4 = x509::pkcs12_decode(again, pw);
-            let kk4, okk4 = x509::parse_private_key(k4);
+            let kk4, okk4_e = x509::parse_private_key(k4);
+            let okk4 = okk4_e == x509::OK;
             check("encoded and read back", ee == x509::OK && e4 == x509::OK && okk4 &&
                   x509::marshal_pkcs8(kk4) == x509::marshal_pkcs8(k) && c4 == want);
             let k5, c5, e5 = x509::pkcs12_decode(again, wrong);
-            check("encoded: a wrong password refused", e5 == x509::ERR_BAD_SIGNATURE);
+            check("encoded: a wrong password refused", e5 == x509::ERR_BAD_PASSWORD);
         }
     }
     let lone, el = x509::pkcs12_encode("", "", "pw", 16);

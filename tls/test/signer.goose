@@ -63,7 +63,8 @@ fn run(kind: const u8[:], client_kind: const u8[:], max_version: u16, fail_serve
     check(str(kind, ": server_config from the chain alone"), oks && x509::is_external(sc.key));
     sc.now = NOW;
     sc.max_version = max_version;
-    let server_real, okr = x509::parse_private_key(field("server", kind, 3));
+    let server_real, okr_e = x509::parse_private_key(field("server", kind, 3));
+    let okr = okr_e == x509::OK;
     check("the real key", okr);
     var cc = tls::client_config("example.com", field("root", "", 2));
     cc.now = NOW;
@@ -74,7 +75,8 @@ fn run(kind: const u8[:], client_kind: const u8[:], max_version: u16, fail_serve
         check("client CA", x509::pool_add(sc.client_cas, field("clientca", "", 2)));
         check(str(client_kind, ": client certificate from the chain alone"),
               tls::set_client_certificate(cc, field("client", client_kind, 2)) && x509::is_external(cc.cert_key));
-        let k, okc = x509::parse_private_key(field("client", client_kind, 3));
+        let k, okc_e = x509::parse_private_key(field("client", client_kind, 3));
+        let okc = okc_e == x509::OK;
         client_real = k;
     }
 

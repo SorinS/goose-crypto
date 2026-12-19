@@ -469,8 +469,8 @@ fn parse_private_key(text: const u8[:], passphrase: const u8[:] = "") -> Private
         let ders, okd = asn1::pem_decode(text, label);
         if okd && ders.len == 1 {
             for der in ders {
-                let key, okk = x509::parse_private_key(der);
-                if !okk { return none, KEY_MALFORMED; }
+                let key, ek = x509::parse_private_key(der);
+                if ek != x509::OK { return none, KEY_MALFORMED; }
                 let k, okp = private_key(key);
                 return k, if okp { KEY_OK } else { KEY_UNSUPPORTED };
             }

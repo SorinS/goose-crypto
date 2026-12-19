@@ -114,7 +114,7 @@ fn verify12(leaf: const x509::Cert&, s: u16, msg: const u8[:], sig: const u8[:])
     if !scheme_fits12(leaf.key_type, s) { return false; }
     if s == x509::SCHEME_ECDSA_SECP256R1_SHA256 || s == x509::SCHEME_ECDSA_SECP384R1_SHA384 || s == x509::SCHEME_ECDSA_SECP521R1_SHA512 {
         let h = if s == x509::SCHEME_ECDSA_SECP256R1_SHA256 { 256 } else if s == x509::SCHEME_ECDSA_SECP384R1_SHA384 { 384 } else { 512 };
-        return x509::verify_with(leaf, x509::SIG_ECDSA, h, 0, msg, sig) == x509::OK;
+        return x509::verify(leaf, x509::SIG_ECDSA, h, 0, msg, sig) == x509::OK;
     }
     return x509::verify_scheme(leaf, s, msg, sig) == x509::OK;
 }

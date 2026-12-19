@@ -360,7 +360,8 @@ fn x509_detail::pick_alg(t_alg: i64, t_hash: i64, key: const x509::PrivateKey&) 
 // A certificate for the public key `spki` (SubjectPublicKeyInfo DER),
 // issued by `issuer` (empty for self-signed) with `issuer_key`, which for
 // a self-signed certificate is the subject's own. OK, or why not:
-// ERR_KEY_USAGE when the issuer may not sign certificates, ERR_MALFORMED
+// ERR_NOT_CA or ERR_KEY_USAGE when the issuer may not sign certificates,
+// ERR_KEY_MISMATCH when issuer_key is not its key, ERR_MALFORMED
 // for a template or key that will not encode, ERR_UNSUPPORTED_ALGORITHM
 // when the key cannot sign with the algorithm asked for.
 fn create_certificate(t: const Template&, spki: const u8[:], issuer_der: const u8[:],
@@ -382,14 +383,15 @@ fn create_certificate<F>(t: const Template&, spki: const u8[:], issuer_der: cons
         if !okk { return none, ERR_MALFORMED; }
         issuer_kid = copy(kid);
         // The key must be the subject's own.
-        if marshal_public_key(issuer_key) != spki { return none, ERR_BAD_SIGNATURE; }
+        if marshal_public_key(issuer_key) != spki { return none, ERR_KEY_MISMATCH; }
     } else {
         let ic, e = parse(issuer_der);
         if e != OK { return none, e; }
-        if !ic.is_ca || (ic.has_key_usage && ic.key_usage & KU_KEY_CERT_SIGN == 0) { return none, ERR_KEY_USAGE; }
+        if !ic.is_ca { return none, ERR_NOT_CA; }
+        if ic.has_key_usage && ic.key_usage & KU_KEY_CERT_SIGN == 0 { return none, ERR_KEY_USAGE; }
         issuer_name.append(ic.der[ic.subject.start..ic.subject.end]);
         if ic.ski.end > ic.ski.off { issuer_kid.append(ic.der[ic.ski.off..ic.ski.end]); }
-        if marshal_public_key(issuer_key) != ic.der[ic.spki.start..ic.spki.end] { return none, ERR_BAD_SIGNATURE; }
+        if marshal_public_key(issuer_key) != ic.der[ic.spki.start..ic.spki.end] { return none, ERR_KEY_MISMATCH; }
     }
     var serial: u8[>..] = [];
     serial.append(t.serial);
@@ -567,7 +569,7 @@ fn csr_attribute(r: const Csr&, oid: const u8[:]) -> asn1::Tlv, i64 {
 
 // Whether the request is signed by the key it carries (CheckSignature).
 fn check_csr(r: const Csr&) -> i64 {
-    // verify_with takes a Cert; a stand-in holding the request's key does.
+    // verify takes a Cert; a stand-in holding the request's key does.
     var holder = empty_cert();
     holder.der.append(r.der);
     holder.key_type = r.key_type;
@@ -577,7 +579,7 @@ fn check_csr(r: const Csr&) -> i64 {
     let sig, ok = key_bytes(d, r.sig);
     if !ok { return ERR_MALFORMED; }
     if r.sig_alg == SIG_UNKNOWN { return ERR_UNSUPPORTED_ALGORITHM; }
-    return verify_with(holder, r.sig_alg, r.sig_hash, r.pss_salt, d[r.info.start..r.info.end], sig);
+    return verify(holder, r.sig_alg, r.sig_hash, r.pss_salt, d[r.info.start..r.info.end], sig);
 }
 
 fn csr_dns_names(r: const Csr&) -> u8[][>..] {
@@ -608,7 +610,7 @@ fn create_crl<F>(issuer_der: const u8[:], key: const PrivateKey&, entries: const
     let ic, e = parse(issuer_der);
     if e != OK { return none, e; }
     if ic.has_key_usage && ic.key_usage & KU_CRL_SIGN == 0 { return none, ERR_KEY_USAGE; }
-    if marshal_public_key(key) != ic.der[ic.spki.start..ic.spki.end] { return none, ERR_BAD_SIGNATURE; }
+    if marshal_public_key(key) != ic.der[ic.spki.start..ic.spki.end] { return none, ERR_KEY_MISMATCH; }
     let alg, h = default_sig(key.kind);
     if !sig_fits_key(key.kind, alg, h) { return none, ERR_UNSUPPORTED_ALGORITHM; }
     let alg_id = sig_alg_id(alg, h);

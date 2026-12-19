@@ -32,7 +32,8 @@ fn main() {
     // The key comes out as PKCS #8 DER, the certificates as DER back to back.
     let key_der, certs, e = x509::pkcs12_decode(pfx, password);
     guard e == x509::OK else { print("pkcs12: ", x509::error_text(e)); exit(1); }
-    let key, okk = x509::parse_private_key(key_der);
+    let key, okk_e = x509::parse_private_key(key_der);
+    let okk = okk_e == x509::OK;
     guard okk else { print("pkcs12: the key does not parse"); exit(1); }
     print("private key: kind ", key.kind, ", ", key_der.len, " bytes of PKCS #8");
 
@@ -57,18 +58,18 @@ fn main() {
     // Prove the pair works: sign with the key, verify with the certificate.
     let alg, h = x509::default_sig(key.kind);
     let sig, oks = x509::sign(key, alg, h, "proof of possession");
-    guard oks && x509::verify_with(leaf, alg, h, 0, "proof of possession", sig) == x509::OK else {
+    guard oks && x509::verify(leaf, alg, h, 0, "proof of possession", sig) == x509::OK else {
         print("pkcs12: the key does not match its certificate");
         exit(1);
     }
     print("key matches ", x509::subject_text(leaf), "; ", n, " certificates in all");
 
-    // A wrong password fails the MAC check: ERR_BAD_SIGNATURE.
+    // A wrong password fails the MAC check: ERR_BAD_PASSWORD.
     var wrong: u8[>..] = [];
     wrong.append(password);
     wrong.push('!');
     let k2, c2, e2 = x509::pkcs12_decode(pfx, wrong);
-    guard e2 != x509::OK else { print("pkcs12: a wrong password was taken"); exit(1); }
+    guard e2 == x509::ERR_BAD_PASSWORD else { print("pkcs12: a wrong password was taken"); exit(1); }
     print("wrong password: ", x509::error_text(e2));
 
     // Written again under a new password, and read back.

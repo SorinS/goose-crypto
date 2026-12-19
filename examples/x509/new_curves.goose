@@ -70,7 +70,8 @@ fn main() {
             print("wrote ", a[1], "/", files[i]);
         }
     }
-    let k2, okk = x509::parse_private_key_pem(key_pem);
+    let k2, okk_e = x509::parse_private_key_pem(key_pem);
+    let okk = okk_e == x509::OK;
     guard okk && k2.kind == x509::KEY_ED448 && k2.key448 == srv_key.key448 else { fail("PKCS #8 read back"); }
     let srv, ep = x509::parse(srv_der);
     guard ep == x509::OK && srv.sig_alg == x509::SIG_ECDSA && srv.sig_hash == 384 && srv.key_type == x509::KEY_ED448 else {

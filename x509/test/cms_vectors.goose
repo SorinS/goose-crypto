@@ -51,7 +51,8 @@ fn oid_text(der: const u8[:], t: asn1::Tlv) -> u8[>..] {
 // Signs with a key every way it can, verifies, and refuses a changed byte.
 fn round_trip(name: const u8[:], cert_der: const u8[:], key_der: const u8[:]) {
     let cert, e = x509::parse(cert_der);
-    let key, ok = x509::parse_private_key(key_der);
+    let key, ok_e = x509::parse_private_key(key_der);
+    let ok = ok_e == x509::OK;
     check("key parses", e == x509::OK && ok);
     let content = "AuthPack, say";
     var hs: i64[3] = [256, 384, 512];

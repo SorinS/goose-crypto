@@ -80,7 +80,7 @@ fn main() {
     var bt, okb = x509::template("CN=evil.example.com", now, now + DAY);
     let other = x509::generate_key(x509::KEY_EC_P256);
     let bogus, eb = x509::create_certificate(bt, x509::marshal_public_key(other), leaf, leaf_key);
-    guard eb == x509::ERR_KEY_USAGE else { fail("a leaf issued a certificate", eb); }
+    guard eb == x509::ERR_NOT_CA else { fail("a leaf issued a certificate", eb); }
 
     // What a server loads: its chain (leaf first) and its key.
     let a = args();

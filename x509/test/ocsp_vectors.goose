@@ -87,7 +87,8 @@ fn delegated_result(ca: const x509::Cert&, leaf: const x509::Cert&, rc: const x5
 }
 
 fn delegated_validity(ca: const x509::Cert&, now: i64) {
-    let ca_key, okk = x509::parse_private_key(field("key", "ca"));
+    let ca_key, okk_e = x509::parse_private_key(field("key", "ca"));
+    let okk = okk_e == x509::OK;
     assert(okk);
     let leaf = load("leaf");
     let rc, rk = responder_cert(ca, ca_key, now - 86400, now + 86400, x509::KU_DIGITAL_SIGNATURE);
@@ -176,7 +177,8 @@ fn with_ext(der: const u8[:], single: bool, critical: bool) -> u8[>..] {
 }
 
 fn critical_extensions(ca: const x509::Cert&, now: i64) {
-    let ca_key, okk = x509::parse_private_key(field("key", "ca"));
+    let ca_key, okk_e = x509::parse_private_key(field("key", "ca"));
+    let okk = okk_e == x509::OK;
     let leaf = load("leaf");
     var t = x509::ocsp_template(x509::OCSP_STATUS_GOOD, leaf.der[leaf.serial.off..leaf.serial.end], now);
     let der, e = x509::ocsp_create_response(ca, ca, ca_key, t, now, false);
@@ -201,7 +203,8 @@ fn main() {
             let h = num(w[1]);
             let der = unhex(w[2]);
             check("request", x509::ocsp_create_request(leaf, ca, h) == der);
-            let id, ok = x509::ocsp_parse_request(der);
+            let id, ok_e = x509::ocsp_parse_request(der);
+            let ok = ok_e == x509::OK;
             let want = x509_detail::ocsp_cert_id(leaf, ca, h);
             check("parse request", ok && id.hash == h && id.name_hash == want.name_hash && id.key_hash == want.key_hash &&
                   id.serial == want.serial);
@@ -247,7 +250,8 @@ fn main() {
             // deterministic (RSA PKCS #1 v1.5; not Go's random ECDSA).
             if signer != "noeku" {
                 let responder = load(signer);
-                let key, okk = x509::parse_private_key(field("key", signer));
+                let key, okk_e = x509::parse_private_key(field("key", signer));
+                let okk = okk_e == x509::OK;
                 var t = x509::ocsp_template(status, about.der[about.serial.off..about.serial.end], num(w[6]));
                 t.hash = num(w[5]);
                 t.next_update = num(w[7]);
@@ -268,7 +272,8 @@ fn main() {
     }
     let junk, ej = x509::ocsp_parse_response("\x30\x03\x0a\x01\x07");
     check("status 7", ej == x509::ERR_MALFORMED);
-    let id, okr = x509::ocsp_parse_request("\x30\x00");
+    let id, okr_e = x509::ocsp_parse_request("\x30\x00");
+    let okr = okr_e == x509::OK;
     check("empty request", !okr);
     delegated_validity(ca, now);
     critical_extensions(ca, now);

@@ -31,7 +31,8 @@ fn main() {
         let w = words(line);
         if w.len == 0 || w[0] != "key" { continue; }
         let cert, e = x509::parse(unhex(w[2]));
-        let key, ok = x509::parse_private_key(unhex(w[3]));
+        let key, ok_e = x509::parse_private_key(unhex(w[3]));
+        let ok = ok_e == x509::OK;
         assert(e == x509::OK && ok);
         var hs: i64[3] = [256, 384, 512];
         for h in hs {

@@ -35,7 +35,8 @@ fn issue(subject: const u8[:], eku: u32, ca: const u8[:], ca_key: const x509::Pr
 // The responder's side: read the request, look the serial up, answer.
 fn respond(req: const u8[:], revoked_serial: const u8[:], ca: const x509::Cert&, signer: const x509::Cert&,
            key: const x509::PrivateKey&, now: i64) -> u8[>..] {
-    let id, ok = x509::ocsp_parse_request(req);
+    let id, ok_e = x509::ocsp_parse_request(req);
+    let ok = ok_e == x509::OK;
     if !ok { return x509::ocsp_error_response(x509::OCSP_RESP_MALFORMED_REQUEST); }
     var t = x509::ocsp_template(x509::OCSP_STATUS_GOOD, id.serial, now - 60);
     t.next_update = now + DAY;

@@ -123,34 +123,35 @@ fn ocsp_create_request(c: const Cert&, issuer: const Cert&, h: i64 = 160) -> u8[
     return out;
 }
 
-// ParseRequest: the first certificate a request asks about; false if it
-// is malformed or asks about none.
-fn ocsp_parse_request(der: const u8[:]) -> OcspCertId, bool {
+// ParseRequest: the first certificate a request asks about, and OK;
+// ERR_MALFORMED if it is malformed or asks about none.
+fn ocsp_parse_request(der: const u8[:]) -> OcspCertId, i64 {
     var none = OcspCertId { hash: 0, name_hash: [], key_hash: [], serial: [] };
     let top, ok = asn1::parse(der);
     let parts, okp = asn1::children_of(der, top, asn1::SEQUENCE);
-    if !ok || !okp || parts.len < 1 || parts.len > 2 { return none, false; }
-    if parts.len == 2 && parts[1].tag != asn1::ctx(0, true) { return none, false; }
+    if !ok || !okp || parts.len < 1 || parts.len > 2 { return none, ERR_MALFORMED; }
+    if parts.len == 2 && parts[1].tag != asn1::ctx(0, true) { return none, ERR_MALFORMED; }
     let fs, okt = asn1::children_of(der, parts[0], asn1::SEQUENCE);
-    if !okt { return none, false; }
+    if !okt { return none, ERR_MALFORMED; }
     // [0] version, [1] requestorName, requestList, [2] extensions.
     var i = 0;
     if i < fs.len && fs[i].tag == asn1::ctx(0, true) {
         let v, okv = asn1::explicit(der, fs[i]);
         let n, okn = asn1::read_i64(der, v);
-        if !okv || !okn || n != 0 { return none, false; }
+        if !okv || !okn || n != 0 { return none, ERR_MALFORMED; }
         i++;
     }
     if i < fs.len && fs[i].tag == asn1::ctx(1, true) { i++; }
-    if i >= fs.len { return none, false; }
+    if i >= fs.len { return none, ERR_MALFORMED; }
     let reqs, okr = asn1::children_of(der, fs[i], asn1::SEQUENCE);
-    if !okr || reqs.len == 0 { return none, false; }
+    if !okr || reqs.len == 0 { return none, ERR_MALFORMED; }
     i++;
     if i < fs.len && fs[i].tag == asn1::ctx(2, true) { i++; }
-    if i != fs.len { return none, false; }
+    if i != fs.len { return none, ERR_MALFORMED; }
     let rf, okf = asn1::children_of(der, reqs[0], asn1::SEQUENCE);
-    if !okf || rf.len < 1 || rf.len > 2 { return none, false; }
-    return x509_detail::ocsp_read_cert_id(der, rf[0]);
+    if !okf || rf.len < 1 || rf.len > 2 { return none, ERR_MALFORMED; }
+    let id, okid = x509_detail::ocsp_read_cert_id(der, rf[0]);
+    return id, if okid { OK } else { ERR_MALFORMED };
 }
 
 // --- Responses --------------------------------------------------------------------
@@ -330,7 +331,7 @@ fn ocsp_signed_by(r: const OcspResponse&, key_cert: const Cert&) -> i64 {
     let sig, ok = key_bytes(d, r.sig);
     if !ok { return ERR_MALFORMED; }
     if r.sig_alg == SIG_UNKNOWN { return ERR_UNSUPPORTED_ALGORITHM; }
-    return verify_with(key_cert, r.sig_alg, r.sig_hash, r.pss_salt, d[r.tbs.start..r.tbs.end], sig);
+    return verify(key_cert, r.sig_alg, r.sig_hash, r.pss_salt, d[r.tbs.start..r.tbs.end], sig);
 }
 
 // Whether a response's ResponderID names certificate c: its subject
@@ -357,13 +358,13 @@ fn ocsp_names(r: const OcspResponse&, c: const Cert&) -> bool {
 // keyUsage, and be the one the ResponderID names (RFC 6960 §4.2.2.2);
 // signed by the issuer, the ResponderID must name the issuer.
 // Then OK for good, ERR_REVOKED, or ERR_REVOCATION_UNKNOWN for unknown.
-fn ocsp_check_response(r: const OcspResponse&, c: const Cert&, issuer: const Cert&, now: i64 = 0) -> i64 {
+fn ocsp_check_response(r: const OcspResponse&, c: const Cert&, issuer: const Cert&, now: i64) -> i64 {
     if r.response_status != OCSP_RESP_SUCCESS { return ERR_REVOCATION_UNKNOWN; }
     let want = x509_detail::ocsp_cert_id(c, issuer, r.id.hash);
     if want.name_hash != r.id.name_hash || want.key_hash != r.id.key_hash || want.serial != r.id.serial {
         return ERR_UNKNOWN_ISSUER;
     }
-    let t = if now == 0 { time_ns() / 1000000000 } else { now };
+    let t = now;
     let direct = ocsp_signed_by(r, issuer);
     // Signed by the issuer, the ResponderID must name the issuer (RFC 6960
     // §4.2.2.3): who signed is who the response says it is.

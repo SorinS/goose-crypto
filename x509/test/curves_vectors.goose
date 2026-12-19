@@ -74,7 +74,8 @@ fn cert_of(name: const u8[:]) -> x509::Cert {
 }
 
 fn key_of(name: const u8[:]) -> x509::PrivateKey {
-    let k, ok = x509::parse_private_key(field("key", name, 2));
+    let k, ok_e = x509::parse_private_key(field("key", name, 2));
+    let ok = ok_e == x509::OK;
     assert(ok);
     return k;
 }
@@ -115,8 +116,8 @@ fn sign_checks(label: const u8[:], k: const x509::PrivateKey&) {
     let msg = "a message to sign";
     let sig, oksig = x509::sign(k, a, h, msg);
     check(str(label, " signs"), oksig);
-    check(str(label, " signature verifies"), x509::verify_with(c, a, h, 0, msg, sig) == x509::OK);
-    check(str(label, " other message refused"), x509::verify_with(c, a, h, 0, "another", sig) != x509::OK);
+    check(str(label, " signature verifies"), x509::verify(c, a, h, 0, msg, sig) == x509::OK);
+    check(str(label, " other message refused"), x509::verify(c, a, h, 0, "another", sig) != x509::OK);
     if a == x509::SIG_ECDSA {
         // TLS 1.3's ECDSA schemes name the NIST curve: a brainpool key is none of them.
         check(str(label, " NIST scheme refused"), x509::verify_scheme(c, x509::SCHEME_ECDSA_SECP256R1_SHA256, msg, sig) != x509::OK &&
@@ -146,11 +147,13 @@ fn key_lines() {
         if w[0] == "eckey" {
             let pkcs8 = unhex(w[2]);
             let sec1 = unhex(w[3]);
-            let k, ok = x509::parse_private_key(pkcs8);
+            let k, ok_e = x509::parse_private_key(pkcs8);
+            let ok = ok_e == x509::OK;
             check(str(label, " PKCS #8 parses"), ok && k.kind == kind_of(w[1]) && x509::is_ec(k.kind) && x509::is_brainpool(k.kind));
             check(str(label, " PKCS #8 back"), x509::marshal_pkcs8(k) == pkcs8);
             check(str(label, " SPKI"), x509::marshal_public_key(k) == unhex(w[4]));
-            let ks, oks = x509::parse_private_key(sec1);
+            let ks, oks_e = x509::parse_private_key(sec1);
+            let oks = oks_e == x509::OK;
             check(str(label, " SEC 1 parses"), oks && ks.kind == k.kind && ks.ec_sk == k.ec_sk);
             check(str(label, " SEC 1 back"), x509::marshal_sec1(k) == sec1);
             let spki_der = unhex(w[4]);
@@ -160,12 +163,14 @@ fn key_lines() {
             sign_checks(label, k);
         } else if w[0] == "okpkey" {
             let pkcs8 = unhex(w[2]);
-            let k, ok = x509::parse_private_key(pkcs8);
+            let k, ok_e = x509::parse_private_key(pkcs8);
+            let ok = ok_e == x509::OK;
             let kind = kind_of(w[1]);
             check(str(label, " PKCS #8 parses"), ok && k.kind == kind && k.key448.len == (if kind == x509::KEY_ED448 { 57 } else { 56 }));
             check(str(label, " PKCS #8 back"), x509::marshal_pkcs8(k) == pkcs8);
             check(str(label, " SPKI"), x509::marshal_public_key(k) == unhex(w[3]));
-            let kv, okv = x509::parse_private_key(unhex(w[4]));
+            let kv, okv_e = x509::parse_private_key(unhex(w[4]));
+            let okv = okv_e == x509::OK;
             check(str(label, " v2 with public key parses"), okv && kv.kind == kind && kv.key448 == k.key448);
             // A key a byte short, and one under the other curve's OID, are refused.
             var short: u8[>..] = [];
@@ -174,12 +179,14 @@ fn key_lines() {
             short[short.len - k.key448.len - 3] -= 1;      // the outer OCTET STRING
             short[short.len - k.key448.len - 1] -= 1;      // the inner one
             short.pop();
-            let ks, okshort = x509::parse_private_key(short);
+            let ks, okshort_e = x509::parse_private_key(short);
+            let okshort = okshort_e == x509::OK;
             check(str(label, " short key refused"), !okshort);
             var other: u8[>..] = [];
             other.append(pkcs8);
             other[11] = if kind == x509::KEY_ED448 { 0x6f } else { 0x71 };   // 1.3.101.113 <-> .111
-            let ko, okother = x509::parse_private_key(other);
+            let ko, okother_e = x509::parse_private_key(other);
+            let okother = okother_e == x509::OK;
             check(str(label, " other curve's OID refused"), !okother);
             if kind == x509::KEY_ED448 { sign_checks(label, k); }
         }
@@ -230,7 +237,8 @@ fn pki_lines() -> i64, i64 {
         } else if w[0] == "p12" {
             let key, certs_der, e = x509::pkcs12_decode(unhex(w[3]), w[2]);
             check(str(label, " decodes"), e == x509::OK && key[..] == unhex(w[4])[..] && certs_der[..] == cert_der(w[1])[..]);
-            let k, okk = x509::parse_private_key(key);
+            let k, okk_e = x509::parse_private_key(key);
+            let okk = okk_e == x509::OK;
             check(str(label, " key parses"), okk && k.kind == cert_of(w[1]).key_type);
             let k2, c2, e2 = x509::pkcs12_decode(unhex(w[3]), "wrong");
             check(str(label, " wrong password refused"), e2 != x509::OK);
@@ -300,7 +308,8 @@ fn made_here() {
     var offs:  i64[>..]              = [0]; // leaf i is certs[offs[i]..offs[i + 1]]
     for kind in kinds {
         let k = x509::generate_key(kind);
-        let back, okb = x509::parse_private_key(x509::marshal_pkcs8(k));
+        let back, okb_e = x509::parse_private_key(x509::marshal_pkcs8(k));
+        let okb = okb_e == x509::OK;
         check("generated key round trip", okb && back.kind == kind && x509::marshal_public_key(back) == x509::marshal_public_key(k));
         var t, okt = x509::template("CN=Goose Curves Leaf,O=Goose", NOW - 3600, NOW + 86400);
         t.key_usage = if kind == x509::KEY_X448 { x509::KU_KEY_AGREEMENT }

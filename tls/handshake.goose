@@ -235,8 +235,8 @@ fn set_client_certificate(cfg: ClientConfig&, chain: const u8[:]) -> bool {
 }
 
 fn set_client_certificate(cfg: ClientConfig&, chain: const u8[:], key_der: const u8[:]) -> bool {
-    let k, ok = x509::parse_private_key(key_der);
-    if !ok || chain.len > cfg.cert_chain.cap { return false; }
+    let k, ek = x509::parse_private_key(key_der);
+    if ek != x509::OK || chain.len > cfg.cert_chain.cap { return false; }
     cfg.cert_key = k;
     cfg.cert_chain.clear();
     cfg.cert_chain.append(chain);
@@ -298,7 +298,8 @@ struct ServerConfig {
 // in DER: PKCS #8 (RSA, EC, Ed25519, Ed448 or ML-DSA), SEC 1 (EC) or
 // PKCS #1 (RSA).
 fn server_config(chain: const u8[:], key_der: const u8[:]) -> ServerConfig, bool {
-    let k, ok = x509::parse_private_key(key_der);
+    let k, ek = x509::parse_private_key(key_der);
+    let ok = ek == x509::OK;
     var s = ServerConfig {
         key: k, min_version: VERSION_TLS12, max_version: VERSION_TLS13,
         groups: [GROUP_X25519MLKEM768, GROUP_SECP256R1MLKEM768, GROUP_SECP384R1MLKEM1024, GROUP_X25519,
@@ -1593,7 +1594,7 @@ fn server_chain_error(cfg: const ClientConfig&, chain: const u8[:], name: const 
     if !okt { return x509::ERR_MALFORMED; }
     let now = if cfg.now != 0 { cfg.now } else { time_ns() / 1000000000 };
     if cfg.system_roots {
-        let es, found = x509::verify_with_system_roots(chain[..ct.end], chain[ct.end..], now, name);
+        let es = x509::verify_with_system_roots(chain[..ct.end], chain[ct.end..], now, name);
         return es;
     }
     return x509::verify_with_roots(chain[..ct.end], chain[ct.end..], cfg.roots, now, name);
@@ -2606,7 +2607,7 @@ fn client_chain_error(cfg: const ServerConfig&, chain: const u8[:]) -> i64 {
     if !okt { return x509::ERR_MALFORMED; }
     let now = now_ms(cfg.now) / 1000;
     if x509::pool_len(cfg.client_cas) == 0 {
-        let es, found = x509::verify_client_with_system_roots(chain[..ct.end], chain[ct.end..], now);
+        let es = x509::verify_client_with_system_roots(chain[..ct.end], chain[ct.end..], now);
         return es;
     }
     return x509::verify_client_with_roots(chain[..ct.end], chain[ct.end..], cfg.client_cas, now);

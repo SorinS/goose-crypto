@@ -95,8 +95,8 @@ fn sign_checks(label: const u8[:], k: const x509::PrivateKey&, scheme: u16, wron
         check(str(label, " other message refused"), x509::verify_scheme(c, scheme, "another", sig) != x509::OK);
         check(str(label, " other scheme refused"), x509::verify_scheme(c, wrong, msg, sig) != x509::OK);
     } else {
-        check(str(label, " signature verifies"), x509::verify_with(c, a, h, 0, msg, sig) == x509::OK);
-        check(str(label, " other message refused"), x509::verify_with(c, a, h, 0, "another", sig) != x509::OK);
+        check(str(label, " signature verifies"), x509::verify(c, a, h, 0, msg, sig) == x509::OK);
+        check(str(label, " other message refused"), x509::verify(c, a, h, 0, "another", sig) != x509::OK);
     }
 }
 
@@ -117,25 +117,30 @@ fn run(text: const u8[:], certs: i64&, cases: i64&) {
             let both = unhex(w[3]);
             let expanded = unhex(w[4]);
             let spki = unhex(w[5]);
-            let k, ok = x509::parse_private_key(seed_only);
+            let k, ok_e = x509::parse_private_key(seed_only);
+            let ok = ok_e == x509::OK;
             check(str(label, " seed-only parses"), ok && k.kind == x509::mldsa_kind(set));
             check(str(label, " PKCS #8 back"), x509::marshal_pkcs8(k) == seed_only);
             check(str(label, " SPKI"), x509::marshal_public_key(k) == spki);
-            let kb, okb = x509::parse_private_key(both);
+            let kb, okb_e = x509::parse_private_key(both);
+            let okb = okb_e == x509::OK;
             check(str(label, " seed and expanded parse"), okb && kb.kind == k.kind && kb.seed == k.seed);
             var tampered: u8[>..] = [];
             tampered.append(both);
             tampered[tampered.len - 1] ^= 1;
-            let kt, okt = x509::parse_private_key(tampered);
+            let kt, okt_e = x509::parse_private_key(tampered);
+            let okt = okt_e == x509::OK;
             check(str(label, " disagreeing expanded key refused"), !okt);
-            let ke, oke = x509::parse_private_key(expanded);
+            let ke, oke_e = x509::parse_private_key(expanded);
+            let oke = oke_e == x509::OK;
             check(str(label, " expanded key alone refused"), !oke);
             sign_checks(label, k, scheme_of(set), if set == 44 { x509::SCHEME_MLDSA65 } else { x509::SCHEME_MLDSA44 });
         } else if w[0] == "slhkey" {
             let set, oks = parse_int(w[1], 10);
             let pkcs8 = unhex(w[2]);
             let spki = unhex(w[3]);
-            let k, ok = x509::parse_private_key(pkcs8);
+            let k, ok_e = x509::parse_private_key(pkcs8);
+            let ok = ok_e == x509::OK;
             check(str(label, " parses"), ok && k.kind == x509::slhdsa_kind(set) && x509::is_slhdsa(k.kind) &&
                   k.slh.len == bignum::slhdsa_sk_len(set));
             check(str(label, " PKCS #8 back"), x509::marshal_pkcs8(k) == pkcs8);
@@ -143,35 +148,41 @@ fn run(text: const u8[:], certs: i64&, cases: i64&) {
             // A key a byte short, and one of another set's length, are refused.
             var short = k;
             short.slh.pop();
-            let ks, oks2 = x509::parse_private_key(x509::marshal_pkcs8(short));
+            let ks, oks2_e = x509::parse_private_key(x509::marshal_pkcs8(short));
+            let oks2 = oks2_e == x509::OK;
             check(str(label, " short key refused"), !oks2);
             var other = k;
             other.kind = x509::slhdsa_kind(if bignum::slhdsa_n(set) == 16 { set + 2 } else { set - 2 });
-            let ko, oko = x509::parse_private_key(x509::marshal_pkcs8(other));
+            let ko, oko_e = x509::parse_private_key(x509::marshal_pkcs8(other));
+            let oko = oko_e == x509::OK;
             check(str(label, " key under another set's OID refused"), !oko);
             if slh_signed_here(set) { sign_checks(label, k, 0, 0); }
         } else if w[0] == "gokey" {
             let set, oks = parse_int(w[1], 10);
             let seed = unhex(w[2]);
             let der = unhex(w[3]);
-            let k, ok = x509::parse_private_key(der);
+            let k, ok_e = x509::parse_private_key(der);
+            let ok = ok_e == x509::OK;
             check(str(label, " parses"), ok && k.kind == x509::mldsa_kind(set) && k.seed[..] == seed);
             check(str(label, " PKCS #8 is Go's"), x509::marshal_pkcs8(k) == der);
             check(str(label, " SPKI is Go's"), x509::marshal_public_key(k) == unhex(w[4]));
         } else if w[0] == "dsakey" {
             let pkcs8 = unhex(w[2]);
             let trad = unhex(w[3]);
-            let k, ok = x509::parse_private_key(pkcs8);
+            let k, ok_e = x509::parse_private_key(pkcs8);
+            let ok = ok_e == x509::OK;
             check(str(label, " PKCS #8 parses"), ok && k.kind == x509::KEY_DSA);
             check(str(label, " PKCS #8 back"), x509::marshal_pkcs8(k) == pkcs8);
             check(str(label, " SPKI"), x509::marshal_public_key(k) == unhex(w[4]));
-            let kt, okt = x509::parse_private_key(trad);
+            let kt, okt_e = x509::parse_private_key(trad);
+            let okt = okt_e == x509::OK;
             check(str(label, " traditional parses"), okt && kt.kind == x509::KEY_DSA && kt.dsa.x == k.dsa.x && kt.dsa.y == k.dsa.y);
             // A traditional key whose y is not g^x is refused.
             var bad: u8[>..] = [];
             bad.append(trad);
             bad[bad.len - 40] ^= 1;
-            let kbad, okbad = x509::parse_private_key(bad);
+            let kbad, okbad_e = x509::parse_private_key(bad);
+            let okbad = okbad_e == x509::OK;
             check(str(label, " inconsistent key refused"), !okbad);
             sign_checks(label, k, 0, 0);
         } else if w[0] == "cert" {
@@ -202,14 +213,16 @@ fn main() {
     // Keys made here.
     for kind in [x509::KEY_MLDSA44, x509::KEY_MLDSA65, x509::KEY_MLDSA87] {
         let k = x509::generate_key(kind);
-        let back, ok = x509::parse_private_key(x509::marshal_pkcs8(k));
+        let back, ok_e = x509::parse_private_key(x509::marshal_pkcs8(k));
+        let ok = ok_e == x509::OK;
         check("generated ML-DSA key round trip", ok && back.kind == kind && back.seed == k.seed);
         sign_checks("generated", k, scheme_of(x509::mldsa_set(kind)), x509::SCHEME_ED25519);
     }
     for set in [bignum::SLHDSA_SHA2_128F, bignum::SLHDSA_SHAKE_192F] {
         let kind = x509::slhdsa_kind(set);
         let k = x509::generate_key(kind);
-        let back, ok = x509::parse_private_key(x509::marshal_pkcs8(k));
+        let back, ok_e = x509::parse_private_key(x509::marshal_pkcs8(k));
+        let ok = ok_e == x509::OK;
         check("generated SLH-DSA key round trip", ok && back.kind == kind && back.slh == k.slh &&
               bignum::slhdsa_check_key(set, k.slh));
         sign_checks("generated SLH-DSA", k, 0, 0);
