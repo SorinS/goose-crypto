@@ -127,9 +127,9 @@ fn main() {
     check("a short MAC", e8 == x509::ERR_MALFORMED && k8.len == 0 && c8.len == 0);
     let k9, c9, e9 = x509::pkcs12_decode(mac_resized(lone, 1), "pw");
     check("a long MAC", e9 == x509::ERR_MALFORMED);
-    let bmp, ok = x509::bmp_password("a\xc3\xa9");
+    let bmp, ok = x509_detail::bmp_password("a\xc3\xa9");
     check("bmp password", ok && bmp == "\x00a\x00\xe9\x00\x00");
-    let bmp2, ok2 = x509::bmp_password("\xf0\x9f\x98\x80");
+    let bmp2, ok2 = x509_detail::bmp_password("\xf0\x9f\x98\x80");
     check("past U+FFFF", !ok2);
     print("pkcs12 vectors: ", checks, " checks, ", failures, " failed");
     assert(failures == 0);

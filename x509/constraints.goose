@@ -21,17 +21,17 @@ let GN_DIRECTORY: u32 = 4;
 let GN_URI: u32 = 6;
 let GN_IP: u32 = 7;
 
-fn ends_with_nocase(s: const u8[:], suffix: const u8[:]) -> bool {
+fn x509_detail::ends_with_nocase(s: const u8[:], suffix: const u8[:]) -> bool {
     s.len >= suffix.len && eq_nocase(s[s.len - suffix.len..], suffix)
 }
 
-fn strip_dot(s: const u8[:]) -> const u8[:] {
+fn x509_detail::strip_dot(s: const u8[:]) -> const u8[:] {
     if s.len > 0 && s[s.len - 1] == '.' { s[..s.len - 1] } else { s }
 }
 
 // A host within a DNS subtree: "example.com" covers itself and every name
 // under it, ".example.com" only the names under it, "" everything.
-fn dns_within(name0: const u8[:], base0: const u8[:]) -> bool {
+fn x509_detail::dns_within(name0: const u8[:], base0: const u8[:]) -> bool {
     let name = strip_dot(name0);
     let base = strip_dot(base0);
     if base.len == 0 { return true; }
@@ -43,7 +43,7 @@ fn dns_within(name0: const u8[:], base0: const u8[:]) -> bool {
 // Whether a wildcard dNSName "*.X" could stand for a name in the subtree
 // base: it is taken to cover every name under X, so an excluded subtree
 // anywhere under X excludes it.
-fn wildcard_meets(name0: const u8[:], base0: const u8[:]) -> bool {
+fn x509_detail::wildcard_meets(name0: const u8[:], base0: const u8[:]) -> bool {
     let name = strip_dot(name0);
     if name.len < 2 || name[0] != '*' || name[1] != '.' { return false; }
     var base = strip_dot(base0);
@@ -53,7 +53,7 @@ fn wildcard_meets(name0: const u8[:], base0: const u8[:]) -> bool {
 
 // A mailbox within an rfc822Name subtree: "user@host" exactly, "host"
 // for that host, ".host" for hosts under it.
-fn email_within(mail: const u8[:], base: const u8[:]) -> bool {
+fn x509_detail::email_within(mail: const u8[:], base: const u8[:]) -> bool {
     var at = -1;
     for i in mail.len { if mail[i] == '@' { at = i; } }
     if at < 0 { return false; }
@@ -69,7 +69,7 @@ fn email_within(mail: const u8[:], base: const u8[:]) -> bool {
 
 // The host of a URI: after "scheme://" and any userinfo, before the port
 // or path. Empty when there is none.
-fn uri_host(uri: const u8[:]) -> const u8[:] {
+fn x509_detail::uri_host(uri: const u8[:]) -> const u8[:] {
     var i = 0;
     while i < uri.len && uri[i] != ':' { i++; }
     if i + 2 >= uri.len || uri[i + 1] != '/' || uri[i + 2] != '/' { return uri[..0]; }
@@ -82,7 +82,7 @@ fn uri_host(uri: const u8[:]) -> const u8[:] {
     return uri[start..colon];
 }
 
-fn uri_within(uri: const u8[:], base: const u8[:]) -> bool {
+fn x509_detail::uri_within(uri: const u8[:], base: const u8[:]) -> bool {
     let host = uri_host(uri);
     if host.len == 0 { return false; }
     if base.len > 0 && base[0] == '.' { return dns_within(host, base); }
@@ -90,7 +90,7 @@ fn uri_within(uri: const u8[:], base: const u8[:]) -> bool {
 }
 
 // An address within an iPAddress subtree: address and mask, same family.
-fn ip_within(ip: const u8[:], base: const u8[:]) -> bool {
+fn x509_detail::ip_within(ip: const u8[:], base: const u8[:]) -> bool {
     if base.len != 2 * ip.len { return false; }
     for i in ip.len {
         let m = base[ip.len + i];
@@ -102,7 +102,7 @@ fn ip_within(ip: const u8[:], base: const u8[:]) -> bool {
 // A string as compared in names: decoded, folded to lower case (ASCII),
 // with runs of spaces made one and none at the ends (RFC 5280 §7.1's
 // matching, short of full Unicode case folding).
-fn fold(der: const u8[:], t: asn1::Tlv) -> u8[>..] {
+fn x509_detail::fold(der: const u8[:], t: asn1::Tlv) -> u8[>..] {
     var out: u8[>..] = [];
     let s, ok = asn1::read_string(der, t);
     if !ok { out.append(der[t.start..t.end]); return out; }
@@ -116,7 +116,7 @@ fn fold(der: const u8[:], t: asn1::Tlv) -> u8[>..] {
 }
 
 // Whether two RDNs hold the same attributes with matching values.
-fn rdn_equal(da: const u8[:], a: asn1::Tlv, db: const u8[:], b: asn1::Tlv) -> bool {
+fn x509_detail::rdn_equal(da: const u8[:], a: asn1::Tlv, db: const u8[:], b: asn1::Tlv) -> bool {
     let xa, oka = asn1::children_of(da, a, asn1::SET);
     let xb, okb = asn1::children_of(db, b, asn1::SET);
     if !oka || !okb || xa.len != xb.len { return false; }
@@ -137,7 +137,7 @@ fn rdn_equal(da: const u8[:], a: asn1::Tlv, db: const u8[:], b: asn1::Tlv) -> bo
 }
 
 // A Name within a directoryName subtree: the subtree's RDNs begin it.
-fn dn_within(dn: const u8[:], name: asn1::Tlv, db: const u8[:], base: asn1::Tlv) -> bool {
+fn x509_detail::dn_within(dn: const u8[:], name: asn1::Tlv, db: const u8[:], base: asn1::Tlv) -> bool {
     let rn, okn = asn1::children_of(dn, name, asn1::SEQUENCE);
     let rb, okb = asn1::children_of(db, base, asn1::SEQUENCE);
     if !okn || !okb || rb.len > rn.len { return false; }
@@ -147,22 +147,22 @@ fn dn_within(dn: const u8[:], name: asn1::Tlv, db: const u8[:], base: asn1::Tlv)
 
 // Whether one name of form `kind` (content at nd[t]) is within the
 // subtree base (at cd[b]).
-fn within(kind: u32, nd: const u8[:], t: asn1::Tlv, cd: const u8[:], b: asn1::Tlv) -> bool {
-    if kind == GN_DIRECTORY {
+fn x509_detail::within(kind: u32, nd: const u8[:], t: asn1::Tlv, cd: const u8[:], b: asn1::Tlv) -> bool {
+    if kind == x509::GN_DIRECTORY {
         let inner, ok = asn1::explicit(cd, b);
         return ok && dn_within(nd, t, cd, inner);
     }
     let name = nd[t.off..t.end];
     let base = cd[b.off..b.end];
-    if kind == GN_DNS { return dns_within(name, base); }
-    if kind == GN_EMAIL { return email_within(name, base); }
-    if kind == GN_URI { return uri_within(name, base); }
-    if kind == GN_IP { return ip_within(name, base); }
+    if kind == x509::GN_DNS { return dns_within(name, base); }
+    if kind == x509::GN_EMAIL { return email_within(name, base); }
+    if kind == x509::GN_URI { return uri_within(name, base); }
+    if kind == x509::GN_IP { return ip_within(name, base); }
     return false;
 }
 
 // Checks one name against a CA's constraints: OK, or ERR_NAME_CONSTRAINTS.
-fn check_name(ca: const Cert&, kind: u32, nd: const u8[:], t: asn1::Tlv) -> i64 {
+fn x509_detail::check_name(ca: const x509::Cert&, kind: u32, nd: const u8[:], t: asn1::Tlv) -> i64 {
     let cd = ca.der[..];
     let parts, ok = asn1::children(cd, ca.name_constraints);
     var permitted_of_kind = false;
@@ -174,8 +174,8 @@ fn check_name(ca: const Cert&, kind: u32, nd: const u8[:], t: asn1::Tlv) -> i64 
             let b = base[0];
             if b.number != kind { continue; }
             let hit = within(kind, nd, t, cd, b);
-            if part.number == 1 && (hit || (kind == GN_DNS && wildcard_meets(nd[t.off..t.end], cd[b.off..b.end]))) {
-                return ERR_NAME_CONSTRAINTS;
+            if part.number == 1 && (hit || (kind == x509::GN_DNS && wildcard_meets(nd[t.off..t.end], cd[b.off..b.end]))) {
+                return x509::ERR_NAME_CONSTRAINTS;
             }
             if part.number == 0 {
                 permitted_of_kind = true;
@@ -183,18 +183,18 @@ fn check_name(ca: const Cert&, kind: u32, nd: const u8[:], t: asn1::Tlv) -> i64 
             }
         }
     }
-    if permitted_of_kind && !permitted { return ERR_NAME_CONSTRAINTS; }
+    if permitted_of_kind && !permitted { return x509::ERR_NAME_CONSTRAINTS; }
     // A form the package cannot evaluate, constrained: refuse the name.
-    if kind != GN_DNS && kind != GN_EMAIL && kind != GN_URI && kind != GN_IP && kind != GN_DIRECTORY {
+    if kind != x509::GN_DNS && kind != x509::GN_EMAIL && kind != x509::GN_URI && kind != x509::GN_IP && kind != x509::GN_DIRECTORY {
         for part in parts {
             let subs, oks = asn1::children(cd, part);
             for s in subs {
                 let base, okb = asn1::children(cd, s);
-                if base[0].number == kind { return ERR_NAME_CONSTRAINTS; }
+                if base[0].number == kind { return x509::ERR_NAME_CONSTRAINTS; }
             }
         }
     }
-    return OK;
+    return x509::OK;
 }
 
 // Checks every name of c against the constraints of ca.
@@ -205,14 +205,14 @@ fn check_name_constraints(ca: const Cert&, c: const Cert&) -> i64 {
     // attributes as rfc822Names.
     let rdns, okr = asn1::children(d, c.subject);
     if rdns.len > 0 {
-        let e = check_name(ca, GN_DIRECTORY, d, c.subject);
+        let e = x509_detail::check_name(ca, GN_DIRECTORY, d, c.subject);
         if e != OK { return e; }
         for rdn in rdns {
             let atvs, oka = asn1::children(d, rdn);
             for atv in atvs {
                 let p, okp = asn1::children(d, atv);
                 if okp && p.len == 2 && asn1::oid_is(d, p[0], "1.2.840.113549.1.9.1") {
-                    let e2 = check_name(ca, GN_EMAIL, d, p[1]);
+                    let e2 = x509_detail::check_name(ca, GN_EMAIL, d, p[1]);
                     if e2 != OK { return e2; }
                 }
             }
@@ -224,10 +224,10 @@ fn check_name_constraints(ca: const Cert&, c: const Cert&) -> i64 {
             if n.number == GN_DIRECTORY {
                 let inner, oki = asn1::explicit(d, n);
                 if !oki { return ERR_MALFORMED; }
-                let e = check_name(ca, GN_DIRECTORY, d, inner);
+                let e = x509_detail::check_name(ca, GN_DIRECTORY, d, inner);
                 if e != OK { return e; }
             } else {
-                let e = check_name(ca, n.number, d, n);
+                let e = x509_detail::check_name(ca, n.number, d, n);
                 if e != OK { return e; }
             }
         }

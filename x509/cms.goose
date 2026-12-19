@@ -108,7 +108,7 @@ fn cms_set_of(out: u8[>..]&, elems: const u8[:]) {
     var i = 1;
     while i < starts.len {
         var j = i;
-        while j > 0 && cms_less(elems[starts[j]..ends[j]], elems[starts[j - 1]..ends[j - 1]]) {
+        while j > 0 && x509_detail::cms_less(elems[starts[j]..ends[j]], elems[starts[j - 1]..ends[j - 1]]) {
             let s = starts[j]; starts[j] = starts[j - 1]; starts[j - 1] = s;
             let e = ends[j]; ends[j] = ends[j - 1]; ends[j - 1] = e;
             j -= 1;
@@ -125,7 +125,7 @@ fn cms_set_of(out: u8[>..]&, elems: const u8[:]) {
 }
 
 // X.690 §11.6's order: as octet strings, the shorter padded with zeros.
-fn cms_less(a: const u8[:], b: const u8[:]) -> bool {
+fn x509_detail::cms_less(a: const u8[:], b: const u8[:]) -> bool {
     var i = 0;
     while i < a.len || i < b.len {
         let x: u8 = if i < a.len { a[i] } else { 0 };
@@ -136,12 +136,12 @@ fn cms_less(a: const u8[:], b: const u8[:]) -> bool {
     return false;
 }
 
-fn cms_digest_alg_id(out: u8[>..]&, h: i64) {
+fn x509_detail::cms_digest_alg_id(out: u8[>..]&, h: i64) {
     var body: u8[>..] = [];
-    asn1::put_oid(body, if h == 160 { "1.3.14.3.2.26" } else if h == CMS_SHAKE128 { OID_SHAKE128 }
-                        else if h == CMS_SHAKE256 { OID_SHAKE256 } else if h == CMS_SHAKE256_LEN { OID_SHAKE256_LEN }
-                        else { hash_oid(h) });
-    if h == CMS_SHAKE256_LEN { asn1::put_i64(body, 512); }
+    asn1::put_oid(body, if h == 160 { "1.3.14.3.2.26" } else if h == x509::CMS_SHAKE128 { x509::OID_SHAKE128 }
+                        else if h == x509::CMS_SHAKE256 { x509::OID_SHAKE256 } else if h == x509::CMS_SHAKE256_LEN { x509::OID_SHAKE256_LEN }
+                        else { x509::hash_oid(h) });
+    if h == x509::CMS_SHAKE256_LEN { asn1::put_i64(body, 512); }
     asn1::put(out, asn1::SEQUENCE, body);
 }
 
@@ -158,17 +158,17 @@ fn cms_digest_of(der: const u8[:], t: asn1::Tlv) -> i64 {
     if asn1::oid_is(der, p[0], "1.3.14.3.2.26") { return 160; }
     if asn1::oid_is(der, p[0], OID_SHAKE128) && p.len == 1 { return CMS_SHAKE128; }
     if asn1::oid_is(der, p[0], OID_SHAKE256) && p.len == 1 { return CMS_SHAKE256; }
-    return hash_of_oid(der, p[0]);
+    return x509_detail::hash_of_oid(der, p[0]);
 }
 
 // The digest of data by h (a hash cms_digest_of gives).
-fn cms_hash(h: i64, data: const u8[:]) -> u8[>..] {
-    if h == CMS_SHAKE128 { return bignum::shake(128, data, 32); }
-    if h == CMS_SHAKE256 || h == CMS_SHAKE256_LEN { return bignum::shake(256, data, 64); }
+fn x509_detail::cms_hash(h: i64, data: const u8[:]) -> u8[>..] {
+    if h == x509::CMS_SHAKE128 { return bignum::shake(128, data, 32); }
+    if h == x509::CMS_SHAKE256 || h == x509::CMS_SHAKE256_LEN { return bignum::shake(256, data, 64); }
     return bignum::hash_bits(h, data);
 }
 
-fn cms_encap(out: u8[>..]&, content_type: const u8[:], content: const u8[:]) {
+fn x509_detail::cms_encap(out: u8[>..]&, content_type: const u8[:], content: const u8[:]) {
     var body: u8[>..] = [];
     asn1::put_oid(body, content_type);
     var oct: u8[>..] = [];
@@ -177,9 +177,9 @@ fn cms_encap(out: u8[>..]&, content_type: const u8[:], content: const u8[:]) {
     asn1::put(out, asn1::SEQUENCE, body);
 }
 
-fn cms_content_info(sd: const u8[:]) -> u8[>..] {
+fn x509_detail::cms_content_info(sd: const u8[:]) -> u8[>..] {
     var body: u8[>..] = [];
-    asn1::put_oid(body, OID_CMS_SIGNED_DATA);
+    asn1::put_oid(body, x509::OID_CMS_SIGNED_DATA);
     asn1::put(body, asn1::ctx(0, true), sd);
     var out: u8[>..] = [];
     asn1::put(out, asn1::SEQUENCE, body);
@@ -188,8 +188,8 @@ fn cms_content_info(sd: const u8[:]) -> u8[>..] {
 
 // The signed attributes' content (laid end to end, sorted): contentType
 // and messageDigest.
-fn cms_signed_attrs(content_type: const u8[:], digest: const u8[:]) -> u8[>..] {
-    let o = CmsSignOptions { .. };
+fn x509_detail::cms_signed_attrs(content_type: const u8[:], digest: const u8[:]) -> u8[>..] {
+    let o = x509::CmsSignOptions { .. };
     return cms_signed_attrs_with(content_type, digest, o);
 }
 
@@ -203,7 +203,7 @@ fn cms_attr(out: u8[>..]&, oid: const u8[:], value: const u8[:]) {
 
 // SMIMECapabilities (RFC 8551 §2.5.2), the ciphers this reads, the
 // preferred first: AES-256-GCM, AES-128-GCM, AES-256-CBC, AES-128-CBC.
-fn cms_capabilities() -> u8[>..] {
+fn x509_detail::cms_capabilities() -> u8[>..] {
     var caps: u8[>..] = [];
     for oid in ["2.16.840.1.101.3.4.1.46", "2.16.840.1.101.3.4.1.6", "2.16.840.1.101.3.4.1.42", "2.16.840.1.101.3.4.1.2"] {
         var c: u8[>..] = [];
@@ -217,23 +217,23 @@ fn cms_capabilities() -> u8[>..] {
 
 // The signed attributes as a SET (sorted): contentType and messageDigest,
 // then signingTime and smimeCapabilities if o asks for them.
-fn cms_signed_attrs_with(content_type: const u8[:], digest: const u8[:], o: const CmsSignOptions&) -> u8[>..] {
+fn x509_detail::cms_signed_attrs_with(content_type: const u8[:], digest: const u8[:], o: const x509::CmsSignOptions&) -> u8[>..] {
     var all: u8[>..] = [];
     var v: u8[>..] = [];
     asn1::put_oid(v, content_type);
-    cms_attr(all, OID_CMS_CONTENT_TYPE, v);
+    x509::cms_attr(all, x509::OID_CMS_CONTENT_TYPE, v);
     v.clear();
     asn1::put_octets(v, digest);
-    cms_attr(all, OID_CMS_MESSAGE_DIGEST, v);
+    x509::cms_attr(all, x509::OID_CMS_MESSAGE_DIGEST, v);
     if o.signing_time >= 0 {
         v.clear();
         asn1::put_time(v, o.signing_time);     // UTCTime through 2049 (RFC 5652 §11.3)
-        cms_attr(all, OID_CMS_SIGNING_TIME, v);
+        x509::cms_attr(all, x509::OID_CMS_SIGNING_TIME, v);
     }
-    if o.capabilities { cms_attr(all, OID_SMIME_CAPABILITIES, cms_capabilities()); }
+    if o.capabilities { x509::cms_attr(all, x509::OID_SMIME_CAPABILITIES, cms_capabilities()); }
     all.append(o.extra_attrs);
     var set: u8[>..] = [];
-    cms_set_of(set, all);
+    x509::cms_set_of(set, all);
     return set;
 }
 
@@ -288,7 +288,7 @@ fn cms_sign_with<F>(content_type: const u8[:], content: const u8[:], key: const 
     let sh = if ed { 0 } else if ml { mldsa_set(key.kind) } else { h };   // the signature's (ML-DSA: the set)
     let d = signer.der[..];
     if o.by_key_id && signer.ski.end == signer.ski.start { return none, false; }
-    let attrs = cms_signed_attrs_with(content_type, cms_hash(dh, content), o);
+    let attrs = x509_detail::cms_signed_attrs_with(content_type, x509_detail::cms_hash(dh, content), o);
     var sig: u8[>..] = [];
     if sha1 {
         let s1, ok1 = bignum::rsa_sign_pkcs1(key.rsa, attrs, 160);
@@ -310,7 +310,7 @@ fn cms_sign_with<F>(content_type: const u8[:], content: const u8[:], key: const 
         asn1::put_i64(si, 1);
         asn1::put(si, asn1::SEQUENCE, sid);
     }
-    cms_digest_alg_id(si, dh);
+    x509_detail::cms_digest_alg_id(si, dh);
     // [0] IMPLICIT: the attributes' SET with its tag changed.
     let at, okat = asn1::parse(attrs);
     asn1::put(si, asn1::ctx(0, true), attrs[at.off..]);
@@ -329,14 +329,14 @@ fn cms_sign_with<F>(content_type: const u8[:], content: const u8[:], key: const 
     var sd: u8[>..] = [];
     asn1::put_i64(sd, if o.by_key_id || content_type != OID_CMS_DATA { 3 } else { 1 });
     var dalg: u8[>..] = [];
-    cms_digest_alg_id(dalg, dh);
+    x509_detail::cms_digest_alg_id(dalg, dh);
     asn1::put(sd, asn1::SET, dalg);
     if o.detached {
         var enc: u8[>..] = [];
         asn1::put_oid(enc, content_type);
         asn1::put(sd, asn1::SEQUENCE, enc);
     } else {
-        cms_encap(sd, content_type, content);
+        x509_detail::cms_encap(sd, content_type, content);
     }
     if !o.no_certs {
         var certs: u8[>..] = [];
@@ -350,7 +350,7 @@ fn cms_sign_with<F>(content_type: const u8[:], content: const u8[:], key: const 
     asn1::put(sd, asn1::SET, sis);
     var sdq: u8[>..] = [];
     asn1::put(sdq, asn1::SEQUENCE, sd);
-    return cms_content_info(sdq), true;
+    return x509_detail::cms_content_info(sdq), true;
 }
 
 // A ContentInfo holding a SignedData of `content` with no certificates
@@ -359,11 +359,11 @@ fn cms_unsigned(content_type: const u8[:], content: const u8[:]) -> u8[>..] {
     var sd: u8[>..] = [];
     asn1::put_i64(sd, 3);
     asn1::put(sd, asn1::SET, "");
-    cms_encap(sd, content_type, content);
+    x509_detail::cms_encap(sd, content_type, content);
     asn1::put(sd, asn1::SET, "");
     var sdq: u8[>..] = [];
     asn1::put(sdq, asn1::SEQUENCE, sd);
-    return cms_content_info(sdq);
+    return x509_detail::cms_content_info(sdq);
 }
 
 // Reads a ContentInfo holding a SignedData: OK, or ERR_MALFORMED (more
@@ -425,7 +425,7 @@ fn cms_content(sd: const SignedData&) -> const u8[:] { sd.der[sd.content.off..sd
 fn cms_signed(sd: const SignedData&) -> bool { sd.signer.end > sd.signer.start }
 
 // Whether the signer identifier `sid` names certificate c.
-fn cms_sid_matches(d: const u8[:], sid: asn1::Tlv, c: const Cert&) -> bool {
+fn x509_detail::cms_sid_matches(d: const u8[:], sid: asn1::Tlv, c: const x509::Cert&) -> bool {
     let cd = c.der[..];
     if sid.tag == asn1::SEQUENCE {
         let p, ok = asn1::children(d, sid);
@@ -446,7 +446,7 @@ fn cms_sid_matches(d: const u8[:], sid: asn1::Tlv, c: const Cert&) -> bool {
 // ERR_BAD_SIGNATURE.
 fn cms_verify(sd: const SignedData&, allow_sha1: bool = false) -> Cert, i64 {
     if !cms_signed(sd) || !sd.has_content { return empty_cert(), ERR_MALFORMED; }
-    let c, e = cms_verify_over(sd, cms_content(sd), allow_sha1, "");
+    let c, e = x509_detail::cms_verify_over(sd, cms_content(sd), allow_sha1, "");
     return c, e;
 }
 
@@ -455,7 +455,7 @@ fn cms_verify(sd: const SignedData&, allow_sha1: bool = false) -> Cert, i64 {
 // certificates (a time-stamp token whose request had certReq false).
 fn cms_verify_with_certs(sd: const SignedData&, more_certs: const u8[:], allow_sha1: bool = false) -> Cert, i64 {
     if !cms_signed(sd) || !sd.has_content { return empty_cert(), ERR_MALFORMED; }
-    let c, e = cms_verify_over(sd, cms_content(sd), allow_sha1, more_certs);
+    let c, e = x509_detail::cms_verify_over(sd, cms_content(sd), allow_sha1, more_certs);
     return c, e;
 }
 
@@ -464,7 +464,7 @@ fn cms_verify_with_certs(sd: const SignedData&, more_certs: const u8[:], allow_s
 // SignedData carries content of its own.
 fn cms_verify_detached(sd: const SignedData&, content: const u8[:], allow_sha1: bool = false) -> Cert, i64 {
     if !cms_signed(sd) || sd.has_content { return empty_cert(), ERR_MALFORMED; }
-    let c, e = cms_verify_over(sd, content, allow_sha1, "");
+    let c, e = x509_detail::cms_verify_over(sd, content, allow_sha1, "");
     return c, e;
 }
 
@@ -488,111 +488,111 @@ fn cms_signing_time(sd: const SignedData&) -> i64, bool {
     return 0, false;
 }
 
-fn cms_verify_over(sd: const SignedData&, content: const u8[:], allow_sha1: bool, more_certs: const u8[:]) -> Cert, i64 {
+fn x509_detail::cms_verify_over(sd: const x509::SignedData&, content: const u8[:], allow_sha1: bool, more_certs: const u8[:]) -> x509::Cert, i64 {
     let d = sd.der[..];
     let p, ok = asn1::children_of(d, sd.signer, asn1::SEQUENCE);
-    if !ok || p.len < 5 || p.len > 7 { return empty_cert(), ERR_MALFORMED; }
+    if !ok || p.len < 5 || p.len > 7 { return x509::empty_cert(), x509::ERR_MALFORMED; }
     let version, okv = asn1::read_i64(d, p[0]);
-    if !okv || (version != 1 && version != 3) { return empty_cert(), ERR_MALFORMED; }
+    if !okv || (version != 1 && version != 3) { return x509::empty_cert(), x509::ERR_MALFORMED; }
     let sid = p[1];
-    let h = cms_digest_of(d, p[2]);
-    if h == 0 || (h == 160 && !allow_sha1) { return empty_cert(), ERR_UNSUPPORTED_ALGORITHM; }
+    let h = x509::cms_digest_of(d, p[2]);
+    if h == 0 || (h == 160 && !allow_sha1) { return x509::empty_cert(), x509::ERR_UNSUPPORTED_ALGORITHM; }
     // Signed attributes, which only id-data may do without (RFC 5652 §5.3).
-    let data = asn1::oid_is(d, sd.content_type, OID_CMS_DATA);
+    let data = asn1::oid_is(d, sd.content_type, x509::OID_CMS_DATA);
     let has_attrs = p[3].tag == asn1::ctx(0, true);
-    if !has_attrs && !data { return empty_cert(), ERR_MALFORMED; }
+    if !has_attrs && !data { return x509::empty_cert(), x509::ERR_MALFORMED; }
     let attrs = p[3];
     let i = if has_attrs { 4 } else { 3 };
-    if p.len < i + 2 || p.len > i + 3 || p[i + 1].tag != asn1::OCTET_STRING { return empty_cert(), ERR_MALFORMED; }
+    if p.len < i + 2 || p.len > i + 3 || p[i + 1].tag != asn1::OCTET_STRING { return x509::empty_cert(), x509::ERR_MALFORMED; }
     let salg = p[i];
     let sig = d[p[i + 1].off..p[i + 1].end];
-    if p.len == i + 3 && p[i + 2].tag != asn1::ctx(1, true) { return empty_cert(), ERR_MALFORMED; }
+    if p.len == i + 3 && p[i + 2].tag != asn1::ctx(1, true) { return x509::empty_cert(), x509::ERR_MALFORMED; }
 
     // The signed attributes: contentType and messageDigest once each,
     // signingTime at most once.
     if has_attrs {
         let list, okl = asn1::children(d, attrs);
-        if !okl { return empty_cert(), ERR_MALFORMED; }
+        if !okl { return x509::empty_cert(), x509::ERR_MALFORMED; }
         var seen_ct = false;
         var seen_md = false;
         var seen_st = false;
         for a in list {
             let av, oka = asn1::children_of(d, a, asn1::SEQUENCE);
-            if !oka || av.len != 2 || av[0].tag != asn1::OID || av[1].tag != asn1::SET { return empty_cert(), ERR_MALFORMED; }
+            if !oka || av.len != 2 || av[0].tag != asn1::OID || av[1].tag != asn1::SET { return x509::empty_cert(), x509::ERR_MALFORMED; }
             let vals, oks = asn1::children(d, av[1]);
-            if !oks { return empty_cert(), ERR_MALFORMED; }
-            if asn1::oid_is(d, av[0], OID_CMS_CONTENT_TYPE) || asn1::oid_is(d, av[0], OID_CMS_MESSAGE_DIGEST) ||
-               asn1::oid_is(d, av[0], OID_CMS_SIGNING_TIME) {
-                if vals.len != 1 { return empty_cert(), ERR_MALFORMED; }
+            if !oks { return x509::empty_cert(), x509::ERR_MALFORMED; }
+            if asn1::oid_is(d, av[0], x509::OID_CMS_CONTENT_TYPE) || asn1::oid_is(d, av[0], x509::OID_CMS_MESSAGE_DIGEST) ||
+               asn1::oid_is(d, av[0], x509::OID_CMS_SIGNING_TIME) {
+                if vals.len != 1 { return x509::empty_cert(), x509::ERR_MALFORMED; }
             }
             for v in vals {
-                if asn1::oid_is(d, av[0], OID_CMS_CONTENT_TYPE) {
+                if asn1::oid_is(d, av[0], x509::OID_CMS_CONTENT_TYPE) {
                     if seen_ct || v.tag != asn1::OID || d[v.start..v.end] != d[sd.content_type.start..sd.content_type.end] {
-                        return empty_cert(), ERR_MALFORMED;
+                        return x509::empty_cert(), x509::ERR_MALFORMED;
                     }
                     seen_ct = true;
-                } else if asn1::oid_is(d, av[0], OID_CMS_MESSAGE_DIGEST) {
-                    if seen_md || v.tag != asn1::OCTET_STRING { return empty_cert(), ERR_MALFORMED; }
+                } else if asn1::oid_is(d, av[0], x509::OID_CMS_MESSAGE_DIGEST) {
+                    if seen_md || v.tag != asn1::OCTET_STRING { return x509::empty_cert(), x509::ERR_MALFORMED; }
                     if d[v.off..v.end] != cms_hash(h, content)[..] {
-                        return empty_cert(), ERR_BAD_SIGNATURE;
+                        return x509::empty_cert(), x509::ERR_BAD_SIGNATURE;
                     }
                     seen_md = true;
-                } else if asn1::oid_is(d, av[0], OID_CMS_SIGNING_TIME) {
+                } else if asn1::oid_is(d, av[0], x509::OID_CMS_SIGNING_TIME) {
                     let t, okt = asn1::read_time(d, v);
-                    if seen_st || !okt { return empty_cert(), ERR_MALFORMED; }
+                    if seen_st || !okt { return x509::empty_cert(), x509::ERR_MALFORMED; }
                     seen_st = true;
                 }
             }
         }
-        if !seen_ct || !seen_md { return empty_cert(), ERR_MALFORMED; }
+        if !seen_ct || !seen_md { return x509::empty_cert(), x509::ERR_MALFORMED; }
     }
 
     // The signature algorithm: rsaEncryption (PKCS #1 v1.5 with the digest
     // algorithm), Ed25519 with SHA-512 and Ed448 with SHAKE256 (RFC 8419),
     // ML-DSA, or one whose hash is
     // the digest algorithm.
-    var alg = SIG_UNKNOWN;
+    var alg = x509::SIG_UNKNOWN;
     var salt: i64 = 0;
     let sp, oksp = asn1::children_of(d, salg, asn1::SEQUENCE);
-    if !oksp || sp.len < 1 { return empty_cert(), ERR_MALFORMED; }
-    if asn1::oid_is(d, sp[0], OID_RSA_ENCRYPTION) && (sp.len == 1 || (sp.len == 2 && asn1::read_null(d, sp[1]))) {
-        alg = SIG_RSA_PKCS1;
+    if !oksp || sp.len < 1 { return x509::empty_cert(), x509::ERR_MALFORMED; }
+    if asn1::oid_is(d, sp[0], x509::OID_RSA_ENCRYPTION) && (sp.len == 1 || (sp.len == 2 && asn1::read_null(d, sp[1]))) {
+        alg = x509::SIG_RSA_PKCS1;
     } else if h == 160 && sp.len <= 2 && asn1::oid_is(d, sp[0], "1.2.840.113549.1.1.5")
               && (sp.len == 1 || asn1::read_null(d, sp[1])) {
-        alg = SIG_RSA_PKCS1;
+        alg = x509::SIG_RSA_PKCS1;
     } else if h == 160 && sp.len == 1 && asn1::oid_is(d, sp[0], "1.2.840.10045.4.1") {
-        alg = SIG_ECDSA;
-    } else if sp.len == 1 && asn1::oid_is(d, sp[0], OID_ED25519) {
-        if h != 512 { return empty_cert(), ERR_UNSUPPORTED_ALGORITHM; }
-        alg = SIG_ED25519;
-    } else if sp.len == 1 && asn1::oid_is(d, sp[0], OID_ED448) {
+        alg = x509::SIG_ECDSA;
+    } else if sp.len == 1 && asn1::oid_is(d, sp[0], x509::OID_ED25519) {
+        if h != 512 { return x509::empty_cert(), x509::ERR_UNSUPPORTED_ALGORITHM; }
+        alg = x509::SIG_ED25519;
+    } else if sp.len == 1 && asn1::oid_is(d, sp[0], x509::OID_ED448) {
         // RFC 8419: id-shake256-len (512) with signed attributes,
         // id-shake256 without; either is taken, both 64 bytes of SHAKE256.
-        if h != CMS_SHAKE256_LEN && h != CMS_SHAKE256 { return empty_cert(), ERR_UNSUPPORTED_ALGORITHM; }
-        alg = SIG_ED448;
+        if h != x509::CMS_SHAKE256_LEN && h != x509::CMS_SHAKE256 { return x509::empty_cert(), x509::ERR_UNSUPPORTED_ALGORITHM; }
+        alg = x509::SIG_ED448;
     } else if sp.len == 1 && mldsa_set_of_oid(d, sp[0]) != 0 {
         // Pure ML-DSA (RFC 9882), parameters absent; any digest but SHA-1.
-        if h == 160 { return empty_cert(), ERR_UNSUPPORTED_ALGORITHM; }
-        alg = SIG_MLDSA;
+        if h == 160 { return x509::empty_cert(), x509::ERR_UNSUPPORTED_ALGORITHM; }
+        alg = x509::SIG_MLDSA;
         salt = mldsa_set_of_oid(d, sp[0]);       // the set, for verify_with
     } else {
         let a, sh, sl = sig_alg_of(d, salg);
-        if a == SIG_UNKNOWN || sh != h { return empty_cert(), ERR_UNSUPPORTED_ALGORITHM; }
-        if a != SIG_RSA_PKCS1 && a != SIG_RSA_PSS && a != SIG_ECDSA { return empty_cert(), ERR_UNSUPPORTED_ALGORITHM; }
+        if a == x509::SIG_UNKNOWN || sh != h { return x509::empty_cert(), x509::ERR_UNSUPPORTED_ALGORITHM; }
+        if a != x509::SIG_RSA_PKCS1 && a != x509::SIG_RSA_PSS && a != x509::SIG_ECDSA { return x509::empty_cert(), x509::ERR_UNSUPPORTED_ALGORITHM; }
         alg = a;
         salt = sl;
     }
 
     // The signer's certificate, among those sent, then the caller's.
-    var certs = cms_certs(sd);
+    var certs = x509::cms_certs(sd);
     certs.append(more_certs);
     var at = 0;
     while at < certs.len {
         let t, okt = asn1::read(certs, at, certs.len);
-        if !okt { return empty_cert(), ERR_MALFORMED; }
+        if !okt { return x509::empty_cert(), x509::ERR_MALFORMED; }
         at = t.end;
-        let c, e = parse(certs[t.start..t.end]);
-        if e != OK || !cms_sid_matches(d, sid, c) { continue; }
+        let c, e = x509::parse(certs[t.start..t.end]);
+        if e != x509::OK || !cms_sid_matches(d, sid, c) { continue; }
         // The signature covers the attributes' DER with the SET OF tag, or
         // without them the content.
         var signed: u8[>..] = [];
@@ -602,13 +602,13 @@ fn cms_verify_over(sd: const SignedData&, content: const u8[:], allow_sha1: bool
         } else {
             signed.append(content);
         }
-        if alg == SIG_ED25519 || alg == SIG_ED448 { return c, verify_with(c, alg, 0, 0, signed, sig); }
-        if alg == SIG_MLDSA { return c, verify_with(c, SIG_MLDSA, salt, 0, signed, sig); }
+        if alg == x509::SIG_ED25519 || alg == x509::SIG_ED448 { return c, x509::verify_with(c, alg, 0, 0, signed, sig); }
+        if alg == x509::SIG_MLDSA { return c, x509::verify_with(c, x509::SIG_MLDSA, salt, 0, signed, sig); }
         let digest = bignum::hash_bits(h, signed);
-        let ev = verify_digest(c, alg, h, salt, digest, sig);
+        let ev = x509::verify_digest(c, alg, h, salt, digest, sig);
         return c, ev;
     }
-    return empty_cert(), ERR_UNKNOWN_ISSUER;
+    return x509::empty_cert(), x509::ERR_UNKNOWN_ISSUER;
 }
 
 // cms_parse_signed over BER (cms_der first).
@@ -651,7 +651,7 @@ fn cms_der(ber: const u8[:]) -> u8[>..], bool {
                 if q > stops[k] { out.clear(); return out, false; }
                 if q < stops[k] { break; }
             }
-            if !cms_der_close(out, tags[k], hdrs[k], joins[k]) { out.clear(); return out, false; }
+            if !x509_detail::cms_der_close(out, tags[k], hdrs[k], joins[k]) { out.clear(); return out, false; }
             tags.resize(k);
             hdrs.resize(k);
             stops.resize(k);
@@ -696,7 +696,7 @@ fn cms_der(ber: const u8[:]) -> u8[>..], bool {
         if !indefinite && len > limit - p { out.clear(); return out, false; }
         if !constructed {
             out.append(b[q..tag_end]);
-            cms_put_len(out, len);
+            x509_detail::cms_put_len(out, len);
             out.append(b[p..p + len]);
             q = p + len;
             continue;
@@ -715,7 +715,7 @@ fn cms_der(ber: const u8[:]) -> u8[>..], bool {
 
 // Ends a constructed element whose content is out[hdr..]: its length put
 // before it, or, for an OCTET STRING, its pieces joined into one.
-fn cms_der_close(out: u8[>..]&, tag_pos: i64, hdr: i64, join: bool) -> bool {
+fn x509_detail::cms_der_close(out: u8[>..]&, tag_pos: i64, hdr: i64, join: bool) -> bool {
     var content: u8[>..] = [];
     content.append(out[hdr..]);
     if join {
@@ -733,7 +733,7 @@ fn cms_der_close(out: u8[>..]&, tag_pos: i64, hdr: i64, join: bool) -> bool {
     return true;
 }
 
-fn cms_put_len(out: u8[>..]&, n: i64) {
+fn x509_detail::cms_put_len(out: u8[>..]&, n: i64) {
     if n < 128 { out.push(n as! u8); return; }
     var k = 0;
     var m = n;
@@ -744,7 +744,7 @@ fn cms_put_len(out: u8[>..]&, n: i64) {
 }
 
 // The contents of OCTET STRINGs laid end to end, joined.
-fn cms_join_octets(body: const u8[:]) -> u8[>..], bool {
+fn x509_detail::cms_join_octets(body: const u8[:]) -> u8[>..], bool {
     var out: u8[>..] = [];
     var r = 0;
     while r < body.len {
@@ -758,7 +758,7 @@ fn cms_join_octets(body: const u8[:]) -> u8[>..], bool {
 
 // The octets of an OCTET STRING, or of one under an IMPLICIT tag: its
 // content if primitive, its pieces joined if constructed.
-fn cms_octets(d: const u8[:], t: asn1::Tlv) -> u8[>..], bool {
+fn x509_detail::cms_octets(d: const u8[:], t: asn1::Tlv) -> u8[>..], bool {
     if !t.constructed {
         var out: u8[>..] = [];
         out.append(d[t.off..t.end]);
@@ -821,7 +821,7 @@ fn cms_certs_only(certs: const u8[:], crls: const u8[:]) -> u8[>..] {
     asn1::put(sd, asn1::SET, "");
     var sdq: u8[>..] = [];
     asn1::put(sdq, asn1::SEQUENCE, sd);
-    return cms_content_info(sdq);
+    return x509_detail::cms_content_info(sdq);
 }
 
 // The CRLs a SignedData carries ([1] crls), DER laid end to end (X.509

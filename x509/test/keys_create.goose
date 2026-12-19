@@ -156,7 +156,7 @@ fn crl_with_idp(crl: const u8[:], key: const x509::PrivateKey&, uri: const u8[:]
     var tbs_seq: u8[>..] = [];
     asn1::put(tbs_seq, asn1::SEQUENCE, tbs);
     let alg, h = x509::default_sig(key.kind);
-    let out, ok = x509::signed(tbs_seq, crl[parts[1].start..parts[1].end], key, alg, h);
+    let out, ok = x509_detail::signed(tbs_seq, crl[parts[1].start..parts[1].end], key, alg, h);
     assert(ok);
     return out;
 }
@@ -228,7 +228,7 @@ fn main() {
     check("intermediate", ei == x509::OK);
     let ic, eic = x509::parse(inter);
     check("intermediate fields", eic == x509::OK && ic.path_len == 0 && ic.has_name_constraints && ic.has_policies
-          && x509::issued_by(ic, rc) && x509::check_signature(ic, rc) == x509::OK);
+          && x509_detail::issued_by(ic, rc) && x509::check_signature(ic, rc) == x509::OK);
     var urls_ok = false;
     for u in x509::crl_urls(ic) { urls_ok = u == "http://crl.example.com/issuing.crl"; }
     check("crl url", urls_ok);

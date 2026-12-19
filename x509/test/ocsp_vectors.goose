@@ -202,7 +202,7 @@ fn main() {
             let der = unhex(w[2]);
             check("request", x509::ocsp_create_request(leaf, ca, h) == der);
             let id, ok = x509::ocsp_parse_request(der);
-            let want = x509::ocsp_cert_id(leaf, ca, h);
+            let want = x509_detail::ocsp_cert_id(leaf, ca, h);
             check("parse request", ok && id.hash == h && id.name_hash == want.name_hash && id.key_hash == want.key_hash &&
                   id.serial == want.serial);
         } else if w[0] == "response" {

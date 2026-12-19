@@ -184,7 +184,7 @@ fn empty_cert() -> Cert {
 }
 
 // The hash (256, 384, 512) an AlgorithmIdentifier of SHA-2 names, or 0.
-fn hash_of_oid(der: const u8[:], t: asn1::Tlv) -> i64 {
+fn x509_detail::hash_of_oid(der: const u8[:], t: asn1::Tlv) -> i64 {
     if asn1::oid_is(der, t, "2.16.840.1.101.3.4.2.1") { return 256; }
     if asn1::oid_is(der, t, "2.16.840.1.101.3.4.2.2") { return 384; }
     if asn1::oid_is(der, t, "2.16.840.1.101.3.4.2.3") { return 512; }
@@ -192,7 +192,7 @@ fn hash_of_oid(der: const u8[:], t: asn1::Tlv) -> i64 {
 }
 
 // A SHA-2 AlgorithmIdentifier: the OID, then NULL or nothing.
-fn hash_alg(der: const u8[:], t: asn1::Tlv) -> i64 {
+fn x509_detail::hash_alg(der: const u8[:], t: asn1::Tlv) -> i64 {
     let p, ok = asn1::children_of(der, t, asn1::SEQUENCE);
     if !ok || p.len < 1 || p.len > 2 || (p.len == 2 && !asn1::read_null(der, p[1])) { return 0; }
     return hash_of_oid(der, p[0]);
@@ -200,7 +200,7 @@ fn hash_alg(der: const u8[:], t: asn1::Tlv) -> i64 {
 
 // RSASSA-PSS-params (RFC 4055): the hash, MGF1 on the same hash, the salt
 // length, trailer field 1. Absent fields mean SHA-1, which is refused.
-fn pss_params(der: const u8[:], t: asn1::Tlv) -> i64, i64, bool {
+fn x509_detail::pss_params(der: const u8[:], t: asn1::Tlv) -> i64, i64, bool {
     let p, ok = asn1::children_of(der, t, asn1::SEQUENCE);
     if !ok { return 0, 0, false; }
     var hash = 0;
@@ -235,54 +235,54 @@ fn pss_params(der: const u8[:], t: asn1::Tlv) -> i64, i64, bool {
 
 // A signature AlgorithmIdentifier: the algorithm, its hash and PSS salt
 // length; SIG_UNKNOWN for anything else (SHA-1 included).
-fn sig_alg_of(der: const u8[:], t: asn1::Tlv) -> i64, i64, i64 {
+fn x509_detail::sig_alg_of(der: const u8[:], t: asn1::Tlv) -> i64, i64, i64 {
     let p, ok = asn1::children_of(der, t, asn1::SEQUENCE);
-    if !ok || p.len < 1 || p.len > 2 { return SIG_UNKNOWN, 0, 0; }
+    if !ok || p.len < 1 || p.len > 2 { return x509::SIG_UNKNOWN, 0, 0; }
     let oid = p[0];
     let null_or_absent = p.len == 1 || asn1::read_null(der, p[1]);
     if null_or_absent {
-        if asn1::oid_is(der, oid, "1.2.840.113549.1.1.11") { return SIG_RSA_PKCS1, 256, 0; }
-        if asn1::oid_is(der, oid, "1.2.840.113549.1.1.12") { return SIG_RSA_PKCS1, 384, 0; }
-        if asn1::oid_is(der, oid, "1.2.840.113549.1.1.13") { return SIG_RSA_PKCS1, 512, 0; }
+        if asn1::oid_is(der, oid, "1.2.840.113549.1.1.11") { return x509::SIG_RSA_PKCS1, 256, 0; }
+        if asn1::oid_is(der, oid, "1.2.840.113549.1.1.12") { return x509::SIG_RSA_PKCS1, 384, 0; }
+        if asn1::oid_is(der, oid, "1.2.840.113549.1.1.13") { return x509::SIG_RSA_PKCS1, 512, 0; }
     }
     // ECDSA, Ed25519 and Ed448 identifiers carry no parameters at all.
     if p.len == 1 {
-        if asn1::oid_is(der, oid, "1.2.840.10045.4.3.2") { return SIG_ECDSA, 256, 0; }
-        if asn1::oid_is(der, oid, "1.2.840.10045.4.3.3") { return SIG_ECDSA, 384, 0; }
-        if asn1::oid_is(der, oid, "1.2.840.10045.4.3.4") { return SIG_ECDSA, 512, 0; }
-        if asn1::oid_is(der, oid, "1.3.101.112") { return SIG_ED25519, 0, 0; }
-        if asn1::oid_is(der, oid, "1.3.101.113") { return SIG_ED448, 0, 0; }
+        if asn1::oid_is(der, oid, "1.2.840.10045.4.3.2") { return x509::SIG_ECDSA, 256, 0; }
+        if asn1::oid_is(der, oid, "1.2.840.10045.4.3.3") { return x509::SIG_ECDSA, 384, 0; }
+        if asn1::oid_is(der, oid, "1.2.840.10045.4.3.4") { return x509::SIG_ECDSA, 512, 0; }
+        if asn1::oid_is(der, oid, "1.3.101.112") { return x509::SIG_ED25519, 0, 0; }
+        if asn1::oid_is(der, oid, "1.3.101.113") { return x509::SIG_ED448, 0, 0; }
         let set = mldsa_set_of_oid(der, oid);
-        if set != 0 { return SIG_MLDSA, set, 0; }
+        if set != 0 { return x509::SIG_MLDSA, set, 0; }
         let slh = slhdsa_set_of_oid(der, oid);
-        if slh != 0 { return SIG_SLHDSA, slh, 0; }
-        if asn1::oid_is(der, oid, "2.16.840.1.101.3.4.3.1") { return SIG_DSA, 224, 0; }
-        if asn1::oid_is(der, oid, "2.16.840.1.101.3.4.3.2") { return SIG_DSA, 256, 0; }
-        if asn1::oid_is(der, oid, "2.16.840.1.101.3.4.3.3") { return SIG_DSA, 384, 0; }
-        if asn1::oid_is(der, oid, "2.16.840.1.101.3.4.3.4") { return SIG_DSA, 512, 0; }
+        if slh != 0 { return x509::SIG_SLHDSA, slh, 0; }
+        if asn1::oid_is(der, oid, "2.16.840.1.101.3.4.3.1") { return x509::SIG_DSA, 224, 0; }
+        if asn1::oid_is(der, oid, "2.16.840.1.101.3.4.3.2") { return x509::SIG_DSA, 256, 0; }
+        if asn1::oid_is(der, oid, "2.16.840.1.101.3.4.3.3") { return x509::SIG_DSA, 384, 0; }
+        if asn1::oid_is(der, oid, "2.16.840.1.101.3.4.3.4") { return x509::SIG_DSA, 512, 0; }
     }
     if p.len == 2 && asn1::oid_is(der, oid, "1.2.840.113549.1.1.10") {
         let h, salt, okp = pss_params(der, p[1]);
-        if okp { return SIG_RSA_PSS, h, salt; }
+        if okp { return x509::SIG_RSA_PSS, h, salt; }
     }
-    return SIG_UNKNOWN, 0, 0;
+    return x509::SIG_UNKNOWN, 0, 0;
 }
 
 // The key type of an EC named-curve OID, or KEY_UNKNOWN.
-fn ec_named_curve(der: const u8[:], o: asn1::Tlv) -> i64 {
-    if asn1::oid_is(der, o, "1.2.840.10045.3.1.7") { return KEY_EC_P256; }
-    if asn1::oid_is(der, o, "1.3.132.0.34") { return KEY_EC_P384; }
-    if asn1::oid_is(der, o, "1.3.132.0.35") { return KEY_EC_P521; }
-    if asn1::oid_is(der, o, "1.3.132.0.33") { return KEY_EC_P224; }
-    if asn1::oid_is(der, o, "1.3.36.3.3.2.8.1.1.7") { return KEY_EC_BP256; }
-    if asn1::oid_is(der, o, "1.3.36.3.3.2.8.1.1.11") { return KEY_EC_BP384; }
-    if asn1::oid_is(der, o, "1.3.36.3.3.2.8.1.1.13") { return KEY_EC_BP512; }
-    if asn1::oid_is(der, o, "1.3.132.0.10") { return KEY_EC_SECP256K1; }
-    return KEY_UNKNOWN;
+fn x509_detail::ec_named_curve(der: const u8[:], o: asn1::Tlv) -> i64 {
+    if asn1::oid_is(der, o, "1.2.840.10045.3.1.7") { return x509::KEY_EC_P256; }
+    if asn1::oid_is(der, o, "1.3.132.0.34") { return x509::KEY_EC_P384; }
+    if asn1::oid_is(der, o, "1.3.132.0.35") { return x509::KEY_EC_P521; }
+    if asn1::oid_is(der, o, "1.3.132.0.33") { return x509::KEY_EC_P224; }
+    if asn1::oid_is(der, o, "1.3.36.3.3.2.8.1.1.7") { return x509::KEY_EC_BP256; }
+    if asn1::oid_is(der, o, "1.3.36.3.3.2.8.1.1.11") { return x509::KEY_EC_BP384; }
+    if asn1::oid_is(der, o, "1.3.36.3.3.2.8.1.1.13") { return x509::KEY_EC_BP512; }
+    if asn1::oid_is(der, o, "1.3.132.0.10") { return x509::KEY_EC_SECP256K1; }
+    return x509::KEY_UNKNOWN;
 }
 
 // The ML-DSA parameter set (44, 65, 87) of an id-ml-dsa-* OID, or 0.
-fn mldsa_set_of_oid(der: const u8[:], o: asn1::Tlv) -> i64 {
+fn x509_detail::mldsa_set_of_oid(der: const u8[:], o: asn1::Tlv) -> i64 {
     if asn1::oid_is(der, o, "2.16.840.1.101.3.4.3.17") { return 44; }
     if asn1::oid_is(der, o, "2.16.840.1.101.3.4.3.18") { return 65; }
     if asn1::oid_is(der, o, "2.16.840.1.101.3.4.3.19") { return 87; }
@@ -298,14 +298,14 @@ fn mldsa_kind(set: i64) -> i64 { if set == 44 { KEY_MLDSA44 } else if set == 65 
 // The SLH-DSA set (bignum::SLHDSA_*, 1 to 12) of an id-slh-dsa-* OID
 // (2.16.840.1.101.3.4.3.20 to .31), or 0; its OID; the key type of a set,
 // and back.
-fn slhdsa_oid(set: i64) -> const u8[:] {
+fn x509_detail::slhdsa_oid(set: i64) -> const u8[:] {
     let oids = ["2.16.840.1.101.3.4.3.20", "2.16.840.1.101.3.4.3.21", "2.16.840.1.101.3.4.3.22",
                 "2.16.840.1.101.3.4.3.23", "2.16.840.1.101.3.4.3.24", "2.16.840.1.101.3.4.3.25",
                 "2.16.840.1.101.3.4.3.26", "2.16.840.1.101.3.4.3.27", "2.16.840.1.101.3.4.3.28",
                 "2.16.840.1.101.3.4.3.29", "2.16.840.1.101.3.4.3.30", "2.16.840.1.101.3.4.3.31"];
     return oids[set - 1];
 }
-fn slhdsa_set_of_oid(der: const u8[:], o: asn1::Tlv) -> i64 {
+fn x509_detail::slhdsa_set_of_oid(der: const u8[:], o: asn1::Tlv) -> i64 {
     for set in 1..13 { if asn1::oid_is(der, o, slhdsa_oid(set)) { return set; } }
     return 0;
 }
@@ -315,16 +315,16 @@ fn slhdsa_kind(set: i64) -> i64 { set + 19 }
 
 // The ML-KEM k (2, 3, 4: ML-KEM-512, -768, -1024) of an id-alg-ml-kem-*
 // OID (RFC 9935), or 0; the key types of each k, and back.
-fn mlkem_k_of_oid(der: const u8[:], o: asn1::Tlv) -> i64 {
+fn x509_detail::mlkem_k_of_oid(der: const u8[:], o: asn1::Tlv) -> i64 {
     if asn1::oid_is(der, o, "2.16.840.1.101.3.4.4.1") { return 2; }
     if asn1::oid_is(der, o, "2.16.840.1.101.3.4.4.2") { return 3; }
     if asn1::oid_is(der, o, "2.16.840.1.101.3.4.4.3") { return 4; }
     return 0;
 }
-fn is_mlkem(kind: i64) -> bool { kind == KEY_MLKEM512 || kind == KEY_MLKEM768 || kind == KEY_MLKEM1024 }
-fn mlkem_k(kind: i64) -> i64 { if kind == KEY_MLKEM512 { 2 } else if kind == KEY_MLKEM768 { 3 } else { 4 } }
-fn mlkem_kind(k: i64) -> i64 { if k == 2 { KEY_MLKEM512 } else if k == 3 { KEY_MLKEM768 } else { KEY_MLKEM1024 } }
-fn mlkem_oid(k: i64) -> const u8[:] {
+fn x509_detail::is_mlkem(kind: i64) -> bool { kind == x509::KEY_MLKEM512 || kind == x509::KEY_MLKEM768 || kind == x509::KEY_MLKEM1024 }
+fn x509_detail::mlkem_k(kind: i64) -> i64 { if kind == x509::KEY_MLKEM512 { 2 } else if kind == x509::KEY_MLKEM768 { 3 } else { 4 } }
+fn x509_detail::mlkem_kind(k: i64) -> i64 { if k == 2 { x509::KEY_MLKEM512 } else if k == 3 { x509::KEY_MLKEM768 } else { x509::KEY_MLKEM1024 } }
+fn x509_detail::mlkem_oid(k: i64) -> const u8[:] {
     if k == 2 { "2.16.840.1.101.3.4.4.1" } else if k == 3 { "2.16.840.1.101.3.4.4.2" } else { "2.16.840.1.101.3.4.4.3" }
 }
 
@@ -351,9 +351,9 @@ fn curve_of_key(kind: i64) -> bignum::Curve {
 // The hash an EC key type signs and derives keys with by default: SHA-256
 // for P-256, P-224 and brainpoolP256r1, SHA-384 for the 384-bit curves,
 // SHA-512 for P-521 and brainpoolP512r1.
-fn ec_hash_of_key(kind: i64) -> i64 {
-    if kind == KEY_EC_P384 || kind == KEY_EC_BP384 { return 384; }
-    if kind == KEY_EC_P521 || kind == KEY_EC_BP512 { return 512; }
+fn x509_detail::ec_hash_of_key(kind: i64) -> i64 {
+    if kind == x509::KEY_EC_P384 || kind == x509::KEY_EC_BP384 { return 384; }
+    if kind == x509::KEY_EC_P521 || kind == x509::KEY_EC_BP512 { return 512; }
     return 256;
 }
 
@@ -367,19 +367,19 @@ fn spki_of(der: const u8[:], t: asn1::Tlv) -> i64, asn1::Tlv, bool {
     if asn1::oid_is(der, alg[0], "1.2.840.113549.1.1.1") && alg.len == 2 && asn1::read_null(der, alg[1]) {
         kind = KEY_RSA;
     } else if asn1::oid_is(der, alg[0], "1.2.840.10045.2.1") && alg.len == 2 {
-        kind = ec_named_curve(der, alg[1]);
+        kind = x509_detail::ec_named_curve(der, alg[1]);
     } else if asn1::oid_is(der, alg[0], "1.3.101.112") && alg.len == 1 {
         kind = KEY_ED25519;
     } else if asn1::oid_is(der, alg[0], "1.3.101.113") && alg.len == 1 {
         kind = KEY_ED448;
     } else if asn1::oid_is(der, alg[0], "1.3.101.111") && alg.len == 1 {
         kind = KEY_X448;
-    } else if mldsa_set_of_oid(der, alg[0]) != 0 && alg.len == 1 {
-        kind = mldsa_kind(mldsa_set_of_oid(der, alg[0]));
-    } else if slhdsa_set_of_oid(der, alg[0]) != 0 && alg.len == 1 {
-        kind = slhdsa_kind(slhdsa_set_of_oid(der, alg[0]));
-    } else if mlkem_k_of_oid(der, alg[0]) != 0 && alg.len == 1 {
-        kind = mlkem_kind(mlkem_k_of_oid(der, alg[0]));
+    } else if x509_detail::mldsa_set_of_oid(der, alg[0]) != 0 && alg.len == 1 {
+        kind = mldsa_kind(x509_detail::mldsa_set_of_oid(der, alg[0]));
+    } else if x509_detail::slhdsa_set_of_oid(der, alg[0]) != 0 && alg.len == 1 {
+        kind = slhdsa_kind(x509_detail::slhdsa_set_of_oid(der, alg[0]));
+    } else if x509_detail::mlkem_k_of_oid(der, alg[0]) != 0 && alg.len == 1 {
+        kind = x509_detail::mlkem_kind(x509_detail::mlkem_k_of_oid(der, alg[0]));
     } else if asn1::oid_is(der, alg[0], "1.2.840.10040.4.1") && alg.len == 2 {
         // Parameters inherited from the issuer (absent) are not supported.
         kind = KEY_DSA;
@@ -388,7 +388,7 @@ fn spki_of(der: const u8[:], t: asn1::Tlv) -> i64, asn1::Tlv, bool {
 }
 
 // Dss-Parms ::= SEQUENCE { p, q, g INTEGER }.
-fn dss_parms(der: const u8[:], t: asn1::Tlv) -> u8[>..], u8[>..], u8[>..], bool {
+fn x509_detail::dss_parms(der: const u8[:], t: asn1::Tlv) -> u8[>..], u8[>..], u8[>..], bool {
     var none: u8[>..] = [];
     let f, ok = asn1::children_of(der, t, asn1::SEQUENCE);
     if !ok || f.len != 3 { return none, none, none, false; }
@@ -400,14 +400,14 @@ fn dss_parms(der: const u8[:], t: asn1::Tlv) -> u8[>..], u8[>..], u8[>..], bool 
 
 // The DSA public key of a SubjectPublicKeyInfo: its parameters and the
 // subjectPublicKey INTEGER y.
-fn dsa_public_of(der: const u8[:], spki: asn1::Tlv) -> bignum::DsaKey, bool {
+fn x509_detail::dsa_public_of(der: const u8[:], spki: asn1::Tlv) -> bignum::DsaKey, bool {
     var none = bignum::DsaKey { .. };
     let f, ok = asn1::children_of(der, spki, asn1::SEQUENCE);
     if !ok || f.len != 2 { return none, false; }
     let alg, oka = asn1::children_of(der, f[0], asn1::SEQUENCE);
     if !oka || alg.len != 2 { return none, false; }
     let p, q, g, okp = dss_parms(der, alg[1]);
-    let kb, okb = key_bytes(der, f[1]);
+    let kb, okb = x509::key_bytes(der, f[1]);
     if !okp || !okb { return none, false; }
     let yt, oky = asn1::parse(kb);
     if !oky { return none, false; }
@@ -428,7 +428,7 @@ let ANY_POLICY: const u8[:] = "2.5.29.32.0";
 // A GeneralName's tag: context class, [0] to [8], constructed for
 // otherName, x400Address, directoryName and ediPartyName and primitive
 // for the rest. Name checks go by number, so nothing else may pass.
-fn general_name_ok(n: asn1::Tlv) -> bool {
+fn x509_detail::general_name_ok(n: asn1::Tlv) -> bool {
     if n.cls != asn1::CLASS_CONTEXT || n.number > 8 { return false; }
     let cons = n.number == 0 || n.number == 3 || n.number == 4 || n.number == 5;
     return n.constructed == cons;
@@ -436,7 +436,7 @@ fn general_name_ok(n: asn1::Tlv) -> bool {
 
 // GeneralSubtrees: each a SEQUENCE of a GeneralName and no minimum or
 // maximum (RFC 5280 says they must be absent for the name forms in use).
-fn subtrees_ok(der: const u8[:], t: asn1::Tlv) -> bool {
+fn x509_detail::subtrees_ok(der: const u8[:], t: asn1::Tlv) -> bool {
     let subs, ok = asn1::children(der, t);
     if !ok || subs.len == 0 { return false; }
     for s in subs {
@@ -448,7 +448,7 @@ fn subtrees_ok(der: const u8[:], t: asn1::Tlv) -> bool {
 
 // NameConstraints ::= SEQUENCE { permittedSubtrees [0], excludedSubtrees [1] },
 // at least one of them.
-fn name_constraints_ok(der: const u8[:], t: asn1::Tlv) -> bool {
+fn x509_detail::name_constraints_ok(der: const u8[:], t: asn1::Tlv) -> bool {
     let p, ok = asn1::children_of(der, t, asn1::SEQUENCE);
     if !ok || p.len == 0 || p.len > 2 { return false; }
     var last: i64 = -1;
@@ -462,7 +462,7 @@ fn name_constraints_ok(der: const u8[:], t: asn1::Tlv) -> bool {
 
 // Whether no two of these TLVs (OIDs, say) have the same content: sorted,
 // then neighbours compared, so n log n however many a certificate holds.
-fn distinct_contents(der: const u8[:], ts: asn1::Tlv[>..]&) -> bool {
+fn x509_detail::distinct_contents(der: const u8[:], ts: asn1::Tlv[>..]&) -> bool {
     sort(ts) { a, b => compare(der[a.off..a.end], der[b.off..b.end]) < 0 };
     for i in 1..ts.len {
         if der[ts[i - 1].off..ts[i - 1].end] == der[ts[i].off..ts[i].end] { return false; }
@@ -477,9 +477,9 @@ let MAX_POLICIES: i64 = 64;
 
 // certificatePolicies: PolicyInformation ::= SEQUENCE { policyIdentifier, qualifiers OPTIONAL },
 // each policy once, at most MAX_POLICIES of them.
-fn policies_ok(der: const u8[:], t: asn1::Tlv) -> bool {
+fn x509_detail::policies_ok(der: const u8[:], t: asn1::Tlv) -> bool {
     let ps, ok = asn1::children_of(der, t, asn1::SEQUENCE);
-    if !ok || ps.len == 0 || ps.len > MAX_POLICIES { return false; }
+    if !ok || ps.len == 0 || ps.len > x509::MAX_POLICIES { return false; }
     var ids: asn1::Tlv[>..] = [];
     for p in ps {
         let pi, okp = asn1::children_of(der, p, asn1::SEQUENCE);
@@ -491,13 +491,13 @@ fn policies_ok(der: const u8[:], t: asn1::Tlv) -> bool {
 }
 
 // PolicyMappings: pairs of issuer and subject policies, neither anyPolicy.
-fn mappings_ok(der: const u8[:], t: asn1::Tlv) -> bool {
+fn x509_detail::mappings_ok(der: const u8[:], t: asn1::Tlv) -> bool {
     let ms, ok = asn1::children_of(der, t, asn1::SEQUENCE);
     if !ok || ms.len == 0 { return false; }
     for m in ms {
         let pair, okp = asn1::children_of(der, m, asn1::SEQUENCE);
         if !okp || pair.len != 2 || pair[0].tag != asn1::OID || pair[1].tag != asn1::OID { return false; }
-        if asn1::oid_is(der, pair[0], ANY_POLICY) || asn1::oid_is(der, pair[1], ANY_POLICY) { return false; }
+        if asn1::oid_is(der, pair[0], x509::ANY_POLICY) || asn1::oid_is(der, pair[1], x509::ANY_POLICY) { return false; }
     }
     return true;
 }
@@ -529,7 +529,7 @@ fn crl_urls(c: const Cert&) -> u8[][>..] {
     return out;
 }
 
-fn parse_extensions(c: Cert&, der: const u8[:], t: asn1::Tlv) -> bool {
+fn x509_detail::parse_extensions(c: x509::Cert&, der: const u8[:], t: asn1::Tlv) -> bool {
     let wrap, okw = asn1::explicit(der, t);
     let exts, ok = asn1::children_of(der, wrap, asn1::SEQUENCE);
     if !okw || !ok || exts.len == 0 { return false; }
@@ -576,14 +576,14 @@ fn parse_extensions(c: Cert&, der: const u8[:], t: asn1::Tlv) -> bool {
             for k in ks {
                 if k.tag != asn1::OID { return false; }
                 c.ext_key_usage = c.ext_key_usage | (
-                    if asn1::oid_is(der, k, "2.5.29.37.0") { EKU_ANY }
-                    else if asn1::oid_is(der, k, "1.3.6.1.5.5.7.3.1") { EKU_SERVER_AUTH }
-                    else if asn1::oid_is(der, k, "1.3.6.1.5.5.7.3.2") { EKU_CLIENT_AUTH }
-                    else if asn1::oid_is(der, k, "1.3.6.1.5.5.7.3.3") { EKU_CODE_SIGNING }
-                    else if asn1::oid_is(der, k, "1.3.6.1.5.5.7.3.4") { EKU_EMAIL_PROTECTION }
-                    else if asn1::oid_is(der, k, "1.3.6.1.5.5.7.3.8") { EKU_TIME_STAMPING }
-                    else if asn1::oid_is(der, k, "1.3.6.1.5.5.7.3.9") { EKU_OCSP_SIGNING }
-                    else { EKU_OTHER });
+                    if asn1::oid_is(der, k, "2.5.29.37.0") { x509::EKU_ANY }
+                    else if asn1::oid_is(der, k, "1.3.6.1.5.5.7.3.1") { x509::EKU_SERVER_AUTH }
+                    else if asn1::oid_is(der, k, "1.3.6.1.5.5.7.3.2") { x509::EKU_CLIENT_AUTH }
+                    else if asn1::oid_is(der, k, "1.3.6.1.5.5.7.3.3") { x509::EKU_CODE_SIGNING }
+                    else if asn1::oid_is(der, k, "1.3.6.1.5.5.7.3.4") { x509::EKU_EMAIL_PROTECTION }
+                    else if asn1::oid_is(der, k, "1.3.6.1.5.5.7.3.8") { x509::EKU_TIME_STAMPING }
+                    else if asn1::oid_is(der, k, "1.3.6.1.5.5.7.3.9") { x509::EKU_OCSP_SIGNING }
+                    else { x509::EKU_OTHER });
             }
         } else if asn1::oid_is(der, f[0], "2.5.29.17") {
             let ns, okn = asn1::children_of(der, inner, asn1::SEQUENCE);
@@ -673,7 +673,7 @@ fn parse(der: const u8[:]) -> Cert, i64 {
     c.serial = f[i];
     // The algorithm inside the signed part must be the outer one, exactly.
     if d[f[i + 1].start..f[i + 1].end] != d[parts[1].start..parts[1].end] { return c, ERR_MALFORMED; }
-    let alg, h, salt = sig_alg_of(d, parts[1]);
+    let alg, h, salt = x509_detail::sig_alg_of(d, parts[1]);
     c.sig_alg = alg;
     c.sig_hash = h;
     c.pss_salt = salt;
@@ -702,7 +702,7 @@ fn parse(der: const u8[:]) -> Cert, i64 {
     }
     if j < f.len {
         if f[j].tag != asn1::ctx(3, true) || c.version != 3 || j + 1 != f.len { return c, ERR_MALFORMED; }
-        if !parse_extensions(c, d, f[j]) { return c, ERR_MALFORMED; }
+        if !x509_detail::parse_extensions(c, d, f[j]) { return c, ERR_MALFORMED; }
     }
     // A subject may be empty only with a critical subjectAltName.
     if subject_ok.len == 0 && !c.has_san { return c, ERR_MALFORMED; }
@@ -720,7 +720,7 @@ fn parse_pem(text: const u8[:]) -> Cert, i64 {
 
 // --- Names ------------------------------------------------------------------
 
-fn attr_name(der: const u8[:], t: asn1::Tlv) -> const u8[:] {
+fn x509_detail::attr_name(der: const u8[:], t: asn1::Tlv) -> const u8[:] {
     if asn1::oid_is(der, t, "2.5.4.3") { return "CN"; }
     if asn1::oid_is(der, t, "2.5.4.6") { return "C"; }
     if asn1::oid_is(der, t, "2.5.4.7") { return "L"; }
@@ -740,7 +740,7 @@ fn attr_name(der: const u8[:], t: asn1::Tlv) -> const u8[:] {
 }
 
 // RFC 4514 escaping of an attribute value.
-fn put_escaped(out: u8[>..]&, v: const u8[:]) {
+fn x509_detail::put_escaped(out: u8[>..]&, v: const u8[:]) {
     for i in v.len {
         let ch = v[i];
         let special = ch == ',' || ch == '+' || ch == '"' || ch == '\\' || ch == '<' || ch == '>' || ch == ';'
@@ -755,7 +755,7 @@ fn put_escaped(out: u8[>..]&, v: const u8[:]) {
     }
 }
 
-fn hex_upper(out: u8[>..]&, b: const u8[:]) {
+fn x509_detail::hex_upper(out: u8[>..]&, b: const u8[:]) {
     for x in b {
         let digits = "0123456789ABCDEF";
         out.push(digits[x >> 4]);
@@ -782,17 +782,17 @@ fn name_text(der: const u8[:], name: asn1::Tlv) -> u8[>..] {
             if !okp || p.len != 2 { continue; }
             if !first { out.push('+'); }
             first = false;
-            let short = attr_name(der, p[0]);
+            let short = x509_detail::attr_name(der, p[0]);
             let s, oks = asn1::read_string(der, p[1]);
             if short.len > 0 && oks {
                 out.append(short);
                 out.push('=');
-                put_escaped(out, s);
+                x509_detail::put_escaped(out, s);
             } else {
                 let o, oko = asn1::read_oid(der, p[0]);
                 out.append(o);
                 out.append("=#");
-                hex_upper(out, der[p[1].start..p[1].end]);
+                x509_detail::hex_upper(out, der[p[1].start..p[1].end]);
             }
         }
     }
@@ -825,17 +825,17 @@ fn serial_hex(c: const Cert&) -> u8[>..] {
     let d = c.der[..];
     var from = c.serial.off;
     if c.serial.end - from > 1 && d[from] == 0 { from++; }
-    hex_upper(out, d[from..c.serial.end]);
+    x509_detail::hex_upper(out, d[from..c.serial.end]);
     return out;
 }
 
 // Whether c was issued by a certificate with this subject (DER equality,
 // which is what CAs produce and what most validators compare).
-fn issued_by(c: const Cert&, issuer: const Cert&) -> bool {
+fn x509_detail::issued_by(c: const x509::Cert&, issuer: const x509::Cert&) -> bool {
     c.der[c.issuer.start..c.issuer.end] == issuer.der[issuer.subject.start..issuer.subject.end]
 }
 
-fn self_issued(c: const Cert&) -> bool { issued_by(c, c) }
+fn self_issued(c: const Cert&) -> bool { x509_detail::issued_by(c, c) }
 
 // --- Subject alternative names ----------------------------------------------
 
@@ -871,16 +871,16 @@ fn ip_addresses(c: const Cert&) -> u8[][>..] {
 
 // --- Host names (RFC 6125) --------------------------------------------------
 
-fn lower(c: u8) -> u8 { if c >= 'A' && c <= 'Z' { c + 32 } else { c } }
+fn x509_detail::lower(c: u8) -> u8 { if c >= 'A' && c <= 'Z' { c + 32 } else { c } }
 
-fn eq_nocase(a: const u8[:], b: const u8[:]) -> bool {
+fn x509_detail::eq_nocase(a: const u8[:], b: const u8[:]) -> bool {
     if a.len != b.len { return false; }
     for i in a.len { if lower(a[i]) != lower(b[i]) { return false; } }
     return true;
 }
 
 // A dotted IPv4 literal as 4 bytes.
-fn parse_ipv4(s: const u8[:]) -> u8[4], bool {
+fn x509_detail::parse_ipv4(s: const u8[:]) -> u8[4], bool {
     var out: u8[4] = [0; 4];
     var n = 0;
     var v = -1;
@@ -903,7 +903,7 @@ fn parse_ipv4(s: const u8[:]) -> u8[4], bool {
 
 // Whether a SAN dNSName pattern covers a host. A wildcard is only a whole
 // left-most label, covers exactly one label, and needs two more after it.
-fn dns_match(pattern: const u8[:], host: const u8[:]) -> bool {
+fn x509_detail::dns_match(pattern: const u8[:], host: const u8[:]) -> bool {
     var h = host;
     if h.len > 0 && h[h.len - 1] == '.' { h = h[..h.len - 1]; }
     if pattern.len == 0 || h.len == 0 { return false; }
@@ -924,12 +924,12 @@ fn dns_match(pattern: const u8[:], host: const u8[:]) -> bool {
 // Whether c is valid for a host name or IPv4 literal, by its SAN alone;
 // the subject's commonName is not consulted (as browsers no longer do).
 fn matches_host(c: const Cert&, host: const u8[:]) -> bool {
-    let ip, is_ip = parse_ipv4(host);
+    let ip, is_ip = x509_detail::parse_ipv4(host);
     if is_ip {
         for a in ip_addresses(c) { if a == ip[..] { return true; } }
         return false;
     }
-    for n in dns_names(c) { if dns_match(n, host) { return true; } }
+    for n in dns_names(c) { if x509_detail::dns_match(n, host) { return true; } }
     return false;
 }
 
@@ -1016,7 +1016,7 @@ fn verify_digest(key_cert: const Cert&, alg: i64, h: i64, salt: i64, digest: con
         return if bignum::ecdsa_verify_digest(curve, kb, digest, raw) { OK } else { ERR_BAD_SIGNATURE };
     }
     if key_cert.key_type != KEY_DSA { return ERR_BAD_SIGNATURE; }
-    let k, okd = dsa_public_of(d, key_cert.spki);
+    let k, okd = x509_detail::dsa_public_of(d, key_cert.spki);
     if !okd { return ERR_MALFORMED; }
     let raw, okr = bignum::dsa_sig_from_der(k, sig);
     if !okr { return ERR_BAD_SIGNATURE; }

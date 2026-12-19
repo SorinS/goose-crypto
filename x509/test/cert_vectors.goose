@@ -203,7 +203,7 @@ fn main() {
           && ec.ext_key_usage == x509::EKU_SERVER_AUTH && ec.aki.end > ec.aki.off && ec.ski.end > ec.ski.off);
     let ca, e4 = x509::parse(cert_der("int_ec"));
     check("ca ku", ca.key_usage == (x509::KU_KEY_CERT_SIGN | x509::KU_CRL_SIGN) && ca.path_len == 0);
-    check("issued by", x509::issued_by(ec, ca) && !x509::issued_by(ca, ec));
+    check("issued by", x509_detail::issued_by(ec, ca) && !x509_detail::issued_by(ca, ec));
     // CRL details: the revoked entry, its reason, and the issuer's checks.
     let crl, ce = x509::parse_crl(crl_der("crl_int"));
     let revoked_leaf, er = x509::parse(cert_der("leaf_revoked"));

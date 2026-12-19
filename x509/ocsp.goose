@@ -51,31 +51,31 @@ struct OcspResponse {
     der: u8[>..],
 }
 
-fn ocsp_hash_oid(h: i64) -> const u8[:] {
-    if h == 160 { "1.3.14.3.2.26" } else { hash_oid(h) }
+fn x509_detail::ocsp_hash_oid(h: i64) -> const u8[:] {
+    if h == 160 { "1.3.14.3.2.26" } else { x509::hash_oid(h) }
 }
 
-fn ocsp_hash_of(d: const u8[:], alg: asn1::Tlv) -> i64 {
+fn x509_detail::ocsp_hash_of(d: const u8[:], alg: asn1::Tlv) -> i64 {
     let ps, ok = asn1::children_of(d, alg, asn1::SEQUENCE);
     if !ok || ps.len < 1 || ps.len > 2 { return 0; }
     if ps.len == 2 && !asn1::read_null(d, ps[1]) { return 0; }
     if asn1::oid_is(d, ps[0], "1.3.14.3.2.26") { return 160; }
-    for h in [256, 384, 512] { if asn1::oid_is(d, ps[0], hash_oid(h)) { return h; } }
+    for h in [256, 384, 512] { if asn1::oid_is(d, ps[0], x509::hash_oid(h)) { return h; } }
     return 0;
 }
 
 // The CertID of c, issued by issuer, under the hash h.
-fn ocsp_cert_id(c: const Cert&, issuer: const Cert&, h: i64 = 160) -> OcspCertId {
-    var id = OcspCertId { hash: h, name_hash: [], key_hash: [], serial: [] };
+fn x509_detail::ocsp_cert_id(c: const x509::Cert&, issuer: const x509::Cert&, h: i64 = 160) -> x509::OcspCertId {
+    var id = x509::OcspCertId { hash: h, name_hash: [], key_hash: [], serial: [] };
     let d = issuer.der[..];
     id.name_hash.append(bignum::hash_bits(h, d[issuer.subject.start..issuer.subject.end]));
-    let kb, ok = key_bytes(d, issuer.key);
+    let kb, ok = x509::key_bytes(d, issuer.key);
     id.key_hash.append(bignum::hash_bits(h, kb));
     id.serial.append(c.der[c.serial.off..c.serial.end]);
     return id;
 }
 
-fn ocsp_put_cert_id(out: u8[>..]&, id: const OcspCertId&) {
+fn x509_detail::ocsp_put_cert_id(out: u8[>..]&, id: const x509::OcspCertId&) {
     var alg: u8[>..] = [];
     asn1::put_oid(alg, ocsp_hash_oid(id.hash));
     asn1::put_null(alg);
@@ -87,8 +87,8 @@ fn ocsp_put_cert_id(out: u8[>..]&, id: const OcspCertId&) {
     asn1::put(out, asn1::SEQUENCE, body);
 }
 
-fn ocsp_read_cert_id(d: const u8[:], t: asn1::Tlv) -> OcspCertId, bool {
-    var id = OcspCertId { hash: 0, name_hash: [], key_hash: [], serial: [] };
+fn x509_detail::ocsp_read_cert_id(d: const u8[:], t: asn1::Tlv) -> x509::OcspCertId, bool {
+    var id = x509::OcspCertId { hash: 0, name_hash: [], key_hash: [], serial: [] };
     let fs, ok = asn1::children_of(d, t, asn1::SEQUENCE);
     if !ok || fs.len != 4 || fs[1].tag != asn1::OCTET_STRING || fs[2].tag != asn1::OCTET_STRING ||
        fs[3].tag != asn1::INTEGER || !asn1::int_minimal(d, fs[3]) {
@@ -109,9 +109,9 @@ fn ocsp_read_cert_id(d: const u8[:], t: asn1::Tlv) -> OcspCertId, bool {
 
 // CreateRequest: an unsigned request for c's status, with no extensions.
 fn ocsp_create_request(c: const Cert&, issuer: const Cert&, h: i64 = 160) -> u8[>..] {
-    let id = ocsp_cert_id(c, issuer, h);
+    let id = x509_detail::ocsp_cert_id(c, issuer, h);
     var cid: u8[>..] = [];
-    ocsp_put_cert_id(cid, id);
+    x509_detail::ocsp_put_cert_id(cid, id);
     var req: u8[>..] = [];
     asn1::put(req, asn1::SEQUENCE, cid);
     var list: u8[>..] = [];
@@ -150,7 +150,7 @@ fn ocsp_parse_request(der: const u8[:]) -> OcspCertId, bool {
     if i != fs.len { return none, false; }
     let rf, okf = asn1::children_of(der, reqs[0], asn1::SEQUENCE);
     if !okf || rf.len < 1 || rf.len > 2 { return none, false; }
-    return ocsp_read_cert_id(der, rf[0]);
+    return x509_detail::ocsp_read_cert_id(der, rf[0]);
 }
 
 // --- Responses --------------------------------------------------------------------
@@ -164,7 +164,7 @@ fn ocsp_empty_response() -> OcspResponse {
     }
 }
 
-fn ocsp_generalized_time(d: const u8[:], t: asn1::Tlv) -> i64, bool {
+fn x509_detail::ocsp_generalized_time(d: const u8[:], t: asn1::Tlv) -> i64, bool {
     if t.tag != asn1::GENERALIZED_TIME { return 0, false; }
     return asn1::read_time(d, t);
 }
@@ -172,71 +172,71 @@ fn ocsp_generalized_time(d: const u8[:], t: asn1::Tlv) -> i64, bool {
 // Extensions under an [1] EXPLICIT: OK, ERR_MALFORMED, or
 // ERR_UNKNOWN_CRITICAL_EXTENSION for a critical one, none of which this
 // package implements in responses.
-fn ocsp_extensions(d: const u8[:], t: asn1::Tlv) -> i64 {
+fn x509_detail::ocsp_extensions(d: const u8[:], t: asn1::Tlv) -> i64 {
     let w, okw = asn1::explicit(d, t);
     let exts, oke = asn1::children_of(d, w, asn1::SEQUENCE);
-    if !okw || !oke || exts.len == 0 { return ERR_MALFORMED; }
+    if !okw || !oke || exts.len == 0 { return x509::ERR_MALFORMED; }
     var critical = false;
     for x in exts {
         let f, okf = asn1::children_of(d, x, asn1::SEQUENCE);
         if !okf || f.len < 2 || f.len > 3 || f[0].tag != asn1::OID || f[f.len - 1].tag != asn1::OCTET_STRING {
-            return ERR_MALFORMED;
+            return x509::ERR_MALFORMED;
         }
         if f.len == 3 {
             let v, okv = asn1::read_bool(d, f[1]);
-            if !okv || !v { return ERR_MALFORMED; }          // DER leaves FALSE out
+            if !okv || !v { return x509::ERR_MALFORMED; }          // DER leaves FALSE out
             critical = true;
         }
     }
-    return if critical { ERR_UNKNOWN_CRITICAL_EXTENSION } else { OK };
+    return if critical { x509::ERR_UNKNOWN_CRITICAL_EXTENSION } else { x509::OK };
 }
 
 // One SingleResponse into r: OK, ERR_MALFORMED, or
 // ERR_UNKNOWN_CRITICAL_EXTENSION.
-fn ocsp_read_single(r: OcspResponse&, d: const u8[:], t: asn1::Tlv) -> i64 {
+fn x509_detail::ocsp_read_single(r: x509::OcspResponse&, d: const u8[:], t: asn1::Tlv) -> i64 {
     let fs, ok = asn1::children_of(d, t, asn1::SEQUENCE);
-    if !ok || fs.len < 3 { return ERR_MALFORMED; }
+    if !ok || fs.len < 3 { return x509::ERR_MALFORMED; }
     let id, okid = ocsp_read_cert_id(d, fs[0]);
-    if !okid { return ERR_MALFORMED; }
+    if !okid { return x509::ERR_MALFORMED; }
     r.id = id;
     let st = fs[1];
     r.revoked_at = -1;
     r.reason = -1;
-    if st.tag == asn1::ctx(0, false) && asn1::content_len(st) == 0 { r.status = OCSP_GOOD; }
-    else if st.tag == asn1::ctx(2, false) && asn1::content_len(st) == 0 { r.status = OCSP_UNKNOWN; }
+    if st.tag == asn1::ctx(0, false) && asn1::content_len(st) == 0 { r.status = x509::OCSP_GOOD; }
+    else if st.tag == asn1::ctx(2, false) && asn1::content_len(st) == 0 { r.status = x509::OCSP_UNKNOWN; }
     else if st.tag == asn1::ctx(1, true) {
-        r.status = OCSP_REVOKED;
+        r.status = x509::OCSP_REVOKED;
         let ri, okri = asn1::children(d, st);
-        if !okri || ri.len < 1 || ri.len > 2 { return ERR_MALFORMED; }
+        if !okri || ri.len < 1 || ri.len > 2 { return x509::ERR_MALFORMED; }
         let at, okat = ocsp_generalized_time(d, ri[0]);
-        if !okat { return ERR_MALFORMED; }
+        if !okat { return x509::ERR_MALFORMED; }
         r.revoked_at = at;
         if ri.len == 2 {
-            if ri[1].tag != asn1::ctx(0, true) { return ERR_MALFORMED; }
+            if ri[1].tag != asn1::ctx(0, true) { return x509::ERR_MALFORMED; }
             let e, oke = asn1::explicit(d, ri[1]);
             let reason, okr = asn1::read_i64(d, e, asn1::ENUMERATED);
-            if !oke || !okr || reason < 0 || reason > 10 || reason == 7 { return ERR_MALFORMED; }
+            if !oke || !okr || reason < 0 || reason > 10 || reason == 7 { return x509::ERR_MALFORMED; }
             r.reason = reason;
         }
-    } else { return ERR_MALFORMED; }
+    } else { return x509::ERR_MALFORMED; }
     let tu, oktu = ocsp_generalized_time(d, fs[2]);
-    if !oktu { return ERR_MALFORMED; }
+    if !oktu { return x509::ERR_MALFORMED; }
     r.this_update = tu;
     r.next_update = -1;
     var i = 3;
     if i < fs.len && fs[i].tag == asn1::ctx(0, true) {
         let e, oke = asn1::explicit(d, fs[i]);
         let nu, oknu = ocsp_generalized_time(d, e);
-        if !oke || !oknu { return ERR_MALFORMED; }
+        if !oke || !oknu { return x509::ERR_MALFORMED; }
         r.next_update = nu;
         i++;
     }
     if i < fs.len && fs[i].tag == asn1::ctx(1, true) {
         let e = ocsp_extensions(d, fs[i]);
-        if e != OK { return e; }
+        if e != x509::OK { return e; }
         i++;
     }
-    return if i == fs.len { OK } else { ERR_MALFORMED };
+    return if i == fs.len { x509::OK } else { x509::ERR_MALFORMED };
 }
 
 // ParseResponse: the response's structure, and its answer for the
@@ -270,7 +270,7 @@ fn ocsp_parse_response(der: const u8[:], serial: const u8[:] = "") -> OcspRespon
         return r, ERR_MALFORMED;
     }
     r.tbs = bf[0];
-    let alg, h, salt = sig_alg_of(d, bf[1]);
+    let alg, h, salt = x509_detail::sig_alg_of(d, bf[1]);
     r.sig_alg = alg;
     r.sig_hash = h;
     r.pss_salt = salt;
@@ -298,21 +298,21 @@ fn ocsp_parse_response(der: const u8[:], serial: const u8[:] = "") -> OcspRespon
     if fs[i].tag == asn1::ctx(1, true) && rid.tag == asn1::SEQUENCE { r.responder_name = rid; }
     else if fs[i].tag == asn1::ctx(2, true) && rid.tag == asn1::OCTET_STRING { r.responder_key_hash = rid; }
     else { return r, ERR_MALFORMED; }
-    let pa, okpa = ocsp_generalized_time(d, fs[i + 1]);
+    let pa, okpa = x509_detail::ocsp_generalized_time(d, fs[i + 1]);
     if !okpa { return r, ERR_MALFORMED; }
     r.produced_at = pa;
     let singles, oks = asn1::children_of(d, fs[i + 2], asn1::SEQUENCE);
     if !oks || singles.len == 0 { return r, ERR_MALFORMED; }
     i += 3;
     if i < fs.len && fs[i].tag == asn1::ctx(1, true) {
-        let e = ocsp_extensions(d, fs[i]);
+        let e = x509_detail::ocsp_extensions(d, fs[i]);
         if e != OK { return r, e; }
         i++;
     }
     if i != fs.len { return r, ERR_MALFORMED; }
     if serial.len == 0 && singles.len != 1 { return r, ERR_MALFORMED; }
     for s in singles {
-        let e = ocsp_read_single(r, d, s);
+        let e = x509_detail::ocsp_read_single(r, d, s);
         if e != OK { return r, e; }
         if serial.len == 0 || r.id.serial == serial { return r, OK; }
     }
@@ -359,7 +359,7 @@ fn ocsp_names(r: const OcspResponse&, c: const Cert&) -> bool {
 // Then OK for good, ERR_REVOKED, or ERR_REVOCATION_UNKNOWN for unknown.
 fn ocsp_check_response(r: const OcspResponse&, c: const Cert&, issuer: const Cert&, now: i64 = 0) -> i64 {
     if r.response_status != OCSP_SUCCESS { return ERR_REVOCATION_UNKNOWN; }
-    let want = ocsp_cert_id(c, issuer, r.id.hash);
+    let want = x509_detail::ocsp_cert_id(c, issuer, r.id.hash);
     if want.name_hash != r.id.name_hash || want.key_hash != r.id.key_hash || want.serial != r.id.serial {
         return ERR_UNKNOWN_ISSUER;
     }
@@ -371,7 +371,7 @@ fn ocsp_check_response(r: const OcspResponse&, c: const Cert&, issuer: const Cer
     if direct != OK {
         let rc, e = ocsp_responder_cert(r);
         if e != OK { return direct; }
-        if !issued_by(rc, issuer) || check_signature(rc, issuer) != OK { return ERR_UNKNOWN_ISSUER; }
+        if !x509_detail::issued_by(rc, issuer) || check_signature(rc, issuer) != OK { return ERR_UNKNOWN_ISSUER; }
         if !rc.has_ext_key_usage || rc.ext_key_usage & EKU_OCSP_SIGNING == 0 { return ERR_EXTENDED_KEY_USAGE; }
         let ce = check_common(rc, t);
         if ce != OK { return ce; }
@@ -404,7 +404,7 @@ fn ocsp_template(status: i64, serial: const u8[:], this_update: i64) -> OcspTemp
     return t;
 }
 
-fn ocsp_put_gtime(out: u8[>..]&, unix: i64) {
+fn x509_detail::ocsp_put_gtime(out: u8[>..]&, unix: i64) {
     let days = if unix >= 0 { unix / 86400 } else { (unix - 86399) / 86400 };
     let secs = unix - days * 86400;
     let y, m, dd = asn1::civil_from_days(days);
@@ -448,12 +448,12 @@ fn ocsp_create_response<F>(issuer: const Cert&, responder: const Cert&, key: con
     id.key_hash.append(bignum::hash_bits(t.hash, kb));
     id.serial.append(t.serial);
     var single: u8[>..] = [];
-    ocsp_put_cert_id(single, id);
+    x509_detail::ocsp_put_cert_id(single, id);
     if t.status == OCSP_GOOD { asn1::put_header(single, asn1::ctx(0, false), 0); }
     else if t.status == OCSP_UNKNOWN { asn1::put_header(single, asn1::ctx(2, false), 0); }
     else {
         var ri: u8[>..] = [];
-        ocsp_put_gtime(ri, t.revoked_at);
+        x509_detail::ocsp_put_gtime(ri, t.revoked_at);
         if t.reason > 0 {
             var e: u8[>..] = [];
             asn1::put_i64(e, t.reason, asn1::ENUMERATED);
@@ -461,17 +461,17 @@ fn ocsp_create_response<F>(issuer: const Cert&, responder: const Cert&, key: con
         }
         asn1::put(single, asn1::ctx(1, true), ri);
     }
-    ocsp_put_gtime(single, t.this_update);
+    x509_detail::ocsp_put_gtime(single, t.this_update);
     if t.next_update >= 0 {
         var nu: u8[>..] = [];
-        ocsp_put_gtime(nu, t.next_update);
+        x509_detail::ocsp_put_gtime(nu, t.next_update);
         asn1::put(single, asn1::ctx(0, true), nu);
     }
     var singles: u8[>..] = [];
     asn1::put(singles, asn1::SEQUENCE, single);
     var data: u8[>..] = [];
     asn1::put(data, asn1::ctx(1, true), responder.der[responder.subject.start..responder.subject.end]);
-    ocsp_put_gtime(data, produced_at);
+    x509_detail::ocsp_put_gtime(data, produced_at);
     asn1::put(data, asn1::SEQUENCE, singles);
     var tbs: u8[>..] = [];
     asn1::put(tbs, asn1::SEQUENCE, data);

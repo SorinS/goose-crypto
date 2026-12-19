@@ -13,21 +13,21 @@ import asn1;
 
 // A node of the tree: its depth, parent (-1 for the root), and valid
 // policy as OID content octets; deleted nodes stay in place.
-struct PolicyNode { depth: i64, parent: i64, policy: u8[..64], deleted: bool }
+struct x509_detail::PolicyNode { depth: i64, parent: i64, policy: u8[..64], deleted: bool }
 
 // One member of a node's expected_policy_set.
-struct Expected { node: i64, policy: u8[..64] }
+struct x509_detail::Expected { node: i64, policy: u8[..64] }
 
 let MAX_POLICY_NODES: i64 = 1000;
 
-fn any_policy_oid() -> u8[..64] {
-    let enc, ok = asn1::oid_encode(ANY_POLICY);
+fn x509_detail::any_policy_oid() -> u8[..64] {
+    let enc, ok = asn1::oid_encode(x509::ANY_POLICY);
     var r: u8[..64] = [];
     r.append(enc);
     return r;
 }
 
-fn oid64(der: const u8[:], t: asn1::Tlv) -> u8[..64], bool {
+fn x509_detail::oid64(der: const u8[:], t: asn1::Tlv) -> u8[..64], bool {
     var r: u8[..64] = [];
     if t.end - t.off > 64 { return r, false; }
     r.append(der[t.off..t.end]);
@@ -41,7 +41,7 @@ fn cert_policies(c: const Cert&) -> u8[..64][>..], bool {
     let ps, ok = asn1::children(d, c.policies);
     for p in ps {
         let pi, okp = asn1::children(d, p);
-        let o, oko = oid64(d, pi[0]);
+        let o, oko = x509_detail::oid64(d, pi[0]);
         if !oko { return out, false; }
         out.push(o);
     }
@@ -49,7 +49,7 @@ fn cert_policies(c: const Cert&) -> u8[..64][>..], bool {
 }
 
 // Deletes nodes without children, from depth `below` up to the root.
-fn prune(nodes: PolicyNode[>..]&, below: i64) {
+fn x509_detail::prune(nodes: PolicyNode[>..]&, below: i64) {
     var depth = below;
     while depth >= 0 {
         for i in nodes.len {
@@ -66,25 +66,25 @@ fn prune(nodes: PolicyNode[>..]&, below: i64) {
 
 // Deletes the descendants of deleted nodes. A child is always added after
 // its parent, so one pass in order reaches every level.
-fn propagate(nodes: PolicyNode[>..]&) {
+fn x509_detail::propagate(nodes: PolicyNode[>..]&) {
     for j in nodes.len {
         let p = nodes[j].parent;
         if p >= 0 && nodes[p].deleted { nodes[j].deleted = true; }
     }
 }
 
-fn expects(exp: const Expected[:], node: i64, policy: const u8[:]) -> bool {
+fn x509_detail::expects(exp: const Expected[:], node: i64, policy: const u8[:]) -> bool {
     for e in exp { if e.node == node && e.policy[..] == policy { return true; } }
     return false;
 }
 
-fn live_at(nodes: const PolicyNode[:], depth: i64) -> bool {
+fn x509_detail::live_at(nodes: const PolicyNode[:], depth: i64) -> bool {
     for n in nodes { if !n.deleted && n.depth == depth { return true; } }
     return false;
 }
 
-fn add_node(nodes: PolicyNode[>..]&, exp: Expected[>..]&, depth: i64, parent: i64, policy: const u8[:]) -> bool {
-    if nodes.len >= MAX_POLICY_NODES { return false; }
+fn x509_detail::add_node(nodes: PolicyNode[>..]&, exp: Expected[>..]&, depth: i64, parent: i64, policy: const u8[:]) -> bool {
+    if nodes.len >= x509::MAX_POLICY_NODES { return false; }
     var p: u8[..64] = [];
     p.append(policy);
     nodes.push(PolicyNode { depth: depth, parent: parent, policy: p, deleted: false });
@@ -96,17 +96,17 @@ fn add_node(nodes: PolicyNode[>..]&, exp: Expected[>..]&, depth: i64, parent: i6
 // anchor: certs[0] is issued by the anchor, certs[n - 1] is the leaf.
 // OK, or ERR_POLICY when an explicit policy is required and none is left.
 fn check_policies(certs: const u8[:], n: i64, opts: const Options&) -> i64 {
-    let anyp = any_policy_oid();
-    var nodes: PolicyNode[>..] = [];
-    var exp: Expected[>..] = [];
-    let ok0 = add_node(nodes, exp, 0, -1, anyp);
+    let anyp = x509_detail::any_policy_oid();
+    var nodes: x509_detail::PolicyNode[>..] = [];
+    var exp: x509_detail::Expected[>..] = [];
+    let ok0 = x509_detail::add_node(nodes, exp, 0, -1, anyp);
     var tree = true;                     // false once the tree is NULL
     var explicit_policy = if opts.require_explicit_policy { 0 } else { n + 1 };
     var inhibit_any = if opts.inhibit_any_policy { 0 } else { n + 1 };
     var policy_mapping = if opts.inhibit_policy_mapping { 0 } else { n + 1 };
     var off = 0;
     for i in 1..n + 1 {
-        let c, next = cert_at(certs, off);
+        let c, next = x509_detail::cert_at(certs, off);
         if next < 0 { return ERR_MALFORMED; }
         off = next;
         let d = c.der[..];
@@ -121,15 +121,15 @@ fn check_policies(certs: const u8[:], n: i64, opts: const Options&) -> i64 {
                 var matched = false;
                 for k in nodes.len {
                     if nodes[k].deleted || nodes[k].depth != i - 1 { continue; }
-                    if expects(exp, k, p) {
-                        if !add_node(nodes, exp, i, k, p) { return ERR_POLICY; }
+                    if x509_detail::expects(exp, k, p) {
+                        if !x509_detail::add_node(nodes, exp, i, k, p) { return ERR_POLICY; }
                         matched = true;
                     }
                 }
                 if !matched {
                     for k in nodes.len {
                         if nodes[k].deleted || nodes[k].depth != i - 1 || nodes[k].policy[..] != anyp[..] { continue; }
-                        if !add_node(nodes, exp, i, k, p) { return ERR_POLICY; }
+                        if !x509_detail::add_node(nodes, exp, i, k, p) { return ERR_POLICY; }
                     }
                 }
             }
@@ -146,12 +146,12 @@ fn check_policies(certs: const u8[:], n: i64, opts: const Options&) -> i64 {
                         for j in nodes.len {
                             if !nodes[j].deleted && nodes[j].parent == k && nodes[j].policy[..] == v[..] { present = true; }
                         }
-                        if !present && !add_node(nodes, exp, i, k, v) { return ERR_POLICY; }
+                        if !present && !x509_detail::add_node(nodes, exp, i, k, v) { return ERR_POLICY; }
                     }
                 }
             }
-            prune(nodes, i - 1);
-            if !live_at(nodes, i) { tree = false; }
+            x509_detail::prune(nodes, i - 1);
+            if !x509_detail::live_at(nodes, i) { tree = false; }
         } else {
             tree = false;
         }
@@ -165,7 +165,7 @@ fn check_policies(certs: const u8[:], n: i64, opts: const Options&) -> i64 {
             var done: u8[..64][>..] = [];
             for m in ms {
                 let pair, okp = asn1::children(d, m);
-                let idp, ok1 = oid64(d, pair[0]);
+                let idp, ok1 = x509_detail::oid64(d, pair[0]);
                 if !ok1 { return ERR_MALFORMED; }
                 var seen = false;
                 for x in done { if x[..] == idp[..] { seen = true; } }
@@ -175,7 +175,7 @@ fn check_policies(certs: const u8[:], n: i64, opts: const Options&) -> i64 {
                 for m2 in ms {
                     let pair2, okq = asn1::children(d, m2);
                     if d[pair2[0].off..pair2[0].end] == idp[..] {
-                        let sdp, ok2 = oid64(d, pair2[1]);
+                        let sdp, ok2 = x509_detail::oid64(d, pair2[1]);
                         if !ok2 { return ERR_MALFORMED; }
                         targets.push(sdp);
                     }
@@ -186,28 +186,28 @@ fn check_policies(certs: const u8[:], n: i64, opts: const Options&) -> i64 {
                         if nodes[k].deleted || nodes[k].depth != i || nodes[k].policy[..] != idp[..] { continue; }
                         found = true;
                         // Replace the node's expected set by the mapped policies.
-                        var keep: Expected[>..] = [];
+                        var keep: x509_detail::Expected[>..] = [];
                         for e in exp { if e.node != k { keep.push(e); } }
                         exp = copy(keep);
-                        for tp in targets { exp.push(Expected { node: k, policy: tp }); }
+                        for tp in targets { exp.push(x509_detail::Expected { node: k, policy: tp }); }
                     }
                     if !found {
                         for k in nodes.len {
                             if nodes[k].deleted || nodes[k].depth != i || nodes[k].policy[..] != anyp[..] { continue; }
-                            if !add_node(nodes, exp, i, nodes[k].parent, idp) { return ERR_POLICY; }
+                            if !x509_detail::add_node(nodes, exp, i, nodes[k].parent, idp) { return ERR_POLICY; }
                             let fresh = nodes.len - 1;
-                            var keep: Expected[>..] = [];
+                            var keep: x509_detail::Expected[>..] = [];
                             for e in exp { if e.node != fresh { keep.push(e); } }
                             exp = copy(keep);
-                            for tp in targets { exp.push(Expected { node: fresh, policy: tp }); }
+                            for tp in targets { exp.push(x509_detail::Expected { node: fresh, policy: tp }); }
                         }
                     }
                 } else {
                     for k in nodes.len {
                         if !nodes[k].deleted && nodes[k].depth == i && nodes[k].policy[..] == idp[..] { nodes[k].deleted = true; }
                     }
-                    prune(nodes, i - 1);
-                    if !live_at(nodes, i) { tree = false; }
+                    x509_detail::prune(nodes, i - 1);
+                    if !x509_detail::live_at(nodes, i) { tree = false; }
                 }
             }
         }
@@ -221,7 +221,7 @@ fn check_policies(certs: const u8[:], n: i64, opts: const Options&) -> i64 {
         if c.inhibit_any_policy >= 0 { inhibit_any = ::min(inhibit_any, c.inhibit_any_policy); }
     }
     // Wrap-up (§6.1.5), at the leaf.
-    let leaf, lnext = cert_at(certs, off);
+    let leaf, lnext = x509_detail::cert_at(certs, off);
     if explicit_policy > 0 { explicit_policy--; }
     if leaf.require_explicit_policy == 0 { explicit_policy = 0; }
     // (g): intersect with the acceptable policies, unless they are any.
@@ -255,14 +255,14 @@ fn check_policies(certs: const u8[:], n: i64, opts: const Options&) -> i64 {
                 for j in nodes.len {
                     if !nodes[j].deleted && nodes[j].depth == n && nodes[j].policy[..] == u[..] { present = true; }
                 }
-                if !present && !add_node(nodes, exp, n, nodes[k].parent, u) { return ERR_POLICY; }
+                if !present && !x509_detail::add_node(nodes, exp, n, nodes[k].parent, u) { return ERR_POLICY; }
             }
             nodes[k].deleted = true;
         }
-        propagate(nodes);
-        prune(nodes, n - 1);
+        x509_detail::propagate(nodes);
+        x509_detail::prune(nodes, n - 1);
         // Deleting at depth n may leave the tree empty.
-        if !live_at(nodes, n) { tree = false; }
+        if !x509_detail::live_at(nodes, n) { tree = false; }
     }
     if explicit_policy == 0 && !tree { return ERR_POLICY; }
     return OK;

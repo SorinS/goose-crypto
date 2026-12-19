@@ -18,11 +18,11 @@ import x509;
 import asn1;
 
 // A header's size and its fields' offsets.
-let POOL_HEADER: i64 = 16;
-let PH_SUBJECT:  i64 = 0;
-let PH_KEY_ID:   i64 = 4; // 0 without a subjectKeyIdentifier
-let PH_WHOLE:    i64 = 8;
-let PH_LEN:      i64 = 12;
+let x509_detail::POOL_HEADER: i64 = 16;
+let x509_detail::PH_SUBJECT:  i64 = 0;
+let x509_detail::PH_KEY_ID:   i64 = 4; // 0 without a subjectKeyIdentifier
+let x509_detail::PH_WHOLE:    i64 = 8;
+let x509_detail::PH_LEN:      i64 = 12;
 
 struct CertPool {
     n:    i64,
@@ -31,25 +31,25 @@ struct CertPool {
 
 fn new_pool() -> CertPool { CertPool { n: 0, data: [] } }
 
-fn pool_hash(b: const u8[:]) -> u32 { hash(b) as! u32 }
+fn x509_detail::pool_hash(b: const u8[:]) -> u32 { hash(b) as! u32 }
 
 fn pool_len(p: const CertPool&) -> i64 { p.n }
 
-fn pool_u32(p: const CertPool&, off: i64) -> u32 {
+fn x509_detail::pool_u32(p: const x509::CertPool&, off: i64) -> u32 {
     p.data[off] | (p.data[off + 1] as u32) << 8 | (p.data[off + 2] as u32) << 16 | (p.data[off + 3] as u32) << 24
 }
 
-fn pool_put_u32(p: CertPool&, v: u32) {
+fn x509_detail::pool_put_u32(p: x509::CertPool&, v: u32) {
     for k in 4 { p.data.push((v >> (8 * k) as u32) as! u8); }
 }
 
 // Where the header after the one at off is.
-fn pool_next(p: const CertPool&, off: i64) -> i64 { off + POOL_HEADER + pool_u32(p, off + PH_LEN) }
+fn x509_detail::pool_next(p: const x509::CertPool&, off: i64) -> i64 { off + POOL_HEADER + pool_u32(p, off + PH_LEN) }
 
-fn pool_der_at(p: const CertPool&, off: i64) -> const u8[:] { p.data[off + POOL_HEADER..pool_next(p, off)] }
+fn x509_detail::pool_der_at(p: const x509::CertPool&, off: i64) -> const u8[:] { p.data[off + POOL_HEADER..pool_next(p, off)] }
 
 // Where the i-th certificate's header is.
-fn pool_at(p: const CertPool&, i: i64) -> i64 {
+fn x509_detail::pool_at(p: const x509::CertPool&, i: i64) -> i64 {
     var off = 0;
     for k in i { off = pool_next(p, off); }
     return off;
@@ -58,19 +58,19 @@ fn pool_at(p: const CertPool&, i: i64) -> i64 {
 // The DER of the i-th certificate, in the order they were added.
 fn pool_der(p: const CertPool&, i: i64) -> u8[>..] {
     var out: u8[>..] = [];
-    out.append(pool_der_at(p, pool_at(p, i)));
+    out.append(x509_detail::pool_der_at(p, x509_detail::pool_at(p, i)));
     return out;
 }
 
 // The i-th certificate, parsed.
 fn pool_cert(p: const CertPool&, i: i64) -> Cert {
-    let c, e = parse(pool_der_at(p, pool_at(p, i)));
+    let c, e = parse(x509_detail::pool_der_at(p, x509_detail::pool_at(p, i)));
     assert(e == OK);
     return c;
 }
 
 // The index of a certificate in the pool, or -1.
-fn pool_find(p: const CertPool&, der: const u8[:]) -> i64 {
+fn x509_detail::pool_find(p: const x509::CertPool&, der: const u8[:]) -> i64 {
     let h = pool_hash(der);
     var off = 0;
     for i in p.n {
@@ -80,7 +80,7 @@ fn pool_find(p: const CertPool&, der: const u8[:]) -> i64 {
     return -1;
 }
 
-fn pool_contains(p: const CertPool&, der: const u8[:]) -> bool { pool_find(p, der) >= 0 }
+fn pool_contains(p: const CertPool&, der: const u8[:]) -> bool { x509_detail::pool_find(p, der) >= 0 }
 
 // Adds a parsed certificate (AddCert); true if it is in the pool
 // afterwards, false if it is too large for its header.
@@ -88,10 +88,10 @@ fn pool_add_cert(p: CertPool&, c: const Cert&) -> bool {
     let d = c.der[..];
     if pool_contains(p, d) { return true; }
     if d.len > 0xffffffff { return false; }
-    pool_put_u32(p, pool_hash(d[c.subject.start..c.subject.end]));
-    pool_put_u32(p, if c.ski.end > c.ski.start { pool_hash(d[c.ski.off..c.ski.end]) } else { 0 });
-    pool_put_u32(p, pool_hash(d));
-    pool_put_u32(p, d.len as! u32);
+    x509_detail::pool_put_u32(p, x509_detail::pool_hash(d[c.subject.start..c.subject.end]));
+    x509_detail::pool_put_u32(p, if c.ski.end > c.ski.start { x509_detail::pool_hash(d[c.ski.off..c.ski.end]) } else { 0 });
+    x509_detail::pool_put_u32(p, x509_detail::pool_hash(d));
+    x509_detail::pool_put_u32(p, d.len as! u32);
     p.data.append(d);
     p.n++;
     return true;
@@ -129,8 +129,8 @@ fn pool_concatenated(p: const CertPool&) -> u8[>..] {
     var out: u8[>..] = [];
     var off = 0;
     for i in p.n {
-        out.append(pool_der_at(p, off));
-        off = pool_next(p, off);
+        out.append(x509_detail::pool_der_at(p, off));
+        off = x509_detail::pool_next(p, off);
     }
     return out;
 }
@@ -147,7 +147,7 @@ fn pool_append_pem(p: CertPool&, text: const u8[:]) -> i64 {
     return added;
 }
 
-fn looks_pem(b: const u8[:]) -> bool {
+fn x509_detail::looks_pem(b: const u8[:]) -> bool {
     let tag = "-----BEGIN";
     if b.len < tag.len { return false; }
     for i in 0..b.len - tag.len + 1 {
@@ -161,13 +161,13 @@ fn looks_pem(b: const u8[:]) -> bool {
 fn pool_add_file(p: CertPool&, path: const u8[:]) -> i64 {
     var b: u8[>..] = [];
     if !read_file(path, b) { return -1; }
-    if looks_pem(b) { return pool_append_pem(p, b); }
+    if x509_detail::looks_pem(b) { return pool_append_pem(p, b); }
     let before = p.n;
     let ok = pool_add(p, b);
     return p.n - before;
 }
 
-fn join_path(dir: const u8[:], name: const u8[:]) -> u8[>..] {
+fn x509_detail::join_path(dir: const u8[:], name: const u8[:]) -> u8[>..] {
     var out: u8[>..] = [];
     out.append(dir);
     if dir.len > 0 && dir[dir.len - 1] != '/' { out.push('/'); }
@@ -187,7 +187,7 @@ fn pool_add_dir(p: CertPool&, dir: const u8[:]) -> i64 {
     var added = 0;
     for name in split(names, '\n') {
         if name.len == 0 { continue; }
-        let path = join_path(dir, name);
+        let path = x509_detail::join_path(dir, name);
         if !file_exists(path) { continue; }
         let n = pool_add_file(p, path);
         if n > 0 { added += n; }
@@ -203,7 +203,7 @@ fn pool_add_dir(p: CertPool&, dir: const u8[:]) -> i64 {
 // array element; a Link is fixed in size, and a pool's links are an array
 // beside it, each filled when path building first meets its certificate
 // (verify_pools would otherwise parse every candidate at every step).
-struct Link {
+struct x509_detail::Link {
     at:                    i64,       // its header's offset in the pool; -1 outside one
     state:                 i64,       // LINK_UNREAD, LINK_OK or LINK_BAD
     issuer:                asn1::Tlv,
@@ -225,11 +225,11 @@ struct Link {
     eku_allowed:           u32,       // EKU_* masks; all of them without an extendedKeyUsage
 }
 
-let LINK_UNREAD: i64 = 0;
-let LINK_OK:     i64 = 1;
-let LINK_BAD:    i64 = 2;           // does not parse
+let x509_detail::LINK_UNREAD: i64 = 0;
+let x509_detail::LINK_OK:     i64 = 1;
+let x509_detail::LINK_BAD:    i64 = 2;           // does not parse
 
-fn link_of(c: const Cert&, at: i64) -> Link {
+fn x509_detail::link_of(c: const x509::Cert&, at: i64) -> Link {
     Link {
         at:                    at,
         state:                 LINK_OK,
@@ -240,7 +240,7 @@ fn link_of(c: const Cert&, at: i64) -> Link {
         san:                   c.san,
         ski:                   c.ski,
         aki:                   c.aki,
-        self_issued:           self_issued(c),
+        self_issued:           x509::self_issued(c),
         unknown_critical:      c.unknown_critical,
         not_before:            c.not_before,
         not_after:             c.not_after,
@@ -249,14 +249,14 @@ fn link_of(c: const Cert&, at: i64) -> Link {
         path_len:              c.path_len,
         has_key_usage:         c.has_key_usage,
         key_usage:             c.key_usage,
-        eku_allowed:           if !c.has_ext_key_usage || c.ext_key_usage & EKU_ANY != 0 { 0xffffffff } else { c.ext_key_usage },
+        eku_allowed:           if !c.has_ext_key_usage || c.ext_key_usage & x509::EKU_ANY != 0 { 0xffffffff } else { c.ext_key_usage },
     }
 }
 
 // A pool's links, none read yet: one walk over its headers.
-fn pool_links(p: const CertPool&) -> Link[>..] {
+fn x509_detail::pool_links(p: const x509::CertPool&) -> Link[>..] {
     var out: Link[>..] = [];
-    let none = empty_cert();
+    let none = x509::empty_cert();
     var u = link_of(none, 0);
     u.state = LINK_UNREAD;
     var off = 0;
@@ -269,11 +269,11 @@ fn pool_links(p: const CertPool&) -> Link[>..] {
 }
 
 // Fills the i-th link from its certificate, if it was not yet.
-fn read_link(p: const CertPool&, links: Link[>..]&, i: i64) {
+fn x509_detail::read_link(p: const x509::CertPool&, links: Link[>..]&, i: i64) {
     if links[i].state != LINK_UNREAD { return; }
     let at = links[i].at;
-    let c, e = parse(pool_der_at(p, at));
-    if e != OK { links[i].state = LINK_BAD; return; }
+    let c, e = x509::parse(pool_der_at(p, at));
+    if e != x509::OK { links[i].state = LINK_BAD; return; }
     links[i] = link_of(c, at);
 }
 
@@ -283,7 +283,7 @@ fn read_link(p: const CertPool&, links: Link[>..]&, i: i64) {
 // them). Over all the calls with one array of links, each certificate is
 // parsed at most once. False if more than `cap` share the name (no cap if
 // it is negative).
-fn issuers_of(p: const CertPool&, links: Link[>..]&, d: const u8[:], l: Link, cap: i64) -> i64[>..], bool {
+fn x509_detail::issuers_of(p: const x509::CertPool&, links: Link[>..]&, d: const u8[:], l: Link, cap: i64) -> i64[>..], bool {
     var first: i64[>..] = [];
     var rest:  i64[>..] = [];
     let name = d[l.issuer.start..l.issuer.end];
@@ -308,8 +308,8 @@ fn issuers_of(p: const CertPool&, links: Link[>..]&, d: const u8[:], l: Link, ca
 
 // The possible issuers of c in the pool, as issuers_of orders them.
 fn pool_issuers(p: const CertPool&, c: const Cert&) -> i64[>..] {
-    var links = pool_links(p);
-    let out, ok = issuers_of(p, links, c.der[..], link_of(c, -1), -1);
+    var links = x509_detail::pool_links(p);
+    let out, ok = x509_detail::issuers_of(p, links, c.der[..], x509_detail::link_of(c, -1), -1);
     return out;
 }
 
@@ -319,7 +319,7 @@ fn pool_issuers(p: const CertPool&, c: const Cert&) -> i64[>..] {
 // them (x509's root_linux.go and root_bsd.go; macOS keeps its
 // roots in /etc/ssl/cert.pem too). The first bundle that can be read is
 // used.
-let ROOT_FILES = [
+let x509_detail::ROOT_FILES = [
     "/etc/ssl/certs/ca-certificates.crt",                // Debian, Ubuntu, Gentoo, Arch
     "/etc/pki/tls/certs/ca-bundle.crt",                  // Fedora, RHEL 6
     "/etc/ssl/ca-bundle.pem",                            // openSUSE
@@ -331,7 +331,7 @@ let ROOT_FILES = [
     "/etc/openssl/certs/ca-certificates.crt",            // NetBSD
 ];
 
-let ROOT_DIRS = [
+let x509_detail::ROOT_DIRS = [
     "/etc/ssl/certs",                // SLES10, SLES11
     "/etc/pki/tls/certs",            // Fedora, RHEL
     "/usr/local/share/certs",        // FreeBSD
@@ -347,7 +347,7 @@ extern fn x509_detail::list_sep() -> u8 = "gsx_list_sep";
 
 // Adds the certificates of the system's root store (store_roots), each that
 // parses; how many were added, 0 where the system has no such store.
-fn pool_add_store(p: CertPool&) -> i64 {
+fn x509_detail::pool_add_store(p: x509::CertPool&) -> i64 {
     var buf: u8[>..] = [];
     var need = x509_detail::store_roots(buf);
     // The store may gain certificates between the two calls: a few tries.
@@ -361,7 +361,7 @@ fn pool_add_store(p: CertPool&) -> i64 {
     while off < need && need <= buf.len {
         let t, ok = asn1::read(buf, off, need);
         if !ok { break; }
-        let added = pool_add(p, buf[t.start..t.end]);
+        let added = x509::pool_add(p, buf[t.start..t.end]);
         off = t.end;
     }
     return p.n - before;
@@ -381,11 +381,11 @@ fn load_system_roots() -> CertPool, bool {
     var dirs: u8[>..] = [];
     let have_file = env("SSL_CERT_FILE", file);
     let have_dirs = env("SSL_CERT_DIR", dirs);
-    if !have_file && !have_dirs && pool_add_store(p) > 0 { return p, true; }
+    if !have_file && !have_dirs && x509_detail::pool_add_store(p) > 0 { return p, true; }
     if have_file {
         let n = pool_add_file(p, file);
     } else {
-        for f in ROOT_FILES {
+        for f in x509_detail::ROOT_FILES {
             if pool_add_file(p, f) >= 0 { break; }
         }
     }
@@ -394,25 +394,25 @@ fn load_system_roots() -> CertPool, bool {
             if d.len > 0 { let n = pool_add_dir(p, d); }
         }
     } else {
-        for d in ROOT_DIRS { let n = pool_add_dir(p, d); }
+        for d in x509_detail::ROOT_DIRS { let n = pool_add_dir(p, d); }
     }
     return p, p.n > 0;
 }
 
-var SYSTEM_ROOTS_LOADED = false;
-var SYSTEM_ROOTS_OK = false;
-var SYSTEM_ROOTS = CertPool { n: 0, data: [] };
+var x509_detail::SYSTEM_ROOTS_LOADED = false;
+var x509_detail::SYSTEM_ROOTS_OK = false;
+var x509_detail::SYSTEM_ROOTS = x509::CertPool { n: 0, data: [] };
 
 // The system's roots (SystemCertPool): loaded the first time, then a copy
 // of what was loaded, which the caller may add to.
 fn system_roots() -> CertPool, bool {
-    load_system_roots_once();
-    return copy(SYSTEM_ROOTS), SYSTEM_ROOTS_OK;
+    x509_detail::load_system_roots_once();
+    return copy(x509_detail::SYSTEM_ROOTS), x509_detail::SYSTEM_ROOTS_OK;
 }
 
-fn load_system_roots_once() {
+fn x509_detail::load_system_roots_once() {
     if SYSTEM_ROOTS_LOADED { return; }
-    let p, ok = load_system_roots();
+    let p, ok = x509::load_system_roots();
     SYSTEM_ROOTS = copy(p);
     SYSTEM_ROOTS_OK = ok;
     SYSTEM_ROOTS_LOADED = true;

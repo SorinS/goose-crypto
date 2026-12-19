@@ -17,7 +17,7 @@ import os;
 
 // --- Names --------------------------------------------------------------------
 
-fn attr_oid(name: const u8[:]) -> const u8[:] {
+fn x509_detail::attr_oid(name: const u8[:]) -> const u8[:] {
     if name == "CN" { return "2.5.4.3"; }
     if name == "C" { return "2.5.4.6"; }
     if name == "L" { return "2.5.4.7"; }
@@ -36,7 +36,7 @@ fn attr_oid(name: const u8[:]) -> const u8[:] {
     return "";
 }
 
-fn printable(s: const u8[:]) -> bool {
+fn x509_detail::printable(s: const u8[:]) -> bool {
     for c in s {
         let ok = (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == ' '
             || c == '\'' || c == '(' || c == ')' || c == '+' || c == ',' || c == '-' || c == '.' || c == '/'
@@ -49,7 +49,7 @@ fn printable(s: const u8[:]) -> bool {
 // One AttributeTypeAndValue. Values are PrintableString where they fit,
 // else UTF8String; emailAddress and DC are IA5String; C and serialNumber
 // must be printable.
-fn put_atv(out: u8[>..]&, oid: const u8[:], value: const u8[:]) -> bool {
+fn x509_detail::put_atv(out: u8[>..]&, oid: const u8[:], value: const u8[:]) -> bool {
     var body: u8[>..] = [];
     asn1::put_oid(body, oid);
     if oid == "1.2.840.113549.1.9.1" || oid == "0.9.2342.19200300.100.1.25" {
@@ -87,8 +87,8 @@ fn name_der(text: const u8[:]) -> u8[>..], bool {
         if !in_value && !end && c == '=' { in_value = true; i++; continue; }
         if end || c == ',' || c == '+' {
             if key.len > 0 || val.len > 0 {
-                let oid = attr_oid(key);
-                if oid.len == 0 || !in_value || !put_atv(rdn, oid, val) { rdns.clear(); var bad: u8[>..] = []; return bad, false; }
+                let oid = x509_detail::attr_oid(key);
+                if oid.len == 0 || !in_value || !x509_detail::put_atv(rdn, oid, val) { rdns.clear(); var bad: u8[>..] = []; return bad, false; }
             }
             key.clear();
             val.clear();
@@ -196,7 +196,7 @@ fn put_ext(out: u8[>..]&, oid: const u8[:], critical: bool, value: const u8[:]) 
 
 // A BIT STRING of the lowest `nbits` bits of mask, bit i of the mask as
 // the string's bit i, with DER's trailing zeros dropped.
-fn put_named_bits(out: u8[>..]&, mask: u32) {
+fn x509_detail::put_named_bits(out: u8[>..]&, mask: u32) {
     var bytes: u8[2] = [0; 2];
     var last = -1;
     for i in 9 {
@@ -210,19 +210,19 @@ fn put_named_bits(out: u8[>..]&, mask: u32) {
     asn1::put_bits(out, bytes[..n], unused);
 }
 
-fn eku_oid(bit: u32) -> const u8[:] {
-    if bit == EKU_ANY { return "2.5.29.37.0"; }
-    if bit == EKU_SERVER_AUTH { return "1.3.6.1.5.5.7.3.1"; }
-    if bit == EKU_CLIENT_AUTH { return "1.3.6.1.5.5.7.3.2"; }
-    if bit == EKU_CODE_SIGNING { return "1.3.6.1.5.5.7.3.3"; }
-    if bit == EKU_EMAIL_PROTECTION { return "1.3.6.1.5.5.7.3.4"; }
-    if bit == EKU_TIME_STAMPING { return "1.3.6.1.5.5.7.3.8"; }
+fn x509_detail::eku_oid(bit: u32) -> const u8[:] {
+    if bit == x509::EKU_ANY { return "2.5.29.37.0"; }
+    if bit == x509::EKU_SERVER_AUTH { return "1.3.6.1.5.5.7.3.1"; }
+    if bit == x509::EKU_CLIENT_AUTH { return "1.3.6.1.5.5.7.3.2"; }
+    if bit == x509::EKU_CODE_SIGNING { return "1.3.6.1.5.5.7.3.3"; }
+    if bit == x509::EKU_EMAIL_PROTECTION { return "1.3.6.1.5.5.7.3.4"; }
+    if bit == x509::EKU_TIME_STAMPING { return "1.3.6.1.5.5.7.3.8"; }
     return "1.3.6.1.5.5.7.3.9";
 }
 
 // The key identifier of a public key: the SHA-1 of its subjectPublicKey
 // (RFC 5280 §4.2.1.2, method 1), as Go and openssl make it.
-fn key_id(spki: const u8[:]) -> u8[>..], bool {
+fn x509_detail::key_id(spki: const u8[:]) -> u8[>..], bool {
     var out: u8[>..] = [];
     let t, ok = asn1::parse(spki);
     let p, okp = asn1::children_of(spki, t, asn1::SEQUENCE);
@@ -233,7 +233,7 @@ fn key_id(spki: const u8[:]) -> u8[>..], bool {
     return out, true;
 }
 
-fn put_extensions(out: u8[>..]&, t: const Template&, spki: const u8[:], issuer_key_id: const u8[:]) -> bool {
+fn x509_detail::put_extensions(out: u8[>..]&, t: const x509::Template&, spki: const u8[:], issuer_key_id: const u8[:]) -> bool {
     var exts: u8[>..] = [];
     if t.basic_constraints || t.is_ca {
         var bc: u8[>..] = [];
@@ -241,40 +241,40 @@ fn put_extensions(out: u8[>..]&, t: const Template&, spki: const u8[:], issuer_k
         if t.is_ca && t.path_len >= 0 { asn1::put_i64(bc, t.path_len); }
         var v: u8[>..] = [];
         asn1::put(v, asn1::SEQUENCE, bc);
-        put_ext(exts, "2.5.29.19", true, v);
+        x509::put_ext(exts, "2.5.29.19", true, v);
     }
     if t.key_usage != 0 {
         var v: u8[>..] = [];
         put_named_bits(v, t.key_usage);
-        put_ext(exts, "2.5.29.15", true, v);
+        x509::put_ext(exts, "2.5.29.15", true, v);
     }
     if t.ext_key_usage != 0 {
         var body: u8[>..] = [];
         for i in 8 {
             let bit: u32 = 1 << (i as u32);
-            if t.ext_key_usage & bit != 0 && bit != EKU_OTHER { asn1::put_oid(body, eku_oid(bit)); }
+            if t.ext_key_usage & bit != 0 && bit != x509::EKU_OTHER { asn1::put_oid(body, eku_oid(bit)); }
         }
         var v: u8[>..] = [];
         asn1::put(v, asn1::SEQUENCE, body);
-        put_ext(exts, "2.5.29.37", false, v);
+        x509::put_ext(exts, "2.5.29.37", false, v);
     }
     let ski, oks = key_id(spki);
     if !oks { return false; }
     var skiv: u8[>..] = [];
     asn1::put_octets(skiv, ski);
-    put_ext(exts, "2.5.29.14", false, skiv);
+    x509::put_ext(exts, "2.5.29.14", false, skiv);
     if issuer_key_id.len > 0 {
         var aki: u8[>..] = [];
         asn1::put(aki, asn1::ctx(0, false), issuer_key_id);
         var v: u8[>..] = [];
         asn1::put(v, asn1::SEQUENCE, aki);
-        put_ext(exts, "2.5.29.35", false, v);
+        x509::put_ext(exts, "2.5.29.35", false, v);
     }
     if t.san.len > 0 {
         var v: u8[>..] = [];
         asn1::put(v, asn1::SEQUENCE, t.san);
         // Critical when the subject is empty (RFC 5280 §4.2.1.6).
-        put_ext(exts, "2.5.29.17", t.subject.len <= 2, v);
+        x509::put_ext(exts, "2.5.29.17", t.subject.len <= 2, v);
     }
     if t.permitted.len > 0 || t.excluded.len > 0 {
         var body: u8[>..] = [];
@@ -294,7 +294,7 @@ fn put_extensions(out: u8[>..]&, t: const Template&, spki: const u8[:], issuer_k
         }
         var v: u8[>..] = [];
         asn1::put(v, asn1::SEQUENCE, body);
-        put_ext(exts, "2.5.29.30", true, v);
+        x509::put_ext(exts, "2.5.29.30", true, v);
     }
     if t.policies.len > 0 {
         var body: u8[>..] = [];
@@ -308,7 +308,7 @@ fn put_extensions(out: u8[>..]&, t: const Template&, spki: const u8[:], issuer_k
         }
         var v: u8[>..] = [];
         asn1::put(v, asn1::SEQUENCE, body);
-        put_ext(exts, "2.5.29.32", false, v);
+        x509::put_ext(exts, "2.5.29.32", false, v);
     }
     if t.crl_urls.len > 0 {
         var body: u8[>..] = [];
@@ -324,7 +324,7 @@ fn put_extensions(out: u8[>..]&, t: const Template&, spki: const u8[:], issuer_k
         }
         var v: u8[>..] = [];
         asn1::put(v, asn1::SEQUENCE, body);
-        put_ext(exts, "2.5.29.31", false, v);
+        x509::put_ext(exts, "2.5.29.31", false, v);
     }
     exts.append(t.extra);
     var seq3: u8[>..] = [];
@@ -335,14 +335,14 @@ fn put_extensions(out: u8[>..]&, t: const Template&, spki: const u8[:], issuer_k
 
 // Signs a to-be-signed SEQUENCE: tbs, AlgorithmIdentifier, BIT STRING;
 // empty and false when signing fails.
-fn signed(tbs: const u8[:], alg_id: const u8[:], key: const PrivateKey&, alg: i64, h: i64) -> u8[>..], bool {
-    let r0, r1 = signed(tbs, alg_id, key, alg, h, sign_data);
+fn x509_detail::signed(tbs: const u8[:], alg_id: const u8[:], key: const x509::PrivateKey&, alg: i64, h: i64) -> u8[>..], bool {
+    let r0, r1 = signed(tbs, alg_id, key, alg, h, x509::sign_data);
     return r0, r1;
 }
 
-fn signed<F>(tbs: const u8[:], alg_id: const u8[:], key: const PrivateKey&, alg: i64, h: i64) -> u8[>..], bool {
+fn x509_detail::signed<F>(tbs: const u8[:], alg_id: const u8[:], key: const x509::PrivateKey&, alg: i64, h: i64) -> u8[>..], bool {
     var out: u8[>..] = [];
-    let sig, ok = sign_with(key, alg, h, tbs, F);
+    let sig, ok = x509::sign_with(key, alg, h, tbs, F);
     if !ok { return out, false; }
     var body: u8[>..] = [];
     body.append(tbs);
@@ -352,9 +352,9 @@ fn signed<F>(tbs: const u8[:], alg_id: const u8[:], key: const PrivateKey&, alg:
     return out, true;
 }
 
-fn pick_alg(t_alg: i64, t_hash: i64, key: const PrivateKey&) -> i64, i64 {
+fn x509_detail::pick_alg(t_alg: i64, t_hash: i64, key: const x509::PrivateKey&) -> i64, i64 {
     if t_alg != 0 { return t_alg, t_hash; }
-    return default_sig(key.kind);
+    return x509::default_sig(key.kind);
 }
 
 // A certificate for the public key `spki` (SubjectPublicKeyInfo DER),
@@ -372,13 +372,13 @@ fn create_certificate(t: const Template&, spki: const u8[:], issuer_der: const u
 fn create_certificate<F>(t: const Template&, spki: const u8[:], issuer_der: const u8[:],
                       issuer_key: const PrivateKey&) -> u8[>..], i64 {
     var none: u8[>..] = [];
-    let alg, h = pick_alg(t.sig_alg, t.sig_hash, issuer_key);
+    let alg, h = x509_detail::pick_alg(t.sig_alg, t.sig_hash, issuer_key);
     if !sig_fits_key(issuer_key.kind, alg, h) { return none, ERR_UNSUPPORTED_ALGORITHM; }
     var issuer_name: u8[>..] = [];
     var issuer_kid: u8[>..] = [];
     if issuer_der.len == 0 {
         issuer_name.append(t.subject);
-        let kid, okk = key_id(spki);
+        let kid, okk = x509_detail::key_id(spki);
         if !okk { return none, ERR_MALFORMED; }
         issuer_kid = copy(kid);
         // The key must be the subject's own.
@@ -412,10 +412,10 @@ fn create_certificate<F>(t: const Template&, spki: const u8[:], issuer_der: cons
     asn1::put(tbs, asn1::SEQUENCE, validity);
     if t.subject.len == 0 { asn1::put(tbs, asn1::SEQUENCE, ""); } else { tbs.append(t.subject); }
     tbs.append(spki);
-    if !put_extensions(tbs, t, spki, issuer_kid) { return none, ERR_MALFORMED; }
+    if !x509_detail::put_extensions(tbs, t, spki, issuer_kid) { return none, ERR_MALFORMED; }
     var tbs_seq: u8[>..] = [];
     asn1::put(tbs_seq, asn1::SEQUENCE, tbs);
-    var cert, oks = signed(tbs_seq, alg_id, issuer_key, alg, h, F);
+    var cert, oks = x509_detail::signed(tbs_seq, alg_id, issuer_key, alg, h, F);
     if !oks { return none, ERR_SIGNING; }
     // What was made must parse; and, signed by a signer (a key held
     // elsewhere), its signature must verify, as Go checks a crypto.Signer's.
@@ -485,7 +485,7 @@ fn create_csr_attrs<F>(subject: const u8[:], san: const u8[:], key: const Privat
     asn1::put(info, asn1::ctx(0, true), attrs);
     var info_seq: u8[>..] = [];
     asn1::put(info_seq, asn1::SEQUENCE, info);
-    var csr, ok = signed(info_seq, sig_alg_id(alg, h), key, alg, h, F);
+    var csr, ok = x509_detail::signed(info_seq, sig_alg_id(alg, h), key, alg, h, F);
     if !ok { return csr, ERR_SIGNING; }
     if is_external(key) {                       // a signer's signature must verify
         let r, e = parse_csr(csr);
@@ -504,7 +504,7 @@ fn parse_csr(der: const u8[:]) -> Csr, i64 {
     if !ok || !okp || parts.len != 3 || parts[2].tag != asn1::BIT_STRING { return r, ERR_MALFORMED; }
     r.info = parts[0];
     r.sig = parts[2];
-    let alg, h, salt = sig_alg_of(d, parts[1]);
+    let alg, h, salt = x509_detail::sig_alg_of(d, parts[1]);
     r.sig_alg = alg;
     r.sig_hash = h;
     r.pss_salt = salt;
@@ -651,6 +651,6 @@ fn create_crl<F>(issuer_der: const u8[:], key: const PrivateKey&, entries: const
     asn1::put(tbs, asn1::ctx(0, true), extseq);
     var tbs_seq: u8[>..] = [];
     asn1::put(tbs_seq, asn1::SEQUENCE, tbs);
-    let crl, ok = signed(tbs_seq, alg_id, key, alg, h, F);
+    let crl, ok = x509_detail::signed(tbs_seq, alg_id, key, alg, h, F);
     return crl, if ok { OK } else { ERR_SIGNING };
 }

@@ -55,7 +55,7 @@ fn empty_crl() -> Crl {
 // relative to the issuer makes it unsupported. A distributionPoint names
 // which partition of the issuer's CRLs this is: it covers only the
 // certificates that point to it (RFC 5280 §6.3.3 (b)(2)(i)).
-fn parse_idp(c: Crl&, d: const u8[:], t: asn1::Tlv) -> bool {
+fn x509_detail::parse_idp(c: x509::Crl&, d: const u8[:], t: asn1::Tlv) -> bool {
     let fs, ok = asn1::children_of(d, t, asn1::SEQUENCE);
     if !ok { return false; }
     var last: i64 = -1;
@@ -113,7 +113,7 @@ fn parse_crl(der: const u8[:]) -> Crl, i64 {
     }
     if f.len < i + 3 { return c, ERR_MALFORMED; }
     if d[f[i].start..f[i].end] != d[parts[1].start..parts[1].end] { return c, ERR_MALFORMED; }
-    let alg, h, salt = sig_alg_of(d, parts[1]);
+    let alg, h, salt = x509_detail::sig_alg_of(d, parts[1]);
     c.sig_alg = alg;
     c.sig_hash = h;
     c.pss_salt = salt;
@@ -181,7 +181,7 @@ fn parse_crl(der: const u8[:]) -> Crl, i64 {
                 let v, okv = asn1::read_i64(d, inner);
                 if okv { c.crl_number = v; }
             } else if asn1::oid_is(d, xf[0], "2.5.29.28") {
-                if !oki || inner.end != val.end || !parse_idp(c, d, inner) { return c, ERR_MALFORMED; }
+                if !oki || inner.end != val.end || !x509_detail::parse_idp(c, d, inner) { return c, ERR_MALFORMED; }
             } else if asn1::oid_is(d, xf[0], "2.5.29.27") {
                 c.unsupported = true;                    // deltaCRLIndicator
             } else if asn1::oid_is(d, xf[0], "2.5.29.35") {
@@ -198,7 +198,7 @@ fn parse_crl(der: const u8[:]) -> Crl, i64 {
 
 // Whether one of the names of a CRL's distributionPoint is among the
 // fullNames of c's CRL distribution points, the same DER.
-fn dp_matches(crl: const Crl&, c: const Cert&) -> bool {
+fn x509_detail::dp_matches(crl: const x509::Crl&, c: const x509::Cert&) -> bool {
     if !c.has_crl_dp { return false; }
     let cd = crl.der[..];
     let wanted, okw = asn1::children(cd, crl.dp);
@@ -227,7 +227,7 @@ fn crl_covers(crl: const Crl&, c: const Cert&) -> bool {
     if crl.der[crl.issuer.start..crl.issuer.end] != c.der[c.issuer.start..c.issuer.end] { return false; }
     if crl.only_user && c.is_ca { return false; }
     if crl.only_ca && !c.is_ca { return false; }
-    if crl.has_dp && !dp_matches(crl, c) { return false; }
+    if crl.has_dp && !x509_detail::dp_matches(crl, c) { return false; }
     return true;
 }
 

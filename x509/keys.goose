@@ -83,9 +83,9 @@ fn generate_key(kind: i64, bits: i64 = 2048) -> PrivateKey {
     } else if is_slhdsa(kind) {
         let sk, pk = bignum::slhdsa_keygen(slhdsa_set(kind));
         k.slh.append(sk);
-    } else if is_mlkem(kind) {
-        let seed, ek = bignum::mlkem_keygen(mlkem_k(kind));
-        let dk, ek2 = bignum::mlkem_key_from_seed(mlkem_k(kind), seed);
+    } else if x509_detail::is_mlkem(kind) {
+        let seed, ek = bignum::mlkem_keygen(x509_detail::mlkem_k(kind));
+        let dk, ek2 = bignum::mlkem_key_from_seed(x509_detail::mlkem_k(kind), seed);
         k.kem_seed.append(seed);
         k.kem_dk.append(dk);
     } else if kind == KEY_DSA {
@@ -113,7 +113,7 @@ fn generate_key(kind: i64, bits: i64 = 2048) -> PrivateKey {
 
 // --- Parsing ----------------------------------------------------------------
 
-fn parse_rsa_private(k: PrivateKey&, d: const u8[:], t: asn1::Tlv) -> bool {
+fn x509_detail::parse_rsa_private(k: x509::PrivateKey&, d: const u8[:], t: asn1::Tlv) -> bool {
     let f, ok = asn1::children_of(d, t, asn1::SEQUENCE);
     if !ok || f.len != 9 { return false; }
     let v, okv = asn1::read_i64(d, f[0]);
@@ -127,12 +127,12 @@ fn parse_rsa_private(k: PrivateKey&, d: const u8[:], t: asn1::Tlv) -> bool {
     let rk, okk = bignum::rsa_key_from_bytes(n, e, dd, p, q);    // in constant time
     if !okk { return false; }
     k.rsa = rk;
-    k.kind = KEY_RSA;
+    k.kind = x509::KEY_RSA;
     return true;
 }
 
 // ECPrivateKey ::= SEQUENCE { 1, privateKey OCTET STRING, [0] curve OPTIONAL, [1] public OPTIONAL }
-fn parse_ec_private(k: PrivateKey&, d: const u8[:], t: asn1::Tlv, curve: i64) -> bool {
+fn x509_detail::parse_ec_private(k: x509::PrivateKey&, d: const u8[:], t: asn1::Tlv, curve: i64) -> bool {
     let f, ok = asn1::children_of(d, t, asn1::SEQUENCE);
     if !ok || f.len < 2 || f.len > 4 { return false; }
     let v, okv = asn1::read_i64(d, f[0]);
@@ -143,14 +143,14 @@ fn parse_ec_private(k: PrivateKey&, d: const u8[:], t: asn1::Tlv, curve: i64) ->
         if x.tag == asn1::ctx(0, true) {
             let o, oko = asn1::explicit(d, x);
             let named = ec_named_curve(d, o);
-            if named == KEY_UNKNOWN || (kind != KEY_UNKNOWN && kind != named) { return false; }
+            if named == x509::KEY_UNKNOWN || (kind != x509::KEY_UNKNOWN && kind != named) { return false; }
             kind = named;
         } else if x.tag != asn1::ctx(1, true) {
             return false;
         }
     }
-    if !is_ec(kind) { return false; }
-    let c = curve_of_key(kind);
+    if !x509::is_ec(kind) { return false; }
+    let c = x509::curve_of_key(kind);
     if sk.len != c.len { return false; }
     let scalar, okc = bignum::ec_scalar(c, sk);
     if !okc { return false; }
@@ -162,7 +162,7 @@ fn parse_ec_private(k: PrivateKey&, d: const u8[:], t: asn1::Tlv, curve: i64) ->
 
 // ML-DSA-PrivateKey ::= CHOICE { seed [0] IMPLICIT OCTET STRING (SIZE (32)),
 // expandedKey OCTET STRING, both SEQUENCE { seed, expandedKey } }.
-fn parse_mldsa_private(k: PrivateKey&, d: const u8[:], t: asn1::Tlv, set: i64) -> bool {
+fn x509_detail::parse_mldsa_private(k: x509::PrivateKey&, d: const u8[:], t: asn1::Tlv, set: i64) -> bool {
     var seed: u8[>..] = [];
     if t.tag == asn1::ctx(0, false) {
         seed.append(d[t.off..t.end]);
@@ -179,7 +179,7 @@ fn parse_mldsa_private(k: PrivateKey&, d: const u8[:], t: asn1::Tlv, set: i64) -
     }
     if seed.len != 32 { return false; }
     for i in 32 { k.seed[i] = seed[i]; }
-    k.kind = mldsa_kind(set);
+    k.kind = x509::mldsa_kind(set);
     return true;
 }
 
@@ -187,7 +187,7 @@ fn parse_mldsa_private(k: PrivateKey&, d: const u8[:], t: asn1::Tlv, set: i64) -
 // (SIZE (64)), expandedKey OCTET STRING, both SEQUENCE { seed, expandedKey } }:
 // both only when the seed gives that key; the expanded key alone when the
 // hash of its encapsulation key inside it checks.
-fn parse_mlkem_private(k: PrivateKey&, d: const u8[:], t: asn1::Tlv, n: i64) -> bool {
+fn x509_detail::parse_mlkem_private(k: x509::PrivateKey&, d: const u8[:], t: asn1::Tlv, n: i64) -> bool {
     var seed: u8[>..] = [];
     var dk:   u8[>..] = [];
     if t.tag == asn1::ctx(0, false) {
@@ -238,7 +238,7 @@ fn dsa_private(k: PrivateKey&, p: const u8[:], q: const u8[:], g: const u8[:], x
 }
 
 // DSAPrivateKey (openssl's "DSA PRIVATE KEY") ::= SEQUENCE { 0, p, q, g, y, x }.
-fn parse_dsa_legacy(k: PrivateKey&, d: const u8[:], f: const asn1::Tlv[:]) -> bool {
+fn x509_detail::parse_dsa_legacy(k: x509::PrivateKey&, d: const u8[:], f: const asn1::Tlv[:]) -> bool {
     let v, okv = asn1::read_i64(d, f[0]);
     let p, ok1 = asn1::read_uint(d, f[1]);
     let q, ok2 = asn1::read_uint(d, f[2]);
@@ -246,7 +246,7 @@ fn parse_dsa_legacy(k: PrivateKey&, d: const u8[:], f: const asn1::Tlv[:]) -> bo
     let y, ok4 = asn1::read_uint(d, f[4]);
     let x, ok5 = asn1::read_uint(d, f[5]);
     if !okv || v != 0 || !ok1 || !ok2 || !ok3 || !ok4 || !ok5 { return false; }
-    return dsa_private(k, p, q, g, x, y);
+    return x509::dsa_private(k, p, q, g, x, y);
 }
 
 // A private key in PKCS #8, SEC 1, PKCS #1 or openssl's DSA DER
@@ -263,7 +263,7 @@ fn parse_private_key(d: const u8[:]) -> PrivateKey, bool {
         // SLH-DSA's privateKey holds the 4n key bytes themselves (RFC 9909),
         // no inner encoding. PK.root is taken as it is: checking it against
         // the seeds would cost a key generation (bignum::slhdsa_check_key).
-        let slh = slhdsa_set_of_oid(d, alg[0]);
+        let slh = x509_detail::slhdsa_set_of_oid(d, alg[0]);
         if slh != 0 {
             let raw = d[f[2].off..f[2].end];
             if alg.len != 1 || raw.len != bignum::slhdsa_sk_len(slh) { return k, false; }
@@ -275,7 +275,7 @@ fn parse_private_key(d: const u8[:]) -> PrivateKey, bool {
         if !oki || inner.end != f[2].end { return k, false; }
         if asn1::oid_is(d, alg[0], "1.2.840.113549.1.1.1") {
             if alg.len != 2 || !asn1::read_null(d, alg[1]) { return k, false; }
-            let okr = parse_rsa_private(k, d, inner);
+            let okr = x509_detail::parse_rsa_private(k, d, inner);
             return k, okr;
         }
         if asn1::oid_is(d, alg[0], "1.3.101.112") {
@@ -293,37 +293,37 @@ fn parse_private_key(d: const u8[:]) -> PrivateKey, bool {
             k.kind = if ed { KEY_ED448 } else { KEY_X448 };
             return k, true;
         }
-        let kem = mlkem_k_of_oid(d, alg[0]);
+        let kem = x509_detail::mlkem_k_of_oid(d, alg[0]);
         if kem != 0 {
             if alg.len != 1 { return k, false; }
-            let okk = parse_mlkem_private(k, d, inner, kem);
+            let okk = x509_detail::parse_mlkem_private(k, d, inner, kem);
             return k, okk;
         }
-        let set = mldsa_set_of_oid(d, alg[0]);
+        let set = x509_detail::mldsa_set_of_oid(d, alg[0]);
         if set != 0 {
             if alg.len != 1 { return k, false; }
-            let okm = parse_mldsa_private(k, d, inner, set);
+            let okm = x509_detail::parse_mldsa_private(k, d, inner, set);
             return k, okm;
         }
         if asn1::oid_is(d, alg[0], "1.2.840.10040.4.1") {
             if alg.len != 2 { return k, false; }
-            let p, q, g, okp = dss_parms(d, alg[1]);
+            let p, q, g, okp = x509_detail::dss_parms(d, alg[1]);
             let x, okx = asn1::read_uint(d, inner);
             if !okp || !okx { return k, false; }
             let okd = dsa_private(k, p, q, g, x);
             return k, okd;
         }
         if asn1::oid_is(d, alg[0], "1.2.840.10045.2.1") && alg.len == 2 {
-            let curve = ec_named_curve(d, alg[1]);
+            let curve = x509_detail::ec_named_curve(d, alg[1]);
             if curve == KEY_UNKNOWN { return k, false; }
-            let oke = parse_ec_private(k, d, inner, curve);
+            let oke = x509_detail::parse_ec_private(k, d, inner, curve);
             return k, oke;
         }
         return k, false;
     }
-    if f.len == 9 { let okr = parse_rsa_private(k, d, top); return k, okr; }
-    if f.len == 6 { let okd = parse_dsa_legacy(k, d, f); return k, okd; }
-    if f[1].tag == asn1::OCTET_STRING { let oke = parse_ec_private(k, d, top, KEY_UNKNOWN); return k, oke; }
+    if f.len == 9 { let okr = x509_detail::parse_rsa_private(k, d, top); return k, okr; }
+    if f.len == 6 { let okd = x509_detail::parse_dsa_legacy(k, d, f); return k, okd; }
+    if f[1].tag == asn1::OCTET_STRING { let oke = x509_detail::parse_ec_private(k, d, top, KEY_UNKNOWN); return k, oke; }
     return k, false;
 }
 
@@ -340,7 +340,7 @@ fn parse_private_key_pem(text: const u8[:]) -> PrivateKey, bool {
 
 // --- Marshalling ------------------------------------------------------------
 
-fn seq(out: u8[>..]&, content: const u8[:]) { asn1::put(out, asn1::SEQUENCE, content); }
+fn x509_detail::seq(out: u8[>..]&, content: const u8[:]) { asn1::put(out, asn1::SEQUENCE, content); }
 
 // The public key as its subjectPublicKey contents: RSAPublicKey DER, the
 // uncompressed EC point, the Ed25519, Ed448, X448 or ML-DSA key, or the DSA
@@ -356,7 +356,7 @@ fn public_key_bytes(k: const PrivateKey&) -> u8[>..] {
         var body: u8[>..] = [];
         asn1::put_uint(body, bignum::rsa_n(k.rsa));
         asn1::put_uint(body, bignum::rsa_e(k.rsa));
-        seq(out, body);
+        x509_detail::seq(out, body);
     } else if k.kind == KEY_ED25519 {
         out.append(bignum::ed25519_public(k.seed));
     } else if k.kind == KEY_ED448 {
@@ -367,8 +367,8 @@ fn public_key_bytes(k: const PrivateKey&) -> u8[>..] {
         out = bignum::mldsa_public_key(mldsa_set(k.kind), k.seed);
     } else if is_slhdsa(k.kind) {
         out = bignum::slhdsa_public_key(slhdsa_set(k.kind), k.slh);
-    } else if is_mlkem(k.kind) {
-        let n = mlkem_k(k.kind);
+    } else if x509_detail::is_mlkem(k.kind) {
+        let n = x509_detail::mlkem_k(k.kind);
         out.append(k.kem_dk[384 * n..768 * n + 32]);       // ek, inside dk
     } else if k.kind == KEY_DSA {
         asn1::put_uint(out, bignum::dsa_y(k.dsa));
@@ -384,32 +384,32 @@ fn mldsa_oid(set: i64) -> const u8[:] {
 }
 
 // The public key's AlgorithmIdentifier.
-fn key_alg_id(k: const PrivateKey&) -> u8[>..] {
+fn x509_detail::key_alg_id(k: const x509::PrivateKey&) -> u8[>..] {
     let kind = k.kind;
     var body: u8[>..] = [];
-    if is_external(k) {
+    if x509::is_external(k) {
         let t, ok = asn1::parse(k.spki);
         let p, okc = asn1::children(k.spki, t);
         var out: u8[>..] = [];
         out.append(k.spki[p[0].start..p[0].end]);
         return out;
     }
-    if kind == KEY_RSA {
+    if kind == x509::KEY_RSA {
         asn1::put_oid(body, "1.2.840.113549.1.1.1");
         asn1::put_null(body);
-    } else if kind == KEY_ED25519 {
+    } else if kind == x509::KEY_ED25519 {
         asn1::put_oid(body, "1.3.101.112");
-    } else if kind == KEY_ED448 {
+    } else if kind == x509::KEY_ED448 {
         asn1::put_oid(body, "1.3.101.113");
-    } else if kind == KEY_X448 {
+    } else if kind == x509::KEY_X448 {
         asn1::put_oid(body, "1.3.101.111");
-    } else if is_mldsa(kind) {
-        asn1::put_oid(body, mldsa_oid(mldsa_set(kind)));
-    } else if is_slhdsa(kind) {
-        asn1::put_oid(body, slhdsa_oid(slhdsa_set(kind)));
+    } else if x509::is_mldsa(kind) {
+        asn1::put_oid(body, x509::mldsa_oid(x509::mldsa_set(kind)));
+    } else if x509::is_slhdsa(kind) {
+        asn1::put_oid(body, slhdsa_oid(x509::slhdsa_set(kind)));
     } else if is_mlkem(kind) {
         asn1::put_oid(body, mlkem_oid(mlkem_k(kind)));
-    } else if kind == KEY_DSA {
+    } else if kind == x509::KEY_DSA {
         asn1::put_oid(body, "1.2.840.10040.4.1");
         var params: u8[>..] = [];
         asn1::put_uint(params, bignum::dsa_p(k.dsa));
@@ -418,7 +418,7 @@ fn key_alg_id(k: const PrivateKey&) -> u8[>..] {
         seq(body, params);
     } else {
         asn1::put_oid(body, "1.2.840.10045.2.1");
-        asn1::put_oid(body, curve_oid(kind));
+        asn1::put_oid(body, x509::curve_oid(kind));
     }
     var out: u8[>..] = [];
     seq(out, body);
@@ -428,10 +428,10 @@ fn key_alg_id(k: const PrivateKey&) -> u8[>..] {
 // SubjectPublicKeyInfo (MarshalPKIXPublicKey).
 fn marshal_public_key(k: const PrivateKey&) -> u8[>..] {
     if is_external(k) { var out: u8[>..] = []; out.append(k.spki); return out; }
-    var body = key_alg_id(k);
+    var body = x509_detail::key_alg_id(k);
     asn1::put_bits(body, public_key_bytes(k));
     var out: u8[>..] = [];
-    seq(out, body);
+    x509_detail::seq(out, body);
     return out;
 }
 
@@ -450,52 +450,52 @@ fn marshal_pkcs1(k: const PrivateKey&) -> u8[>..] {
     asn1::put_uint(body, bignum::rsa_dq(k.rsa));
     asn1::put_uint(body, bignum::rsa_qinv(k.rsa));
     var out: u8[>..] = [];
-    seq(out, body);
+    x509_detail::seq(out, body);
     return out;
 }
 
 // ECPrivateKey (MarshalECPrivateKey): with the curve when standalone,
 // without it inside PKCS #8; the public key always.
-fn marshal_ec(k: const PrivateKey&, with_curve: bool) -> u8[>..] {
-    assert(is_ec(k.kind));
+fn x509_detail::marshal_ec(k: const x509::PrivateKey&, with_curve: bool) -> u8[>..] {
+    assert(x509::is_ec(k.kind));
     var body: u8[>..] = [];
     asn1::put_i64(body, 1);
     asn1::put_octets(body, k.ec_sk);
     if with_curve {
         var o: u8[>..] = [];
-        asn1::put_oid(o, curve_oid(k.kind));
+        asn1::put_oid(o, x509::curve_oid(k.kind));
         asn1::put(body, asn1::ctx(0, true), o);
     }
     var pk: u8[>..] = [];
-    asn1::put_bits(pk, public_key_bytes(k));
+    asn1::put_bits(pk, x509::public_key_bytes(k));
     asn1::put(body, asn1::ctx(1, true), pk);
     var out: u8[>..] = [];
     seq(out, body);
     return out;
 }
 
-fn marshal_sec1(k: const PrivateKey&) -> u8[>..] { marshal_ec(k, true) }
+fn marshal_sec1(k: const PrivateKey&) -> u8[>..] { x509_detail::marshal_ec(k, true) }
 
 // PrivateKeyInfo (MarshalPKCS8PrivateKey).
 fn marshal_pkcs8(k: const PrivateKey&) -> u8[>..] {
     var body: u8[>..] = [];
     asn1::put_i64(body, 0);
-    body.append(key_alg_id(k));
+    body.append(x509_detail::key_alg_id(k));
     var inner: u8[>..] = [];
     if k.kind == KEY_RSA { inner = marshal_pkcs1(k); }
     else if k.kind == KEY_ED25519 { asn1::put_octets(inner, k.seed); }
     else if k.kind == KEY_ED448 || k.kind == KEY_X448 { asn1::put_octets(inner, k.key448); }
     else if is_mldsa(k.kind) { asn1::put(inner, asn1::ctx(0, false), k.seed); }
     else if is_slhdsa(k.kind) { inner.append(k.slh); }
-    else if is_mlkem(k.kind) {
+    else if x509_detail::is_mlkem(k.kind) {
         // The seed alone when known (as Go writes it), else the expanded key.
         if k.kem_seed.len == 64 { asn1::put(inner, asn1::ctx(0, false), k.kem_seed); } else { asn1::put_octets(inner, k.kem_dk); }
     }
     else if k.kind == KEY_DSA { asn1::put_uint(inner, bignum::dsa_x(k.dsa)); }
-    else { inner = marshal_ec(k, false); }
+    else { inner = x509_detail::marshal_ec(k, false); }
     asn1::put_octets(body, inner);
     var out: u8[>..] = [];
-    seq(out, body);
+    x509_detail::seq(out, body);
     return out;
 }
 
@@ -510,11 +510,11 @@ fn default_sig(kind: i64) -> i64, i64 {
     if kind == KEY_RSA { return SIG_RSA_PKCS1, 256; }
     if kind == KEY_ED25519 { return SIG_ED25519, 0; }
     if kind == KEY_ED448 { return SIG_ED448, 0; }
-    if kind == KEY_X448 || is_mlkem(kind) { return SIG_UNKNOWN, 0; }
+    if kind == KEY_X448 || x509_detail::is_mlkem(kind) { return SIG_UNKNOWN, 0; }
     if is_mldsa(kind) { return SIG_MLDSA, mldsa_set(kind); }
     if is_slhdsa(kind) { return SIG_SLHDSA, slhdsa_set(kind); }
     if kind == KEY_DSA { return SIG_DSA, 256; }
-    return SIG_ECDSA, ec_hash_of_key(kind);
+    return SIG_ECDSA, x509_detail::ec_hash_of_key(kind);
 }
 
 fn hash_oid(h: i64) -> const u8[:] {
@@ -536,7 +536,7 @@ fn sig_alg_id(alg: i64, h: i64) -> u8[>..] {
     } else if alg == SIG_MLDSA {
         asn1::put_oid(body, mldsa_oid(h));
     } else if alg == SIG_SLHDSA {
-        asn1::put_oid(body, slhdsa_oid(h));
+        asn1::put_oid(body, x509_detail::slhdsa_oid(h));
     } else if alg == SIG_DSA {
         asn1::put_oid(body, if h == 224 { "2.16.840.1.101.3.4.3.1" } else if h == 256 { "2.16.840.1.101.3.4.3.2" }
                             else if h == 384 { "2.16.840.1.101.3.4.3.3" } else { "2.16.840.1.101.3.4.3.4" });
@@ -547,22 +547,22 @@ fn sig_alg_id(alg: i64, h: i64) -> u8[>..] {
         var hb: u8[>..] = [];
         asn1::put_oid(hb, hash_oid(h));
         asn1::put_null(hb);
-        seq(hid, hb);
+        x509_detail::seq(hid, hb);
         var params: u8[>..] = [];
         asn1::put(params, asn1::ctx(0, true), hid);
         var mgf: u8[>..] = [];
         asn1::put_oid(mgf, "1.2.840.113549.1.1.8");
         mgf.append(hid);
         var mgfs: u8[>..] = [];
-        seq(mgfs, mgf);
+        x509_detail::seq(mgfs, mgf);
         asn1::put(params, asn1::ctx(1, true), mgfs);
         var salt: u8[>..] = [];
         asn1::put_i64(salt, h / 8);
         asn1::put(params, asn1::ctx(2, true), salt);
-        seq(body, params);
+        x509_detail::seq(body, params);
     }
     var out: u8[>..] = [];
-    seq(out, body);
+    x509_detail::seq(out, body);
     return out;
 }
 
