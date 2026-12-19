@@ -556,9 +556,21 @@ fn put_utf8_string(out: u8[>..]&, s: const u8[:]) {
     put(out, UTF8_STRING, s);
 }
 
-fn put_printable(out: u8[>..]&, s: const u8[:]) {
-    for c in s { assert(printable_char(c)); }
+// Whether s can be written as a PrintableString: X.680's set alone, without
+// the '*' and '&' printable_char lets a reader take.
+fn printable_ok(s: const u8[:]) -> bool {
+    for c in s {
+        if c == '*' || c == '&' || !printable_char(c) { return false; }
+    }
+    return true;
+}
+
+// s as a PrintableString; false, writing nothing, when it is not one
+// (printable_ok).
+fn put_printable(out: u8[>..]&, s: const u8[:]) -> bool {
+    if !printable_ok(s) { return false; }
     put(out, PRINTABLE_STRING, s);
+    return true;
 }
 
 fn put_ia5(out: u8[>..]&, s: const u8[:]) {

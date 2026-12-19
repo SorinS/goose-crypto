@@ -123,6 +123,11 @@ fn main() {
     check("gen feb 29 not leap", !decodes("180f32303233303232393030303030305a"));
     check("printable", decodes("13024142"));
     check("printable @", !decodes("130140"));
+    // A writer keeps to X.680's set, though a reader takes '*' and '&'.
+    var ps: u8[>..] = [];
+    check("put printable", asn1::put_printable(ps, "AB") && ps == "\x13\x02AB");
+    check("put printable &", !asn1::put_printable(ps, "A&B") && !asn1::put_printable(ps, "*") && ps.len == 4);
+    check("printable_ok", asn1::printable_ok("a'()+,-./:=? Z9") && !asn1::printable_ok("a@b"));
     check("ia5 high", !decodes("160180"));
     check("utf8 overlong", !decodes("0c02c0af"));
     check("utf8 surrogate", !decodes("0c03eda080"));

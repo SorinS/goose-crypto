@@ -458,6 +458,14 @@ fn main() {
     holder.der.append(n1);
     let t1, okt = asn1::parse(holder.der);
     check("multi-valued rdn", x509::name_text(holder.der, t1) == "CN=a+OU=b,O=c");
+    // name_text's attribute names read back, organizationIdentifier (eIDAS
+    // certificates) among them.
+    let oi_text = "organizationIdentifier=VATDE-123456789,CN=qualified";
+    let n4, ok4 = x509::name_der(oi_text);
+    var holder4 = x509::empty_cert();
+    holder4.der.append(n4);
+    let t4, okt4 = asn1::parse(holder4.der);
+    check("organizationIdentifier round trip", ok4 && x509::name_text(holder4.der, t4) == oi_text);
 
     path_search_bounded(root);
 

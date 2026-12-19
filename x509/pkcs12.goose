@@ -278,6 +278,7 @@ fn pkcs12_decode(pfx: const u8[:], password: const u8[:]) -> u8[>..], u8[>..], i
             it = n;
         }
         if h == 0 || !oks { return key, certs, ERR_UNSUPPORTED_ALGORITHM; }
+        if asn1::content_len(di[1]) != bignum::hash_len(h) { return key, certs, ERR_MALFORMED; }
         let bmp, okb = bmp_password(password);
         if !okb { return key, certs, ERR_MALFORMED; }
         let mk = pkcs12_kdf(h, 3, bmp, salt, it, bignum::hash_len(h));

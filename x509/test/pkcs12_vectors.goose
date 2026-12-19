@@ -36,6 +36,32 @@ fn unhex(s: const u8[:]) -> u8[>..] {
     return out;
 }
 
+// pfx with its MacData digest n bytes longer (shorter for n < 0), every
+// enclosing length rewritten: a digest that is not the hash's length.
+fn mac_resized(pfx: const u8[:], n: i64) -> u8[>..] {
+    let top, okt = asn1::read(pfx, 0, pfx.len);
+    let p, okp = asn1::children_of(pfx, top, asn1::SEQUENCE);
+    let md, okmd = asn1::children_of(pfx, p[2], asn1::SEQUENCE);
+    let di, okdi = asn1::children_of(pfx, md[0], asn1::SEQUENCE);
+    let d = pfx[di[1].off..di[1].end];
+    var digest: u8[>..] = [];
+    digest.append(d[..::min(d.len, d.len + n)]);
+    while digest.len < d.len + n { digest.push(0); }
+    var dinfo: u8[>..] = [];
+    dinfo.append(pfx[di[0].start..di[0].end]);
+    asn1::put_octets(dinfo, digest);
+    var mac: u8[>..] = [];
+    asn1::put(mac, asn1::SEQUENCE, dinfo);
+    for t in md[1..] { mac.append(pfx[t.start..t.end]); }
+    var body: u8[>..] = [];
+    body.append(pfx[p[0].start..p[0].end]);
+    body.append(pfx[p[1].start..p[1].end]);
+    asn1::put(body, asn1::SEQUENCE, mac);
+    var out: u8[>..] = [];
+    asn1::put(out, asn1::SEQUENCE, body);
+    return out;
+}
+
 fn main() {
     for line in split(embed_file("vectors/pkcs12.txt"), '\n') {
         let w = words(line);
@@ -93,6 +119,14 @@ fn main() {
     let lone, el = x509::pkcs12_encode("", "", "pw", 16);
     let k6, c6, e6 = x509::pkcs12_decode(lone, "pw");
     check("encoded empty", el == x509::OK && e6 == x509::OK && k6.len == 0 && c6.len == 0);
+    // A MAC of another length than its hash's is malformed, under the right
+    // password too (it is compared with the computed one only when it fits).
+    let k7, c7, e7 = x509::pkcs12_decode(mac_resized(lone, 0), "pw");
+    check("rebuilt unchanged", e7 == x509::OK);
+    let k8, c8, e8 = x509::pkcs12_decode(mac_resized(lone, -1), "pw");
+    check("a short MAC", e8 == x509::ERR_MALFORMED && k8.len == 0 && c8.len == 0);
+    let k9, c9, e9 = x509::pkcs12_decode(mac_resized(lone, 1), "pw");
+    check("a long MAC", e9 == x509::ERR_MALFORMED);
     let bmp, ok = x509::bmp_password("a\xc3\xa9");
     check("bmp password", ok && bmp == "\x00a\x00\xe9\x00\x00");
     let bmp2, ok2 = x509::bmp_password("\xf0\x9f\x98\x80");

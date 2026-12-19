@@ -29,6 +29,7 @@ fn attr_oid(name: const u8[:]) -> const u8[:] {
     if name == "SN" { return "2.5.4.4"; }
     if name == "GN" { return "2.5.4.42"; }
     if name == "title" { return "2.5.4.12"; }
+    if name == "organizationIdentifier" { return "2.5.4.97"; }
     if name == "DC" { return "0.9.2342.19200300.100.1.25"; }
     if name == "UID" { return "0.9.2342.19200300.100.1.1"; }
     if name == "emailAddress" { return "1.2.840.113549.1.9.1"; }

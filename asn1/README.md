@@ -67,7 +67,11 @@ The writer appends to a `u8[>..]`. `put_header(out, tag, len)` and
 `put_null`, `put_i64(out, v, tag = INTEGER)`, `put_uint(out, magnitude)`,
 `put_bits(out, bytes, unused = 0)`, `put_octets`, `put_oid(out, "1.2.3")`,
 `put_utf8_string`, `put_printable`, `put_ia5`, and `put_time(out, unix)`
-(UTCTime through 2049, GeneralizedTime after, as RFC 5280 asks). Build a
+(UTCTime through 2049, GeneralizedTime after, as RFC 5280 asks).
+`put_printable` keeps to X.680's PrintableString set and returns false,
+writing nothing, for a string outside it; `printable_ok(s)` says beforehand
+whether a string fits, to choose between it and `put_utf8_string`. (A reader
+also takes `*` and `&`, which real names carry.) Build a
 SEQUENCE by writing its content into a buffer of its own, then
 `put(out, asn1::SEQUENCE, content)`. `oid_encode` returns an OID's content
 octets.
