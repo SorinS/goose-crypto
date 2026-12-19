@@ -295,7 +295,7 @@ fn cms_sign_with<F>(content_type: const u8[:], content: const u8[:], key: const 
         if !ok1 { return none, false; }
         sig = copy(s1);
     } else {
-        let s2, ok2 = sign_with(key, alg, sh, attrs, F);
+        let s2, ok2 = sign(key, alg, sh, attrs, F);
         if !ok2 { return none, false; }
         sig = copy(s2);
     }

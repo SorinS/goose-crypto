@@ -42,12 +42,12 @@ fn main() {
         if to_server.len == 0 { break; }
         var to_client: u8[>..] = [];
         // The signer: asked for x509's algorithm and hash and given the
-        // digest; a TPM's would be { k, alg, h, data => tpm2::sign_data(tpm, key, session, alg, h, data) }.
-        let rs = tls::server_feed(s, sc, to_server, to_client, sapp) { k, alg, h, data =>
+        // digest; a TPM's would be { k, req => tpm2::sign_data(tpm, key, session, req) }.
+        let rs = tls::server_feed(s, sc, to_server, to_client, sapp) { k, req =>
             asked++;
-            print("signer asked: ", if alg == x509::SIG_ECDSA { "ECDSA" } else { "another algorithm" },
-                  " with SHA-", h, " over a digest of ", data.len, " bytes");
-            x509::sign_data(held, alg, h, data)
+            print("signer asked: ", if req.alg == x509::SIG_ECDSA { "ECDSA" } else { "another algorithm" },
+                  " with SHA-", req.hash, " over a digest of ", req.data.len, " bytes");
+            x509::sign_data(held, req)
         };
         to_server.clear();
         if to_client.len == 0 { break; }

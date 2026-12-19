@@ -342,7 +342,7 @@ fn x509_detail::signed(tbs: const u8[:], alg_id: const u8[:], key: const x509::P
 
 fn x509_detail::signed<F>(tbs: const u8[:], alg_id: const u8[:], key: const x509::PrivateKey&, alg: i64, h: i64) -> u8[>..], bool {
     var out: u8[>..] = [];
-    let sig, ok = x509::sign_with(key, alg, h, tbs, F);
+    let sig, ok = x509::sign(key, alg, h, tbs, F);
     if !ok { return out, false; }
     var body: u8[>..] = [];
     body.append(tbs);

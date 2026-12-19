@@ -38,10 +38,10 @@ fn ca_held_elsewhere(kind: i64) {
           x509::marshal_public_key(ext) == x509::marshal_public_key(real) && x509::public_key_bytes(ext) == x509::public_key_bytes(real));
     var calls = 0;
     var wrong_key = false;
-    fn tpm(k: const x509::PrivateKey&, alg: i64, h: i64, data: const u8[:]) -> u8[>..] {
+    fn tpm(k: const x509::PrivateKey&, req: const x509::SignRequest&) -> u8[>..] {
         calls++;
         if !x509::is_external(k) { wrong_key = true; }
-        return x509::sign_data(real, alg, h, data);
+        return x509::sign_data(real, req);
     }
 
     // A self-signed root.
@@ -58,8 +58,8 @@ fn ca_held_elsewhere(kind: i64) {
     // A leaf under it, from a CSR whose key is held elsewhere too.
     let leaf_real = x509::generate_key(x509::KEY_EC_P256);
     let leaf_ext, okl = x509::external_key(x509::marshal_public_key(leaf_real));
-    fn leaf_tpm(k: const x509::PrivateKey&, alg: i64, h: i64, data: const u8[:]) -> u8[>..] {
-        return x509::sign_data(leaf_real, alg, h, data);
+    fn leaf_tpm(k: const x509::PrivateKey&, req: const x509::SignRequest&) -> u8[>..] {
+        return x509::sign_data(leaf_real, req);
     }
     let subj, oks = x509::name_der("CN=device.example.com");
     var san: u8[..4096] = [];
@@ -116,20 +116,44 @@ fn main() {
     let s1, ok1 = x509::sign(ext, x509::SIG_ECDSA, 256, "message");
     let s2, ok2 = x509::sign_digest(ext, x509::SIG_ECDSA, 256, bignum::hash_bits(256, "message"));
     check("sign and sign_digest refuse a key held elsewhere", !ok1 && !ok2 && s1.len == 0 && s2.len == 0);
-    check("sign_data too", x509::sign_data(ext, x509::SIG_ECDSA, 256, bignum::hash_bits(256, "message")).len == 0);
+    let dg = bignum::hash_bits(256, "message");
+    let req_ec = x509::SignRequest { alg: x509::SIG_ECDSA, hash: 256, data: dg };
+    check("sign_data too", x509::sign_data(ext, req_ec).len == 0);
+    // A key and algorithm that do not fit are refused, not aborted on.
+    let s3, ok3 = x509::sign(real, x509::SIG_RSA_PSS, 256, "message");
+    let s4, ok4 = x509::sign_digest(real, x509::SIG_ED25519, 256, dg);
+    check("sign and sign_digest refuse an algorithm the key lacks", !ok3 && !ok4 && s3.len == 0 && s4.len == 0);
+    // A key in memory signs itself: the signer is not asked.
+    var asked = 0;
+    let s5, ok5 = x509::sign(real, x509::SIG_ECDSA, 256, "message") { k, req => asked++; let e: u8[>..] = []; e };
+    check("a key in memory signs itself", ok5 && asked == 0 && s5.len > 0);
+    // The request's salt length (RSA-PSS) and context (ML-DSA) are honoured;
+    // a context ECDSA does not take is refused.
+    let rsa = x509::generate_key(x509::KEY_RSA, 2048);
+    let req_pss = x509::SignRequest { alg: x509::SIG_RSA_PSS, hash: 256, data: dg, salt_len: 0 };
+    let pss = x509::sign_data(rsa, req_pss);
+    let rpub, okr = bignum::rsa_public_from_bytes(bignum::rsa_n(rsa.rsa), bignum::rsa_e(rsa.rsa));
+    let ml = x509::generate_key(x509::KEY_MLDSA65);
+    let req_ml = x509::SignRequest { alg: x509::SIG_MLDSA, hash: 65, data: "message", context: "firmware" };
+    let mls = x509::sign_data(ml, req_ml);
+    let req_ctx = x509::SignRequest { alg: x509::SIG_ECDSA, hash: 256, data: dg, context: "firmware" };
+    check("SignRequest: salt length and context", okr && bignum::rsa_verify_pss_digest(rpub, dg, pss, 256, 0) &&
+          !bignum::rsa_verify_pss_digest(rpub, dg, pss, 256, 32) &&
+          bignum::mldsa_verify(65, x509::public_key_bytes(ml), "message", mls, "firmware") &&
+          !bignum::mldsa_verify(65, x509::public_key_bytes(ml), "message", mls) && x509::sign_data(real, req_ctx).len == 0);
     var rt, okt = x509::template("CN=No Signer", NOW - YEAR, NOW + YEAR);
     rt.is_ca = true;
     let none, en = x509::create_certificate(rt, x509::marshal_public_key(ext), "", ext);
     check("no signer: a certificate cannot be made", en == x509::ERR_SIGNING && none.len == 0);
-    let failed, ef = x509::create_certificate(rt, x509::marshal_public_key(ext), "", ext) { k, alg, h, data => let e: u8[>..] = []; e };
+    let failed, ef = x509::create_certificate(rt, x509::marshal_public_key(ext), "", ext) { k, req => let e: u8[>..] = []; e };
     check("a signer that fails: ERR_SIGNING", ef == x509::ERR_SIGNING && failed.len == 0);
     // A signer with another key's signature is caught, as Go checks a
     // crypto.Signer's: no certificate, and no CSR.
     let other = x509::generate_key(x509::KEY_EC_P256);
-    let wrong, ew = x509::create_certificate(rt, x509::marshal_public_key(ext), "", ext) { k, alg, h, data => x509::sign_data(other, alg, h, data) };
+    let wrong, ew = x509::create_certificate(rt, x509::marshal_public_key(ext), "", ext) { k, req => x509::sign_data(other, req) };
     check("a signer with the wrong key: ERR_BAD_SIGNATURE", ew == x509::ERR_BAD_SIGNATURE && wrong.len == 0);
     let subj, oks = x509::name_der("CN=wrong.example.com");
-    let wcsr, ewc = x509::create_csr(subj, "", ext) { k, alg, h, data => x509::sign_data(other, alg, h, data) };
+    let wcsr, ewc = x509::create_csr(subj, "", ext) { k, req => x509::sign_data(other, req) };
     check("a CSR by a signer with the wrong key: ERR_BAD_SIGNATURE", oks && ewc == x509::ERR_BAD_SIGNATURE && wcsr.len == 0);
     let bad, okb = x509::external_key("not a key");
     check("external_key: not a SubjectPublicKeyInfo", !okb);

@@ -582,13 +582,13 @@ fn sig_fits_key(kind: i64, alg: i64, h: i64) -> bool {
 // hash), ECDSA or DSA as a DER SEQUENCE (RFC 6979 nonces), Ed25519, Ed448
 // (the empty context), or
 // ML-DSA or SLH-DSA (hedged, with the empty context; an SLH-DSA "s" key
-// takes seconds). Empty and false when RSA's
-// private operation fails its check (a fault), as Go's Sign returns an
-// error, or for an RSA key too small for the hash.
+// takes seconds). Empty and false for a key held elsewhere (sign with a
+// signer below), a key that cannot sign with alg and h, a fault in RSA's
+// private operation (as Go's Sign returns an error), or an RSA key too
+// small for the hash.
 fn sign(k: const PrivateKey&, alg: i64, h: i64, msg: const u8[:]) -> u8[>..], bool {
-    assert(sig_fits_key(k.kind, alg, h));
     var out: u8[>..] = [];
-    if is_external(k) { return out, false; }
+    if !sig_fits_key(k.kind, alg, h) || is_external(k) { return out, false; }
     if alg == SIG_ED25519 { out.append(bignum::ed25519_sign(k.seed, msg)); return out, true; }
     if alg == SIG_ED448 { out.append(bignum::ed448_sign(k.key448, msg)); return out, true; }
     if alg == SIG_MLDSA {
@@ -609,9 +609,8 @@ fn sign(k: const PrivateKey&, alg: i64, h: i64, msg: const u8[:]) -> u8[>..], bo
 // one: RSA, ECDSA and DSA; empty and false for Ed25519, Ed448, ML-DSA and SLH-DSA, which
 // sign messages, not digests, and for a digest of another length.
 fn sign_digest(k: const PrivateKey&, alg: i64, h: i64, digest: const u8[:]) -> u8[>..], bool {
-    assert(sig_fits_key(k.kind, alg, h));
     var out: u8[>..] = [];
-    if is_external(k) { return out, false; }
+    if !sig_fits_key(k.kind, alg, h) || is_external(k) { return out, false; }
     if alg == SIG_ED25519 || alg == SIG_ED448 || alg == SIG_MLDSA || alg == SIG_SLHDSA || digest.len != bignum::hash_len(h) { return out, false; }
     if alg == SIG_RSA_PKCS1 {
         let s, ok = bignum::rsa_sign_pkcs1_digest(k.rsa, digest, h);
@@ -636,20 +635,31 @@ fn sign_digest(k: const PrivateKey&, alg: i64, h: i64, digest: const u8[:]) -> u
 // feed, create_csr, cms_sign, jws's sign, ssh's) take as their last
 // argument, as Go's crypto.Signer:
 //
-//   F(key: const PrivateKey&, alg: i64, h: i64, data: const u8[:]) -> u8[>..]
+//   F(key: const PrivateKey&, req: const SignRequest&) -> u8[>..]
 //
-// key is the key the configuration names (for one held elsewhere, its
-// external_key), alg one of SIG_* and h the hash (hash_bits' numbers; ML-DSA's
-// and SLH-DSA's parameter set). data is the digest by h of what is signed,
-// as Go's Sign takes it, except for the algorithms that sign the message
-// itself (signs_message: Ed25519, Ed448, ML-DSA, SLH-DSA), which get the
-// message. It returns the signature as sign would (RSA as is, ECDSA and DSA
-// as a DER SEQUENCE of r and s; RSA-PSS with a salt as long as the hash),
-// or nothing when it cannot sign. Calls given no signer use sign_data,
-// which signs with a key in memory. A block may name the caller's locals,
-// such as an open TPM or PKCS#11 session:
+// It is asked only for a key held elsewhere (key is its external_key; a
+// key in memory signs itself), and returns the signature as sign would
+// (RSA as is, ECDSA and DSA as a DER SEQUENCE of r and s), or nothing when
+// it cannot sign. A block may name the caller's locals, such as an open TPM
+// or PKCS#11 session:
 //
-//   tls::feed(c, cfg, input, out, app) { k, alg, h, data => tpm2::sign_data(t, key, alg, h, data) }
+//   tls::feed(c, cfg, input, out, app) { k, req => tpm2::sign_data(t, key, req) }
+
+// What a signer is asked for. alg is one of SIG_*; hash is the hash
+// (hash_bits' numbers), or ML-DSA's and SLH-DSA's parameter set; data is
+// the digest by hash of what is signed, as Go's Sign takes it, or the
+// message itself for the algorithms that sign messages (Ed25519, Ed448,
+// ML-DSA, SLH-DSA). The defaulted fields say how, and new ones may come
+// with defaults, so a signer reads those it knows: salt_len is RSA-PSS's
+// salt length (-1: the hash's), and context is ML-DSA's and SLH-DSA's
+// context (empty: none).
+struct SignRequest {
+    alg:      i64,
+    hash:     i64,
+    data:     const u8[:],
+    salt_len: i64         = -1,
+    context:  const u8[:] = "",
+}
 
 // Whether alg signs the message itself rather than a digest of it.
 fn signs_message(alg: i64) -> bool {
@@ -663,26 +673,57 @@ fn data_to_sign(alg: i64, h: i64, msg: const u8[:]) -> u8[>..] {
     return bignum::hash_bits(h, msg);
 }
 
-// The signer for keys in memory: sign for the algorithms that sign
-// messages, sign_digest for the rest. Empty when it cannot sign (a key held
-// elsewhere among them).
-fn sign_data(k: const PrivateKey&, alg: i64, h: i64, data: const u8[:]) -> u8[>..] {
-    if !sig_fits_key(k.kind, alg, h) { return []; }
+// The signer for keys in memory, what a signer of a TPM's or a token's
+// does with the key it holds: it signs req.data with k as req asks, with
+// req's salt length for RSA-PSS and req's context for ML-DSA and SLH-DSA.
+// Empty when it cannot sign: a key held elsewhere, a key that cannot sign
+// with req.alg, or a salt length or context the algorithm does not take.
+fn sign_data(k: const PrivateKey&, req: const SignRequest&) -> u8[>..] {
+    let alg = req.alg;
+    let h = req.hash;
+    if !sig_fits_key(k.kind, alg, h) || is_external(k) { return []; }
+    if req.salt_len != -1 && alg != SIG_RSA_PSS { return []; }
+    if req.context.len > 0 && alg != SIG_MLDSA && alg != SIG_SLHDSA { return []; }
+    if alg == SIG_MLDSA {
+        let s, ok = bignum::mldsa_sign(h, k.seed, req.data, req.context);
+        if !ok { return []; }
+        return s;
+    }
+    if alg == SIG_SLHDSA {
+        let s, ok = bignum::slhdsa_sign(h, k.slh, req.data, req.context);
+        if !ok { return []; }
+        return s;
+    }
+    if alg == SIG_RSA_PSS && req.salt_len != -1 {
+        if req.data.len != bignum::hash_len(h) { return []; }
+        let s, ok = bignum::rsa_sign_pss_digest(k.rsa, req.data, h, req.salt_len);
+        if !ok { return []; }
+        return s;
+    }
     if signs_message(alg) {
-        var s, ok = sign(k, alg, h, data);
+        var s, ok = sign(k, alg, h, req.data);
         if !ok { s.clear(); }
         return s;
     }
-    var s, ok = sign_digest(k, alg, h, data);
+    var s, ok = sign_digest(k, alg, h, req.data);
     if !ok { s.clear(); }
     return s;
 }
 
-// Signs msg with signer F, as sign does with a key in memory: what the
-// calls that take a signer use. Empty and false when F cannot.
-fn sign_with<F>(k: const PrivateKey&, alg: i64, h: i64, msg: const u8[:]) -> u8[>..], bool {
+// Signs msg as sign does, with signer F for a key held elsewhere: what the
+// calls that take a signer use. A key in memory signs itself, and F is not
+// asked; for a key held elsewhere F is given a SignRequest whose data is
+// msg's digest, or msg for the algorithms that sign messages. Empty and
+// false when the key cannot sign with alg and h, or F cannot sign.
+fn sign<F>(k: const PrivateKey&, alg: i64, h: i64, msg: const u8[:]) -> u8[>..], bool {
+    if !is_external(k) {
+        let s, ok = sign(k, alg, h, msg);
+        return s, ok;
+    }
     if !sig_fits_key(k.kind, alg, h) { return [], false; }
-    let s = F(k, alg, h, data_to_sign(alg, h, msg));
+    let d = data_to_sign(alg, h, msg);
+    let req = SignRequest { alg: alg, hash: h, data: d };
+    let s = F(k, req);
     return s, s.len > 0;
 }
 

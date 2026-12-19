@@ -478,7 +478,7 @@ fn ocsp_create_response<F>(issuer: const Cert&, responder: const Cert&, key: con
     var basic: u8[>..] = [];
     basic.append(tbs);
     basic.append(sig_alg_id(alg, h));
-    let sig, oks = sign_with(key, alg, h, tbs, F);
+    let sig, oks = sign(key, alg, h, tbs, F);
     if !oks { return [], ERR_SIGNING; }
     asn1::put_bits(basic, sig);
     if include_cert {

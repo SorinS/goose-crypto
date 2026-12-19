@@ -81,14 +81,14 @@ fn run(kind: const u8[:], client_kind: const u8[:], max_version: u16, fail_serve
     var sa = no_asked();
     var ca = no_asked();
     // The signers: what a TPM's or a token's would do with the key it holds.
-    fn server_signer(k: const x509::PrivateKey&, alg: i64, h: i64, data: const u8[:]) -> u8[>..] {
-        sa = Asked { calls: sa.calls + 1, alg: alg, h: h, len: data.len, external: x509::is_external(k) };
+    fn server_signer(k: const x509::PrivateKey&, req: const x509::SignRequest&) -> u8[>..] {
+        sa = Asked { calls: sa.calls + 1, alg: req.alg, h: req.hash, len: req.data.len, external: x509::is_external(k) };
         if fail_server { return []; }
-        return x509::sign_data(server_real, alg, h, data);
+        return x509::sign_data(server_real, req);
     }
-    fn client_signer(k: const x509::PrivateKey&, alg: i64, h: i64, data: const u8[:]) -> u8[>..] {
-        ca = Asked { calls: ca.calls + 1, alg: alg, h: h, len: data.len, external: x509::is_external(k) };
-        return x509::sign_data(client_real, alg, h, data);
+    fn client_signer(k: const x509::PrivateKey&, req: const x509::SignRequest&) -> u8[>..] {
+        ca = Asked { calls: ca.calls + 1, alg: req.alg, h: req.hash, len: req.data.len, external: x509::is_external(k) };
+        return x509::sign_data(client_real, req);
     }
 
     var c = tls::client(cc);
@@ -184,7 +184,7 @@ fn main() {
     to_server.clear();
     to_client.clear();
     tls::client_start(c2, cr, to_server);
-    let r2 = tls::server_feed(s2, sr, to_server, to_client, app) { k, alg, h, data => x509::sign_data(k, alg, h, data) };
+    let r2 = tls::server_feed(s2, sr, to_server, to_client, app) { k, req => x509::sign_data(k, req) };
     check("RSA key exchange: not chosen for a key held elsewhere", r2 < 0 && s2.alert == tls::ALERT_HANDSHAKE_FAILURE);
 
     print("signer: ", checks, " checks, ", failures, " failed");

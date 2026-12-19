@@ -970,7 +970,7 @@ fn sign<F>(key: const x509::PrivateKey&, scheme: u16, msg: const u8[:]) -> u8[>.
     else if scheme == x509::SCHEME_RSA_PKCS1_SHA512 { alg = x509::SIG_RSA_PKCS1; h = 512; }
     else if scheme == x509::SCHEME_RSA_PSS_RSAE_SHA256 { h = 256; }
     else if scheme == x509::SCHEME_RSA_PSS_RSAE_SHA384 { h = 384; }
-    let sig, ok = x509::sign_with(key, alg, h, msg, F);
+    let sig, ok = x509::sign(key, alg, h, msg, F);
     return sig, ok;
 }
 
@@ -2872,7 +2872,7 @@ fn handshake_data<F>(c: Conn&, cfg, payload: const u8[:], out: u8[>..]&) -> i64 
 // x509::external_key in cfg) pass a signer as the last argument, as
 // x509::sign_data describes:
 //
-//   tls::feed(c, cfg, input, out, app) { k, alg, h, data => tpm2::sign_data(t, key, alg, h, data) }
+//   tls::feed(c, cfg, input, out, app) { k, req => tpm2::sign_data(t, key, req) }
 fn feed(c: Conn&, cfg, input: const u8[:], out: u8[>..]&, app: u8[>..]&) -> i64 {
     return feed(c, cfg, input, out, app, x509::sign_data);
 }

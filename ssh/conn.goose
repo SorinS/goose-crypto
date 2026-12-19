@@ -1871,7 +1871,7 @@ fn take_version(c: Conn&, out: u8[>..]&) -> i64 {
 // signer passed last, as x509::sign_data describes it; the signer is
 // given the x509 key, so one signer can tell several keys apart:
 //
-//   ssh::client_feed(c, cfg, input, out, events) { k, alg, h, data => tpm2::sign_data(t, key, alg, h, data) }
+//   ssh::client_feed(c, cfg, input, out, events) { k, req => tpm2::sign_data(t, key, req) }
 fn feed(c: Conn&, cfg, input: const u8[:], out: u8[>..]&, events: u8[>..]&) -> i64 {
     return feed(c, cfg, input, out, events, x509::sign_data);
 }

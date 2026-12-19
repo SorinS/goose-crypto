@@ -91,7 +91,13 @@ fn cv_sign12(key: const x509::PrivateKey&, s: u16, log: const Log12&) -> u8[>..]
 
 fn cv_sign12<F>(key: const x509::PrivateKey&, s: u16, log: const Log12&) -> u8[>..], bool {
     let alg, h, salt = cv_alg12(s);
-    let sig = F(key, alg, h, log12_digest(log, h));
+    let d = log12_digest(log, h);
+    if !x509::is_external(key) {
+        let sig, ok = x509::sign_digest(key, alg, h, d);
+        return sig, ok;
+    }
+    let req = x509::SignRequest { alg: alg, hash: h, data: d };
+    let sig = F(key, req);
     return sig, sig.len > 0;
 }
 

@@ -240,7 +240,7 @@ fn sign<F>(k: const PrivateKey&, alg: const u8[:], data: const u8[:]) -> u8[>..]
     var out: u8[>..] = [];
     if !sig_fits(k.key.kind, alg) { return out, false; }
     let xa, h = x509_alg(k.key.kind, alg);
-    let sig, ok = x509::sign_with(k.key, xa, h, data, F);
+    let sig, ok = x509::sign(k.key, xa, h, data, F);
     if !ok { return out, false; }
     put_string(out, alg);
     if is_ecdsa(k.key.kind) {

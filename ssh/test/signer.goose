@@ -55,14 +55,14 @@ fn run(host: const ssh::PrivateKey&, user: const ssh::PrivateKey&, host_alg: con
 
     var host_calls = 0;
     var user_calls = 0;
-    fn host_signer(k: const x509::PrivateKey&, alg: i64, h: i64, data: const u8[:]) -> u8[>..] {
+    fn host_signer(k: const x509::PrivateKey&, req: const x509::SignRequest&) -> u8[>..] {
         host_calls++;
         if mode == 1 || !x509::is_external(k) { return []; }
-        return x509::sign_data(host.key, alg, h, data);
+        return x509::sign_data(host.key, req);
     }
-    fn user_signer(k: const x509::PrivateKey&, alg: i64, h: i64, data: const u8[:]) -> u8[>..] {
+    fn user_signer(k: const x509::PrivateKey&, req: const x509::SignRequest&) -> u8[>..] {
         user_calls++;
-        return x509::sign_data(user.key, alg, h, data);
+        return x509::sign_data(user.key, req);
     }
 
     var c = ssh::client(cc);
