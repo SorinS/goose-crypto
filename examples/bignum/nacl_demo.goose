@@ -36,12 +36,12 @@ fn main() {
 
     // box: Alice writes to Bob with her secret key and his public key; Bob
     // opens with his secret key and her public key.
-    let alice_pk, alice_sk = bignum::box_keypair();
-    let bob_pk, bob_sk = bignum::box_keypair();
+    let alice_sk, alice_pk = bignum::box_keygen();
+    let bob_sk, bob_pk = bignum::box_keygen();
     assert(::random_bytes(nonce));
     let bx = bignum::box_seal("from alice", nonce, bob_pk, alice_sk);
     let bp, bok = bignum::box_open(bx, nonce, alice_pk, bob_sk);
-    let eve_pk, eve_sk = bignum::box_keypair();
+    let eve_sk, eve_pk = bignum::box_keygen();
     let x2, eveok = bignum::box_open(bx, nonce, alice_pk, eve_sk);
     guard bok && bp == "from alice" && !eveok else { fail("box"); }
     print("box: Bob opens Alice's message, Eve cannot");
@@ -59,7 +59,7 @@ fn main() {
     print("sealed box: ", anon.len, " bytes, opened by Bob");
 
     // sign: the private key is Go's 64 bytes, seed || public key.
-    let seed, pk = bignum::ed25519_keypair();
+    let seed, pk = bignum::ed25519_keygen();
     var sk64: u8[>..] = [];
     sk64.append(seed);
     sk64.append(pk);

@@ -1940,7 +1940,7 @@ fn ec_public_key_into(c: const Curve&, sk: const u8[:], out: u8[:]) -> bool {
 }
 
 // A fresh key pair from the OS's entropy: private (len bytes), public.
-fn ec_keypair(c: const Curve&) -> u8[>..], u8[>..] {
+fn ec_keygen(c: const Curve&) -> u8[>..], u8[>..] {
     var sk: u8[>..] = [];
     sk.resize(c.len, 0);
     loop {

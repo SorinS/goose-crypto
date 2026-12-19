@@ -18,8 +18,8 @@ fn run() {
     guard ok else { print("records: unknown suite"); exit(1); }
 
     // The (EC)DHE secret: X25519 between the two sides.
-    let c_sk, c_pk = bignum::x25519_keypair();
-    let s_sk, s_pk = bignum::x25519_keypair();
+    let c_sk, c_pk = bignum::x25519_keygen();
+    let s_sk, s_pk = bignum::x25519_keygen();
     let shared, ok1 = bignum::x25519_shared(c_sk, s_pk);
     let shared2, ok2 = bignum::x25519_shared(s_sk, c_pk);
     guard ok1 && ok2 && shared == shared2 else { print("records: X25519 failed"); exit(1); }

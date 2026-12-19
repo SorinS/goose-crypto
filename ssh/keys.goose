@@ -456,7 +456,7 @@ fn generate_key(kind: i64, bits: i64 = 3072) -> PrivateKey {
         key.ec_sk.append(sk);
     } else {
         assert(kind == x509::KEY_RSA);
-        key.rsa = bignum::rsa_generate(bits);
+        key.rsa = bignum::rsa_keygen(bits);
     }
     let k, ok = private_key(key);
     assert(ok);
@@ -526,9 +526,9 @@ fn key_file_crypt(name: const u8[:], kiv: const u8[:], data: u8[:], encrypt: boo
         return true;
     }
     if name.ends_with("-gcm@openssh.com") {
-        let g = bignum::gcm_init(key);
-        if encrypt { tag = bignum::gcm_encrypt(g, iv, "", data); return true; }
-        return bignum::gcm_decrypt(g, iv, "", data, tag);
+        let g = bignum::aes_gcm_init(key);
+        if encrypt { tag = bignum::aes_gcm_encrypt(g, iv, "", data); return true; }
+        return bignum::aes_gcm_decrypt(g, iv, "", data, tag);
     }
     let a = bignum::aes_init(key);
     if name.ends_with("-ctr") {

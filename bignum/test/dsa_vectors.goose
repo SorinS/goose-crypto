@@ -48,37 +48,37 @@ fn main() {
             check("key", ok);
             key = k;
             pub = bignum::dsa_public(k);
-            let sig = bignum::dsa_sign(key, "0123456789abcdef0123");
-            check("random nonce", bignum::dsa_verify(pub, "0123456789abcdef0123", sig) &&
-                  bignum::dsa_sign(key, "0123456789abcdef0123") != sig);
-            check("other digest", !bignum::dsa_verify(pub, "0123456789abcdef0124", sig));
+            let sig = bignum::dsa_sign_digest(key, "0123456789abcdef0123");
+            check("random nonce", bignum::dsa_verify_digest(pub, "0123456789abcdef0123", sig) &&
+                  bignum::dsa_sign_digest(key, "0123456789abcdef0123") != sig);
+            check("other digest", !bignum::dsa_verify_digest(pub, "0123456789abcdef0124", sig));
         } else if w[0] == "det" {
             let d = unhex(w[2]);
             let raw = unhex(w[3]);
             check(line[..20], bignum::dsa_sign_deterministic(key, d, num(w[1])) == raw);
-            check("verify", bignum::dsa_verify(pub, d, raw));
+            check("verify", bignum::dsa_verify_digest(pub, d, raw));
             let fromder, ok = bignum::dsa_sig_from_der(pub, unhex(w[4]));
             check("der", ok && fromder == raw && bignum::dsa_sig_to_der(raw) == unhex(w[4]));
         } else if w[0] == "rnd" {
             let raw, ok = bignum::dsa_sig_from_der(pub, unhex(w[2]));
-            check("openssl random nonce", ok && bignum::dsa_verify(pub, unhex(w[1]), raw));
+            check("openssl random nonce", ok && bignum::dsa_verify_digest(pub, unhex(w[1]), raw));
         } else if w[0] == "bad" {
-            check("changed", !bignum::dsa_verify(pub, unhex(w[1]), unhex(w[2])));
+            check("changed", !bignum::dsa_verify_digest(pub, unhex(w[1]), unhex(w[2])));
         }
     }
     // r and s out of range, wrong lengths, and bad keys.
     let d: u8[20] = [3; 20];
-    let sig = bignum::dsa_sign(key, d);
+    let sig = bignum::dsa_sign_digest(key, d);
     let w = key.q.len;
     var zero_r: u8[>..] = [];
     zero_r.resize(w, 0);
     zero_r.append(sig[w..]);
-    check("r = 0", !bignum::dsa_verify(pub, d, zero_r));
+    check("r = 0", !bignum::dsa_verify_digest(pub, d, zero_r));
     var big_s: u8[>..] = [];
     big_s.append(sig[..w]);
     big_s.append(key.q);
-    check("s = q", !bignum::dsa_verify(pub, d, big_s));
-    check("short", !bignum::dsa_verify(pub, d, sig[..sig.len - 1]));
+    check("s = q", !bignum::dsa_verify_digest(pub, d, big_s));
+    check("short", !bignum::dsa_verify_digest(pub, d, sig[..sig.len - 1]));
     let k1, ok1 = bignum::dsa_key_from(key.p, key.q, key.g, key.y, key.q);
     check("x = q", !ok1);
     let k1z, ok1z = bignum::dsa_key_from(key.p, key.q, key.g, key.y, "\x00\x00");
@@ -100,11 +100,11 @@ fn main() {
     check("q of 192 bits", !ok3);
     // Fresh parameters and a key on them.
     let p, q, g = bignum::dsa_generate_parameters(1024, 160);
-    let nk, okn = bignum::dsa_generate_key(p, q, g);
+    let nk, okn = bignum::dsa_keygen(p, q, g);
     check("generated", p.len == 128 && q.len == 20 && okn && (p[0] & 0x80) != 0 && (q[0] & 0x80) != 0);
-    let s2 = bignum::dsa_sign(nk, "a digest of twenty b");
+    let s2 = bignum::dsa_sign_digest(nk, "a digest of twenty b");
     let npub = bignum::dsa_public(nk);
-    check("generated key signs", bignum::dsa_verify(npub, "a digest of twenty b", s2));
+    check("generated key signs", bignum::dsa_verify_digest(npub, "a digest of twenty b", s2));
     // Primality at the small end, where trial division meets Miller-Rabin.
     let primes = bignum_detail::small_primes();
     var prime_ok = true;

@@ -103,10 +103,10 @@ fn aes() {
         let key = rnd_bytes(ksize);
         let key2 = rnd_bytes(ksize);
         let hw = cpu::hardware_aes();
-        let a = bignum::aes_init_with(key, hw);
-        let b = bignum::aes_init_with(key, false);
-        let a2 = bignum::aes_init_with(key2, hw);
-        let b2 = bignum::aes_init_with(key2, false);
+        let a = bignum_detail::aes_init_with(key, hw);
+        let b = bignum::aes_init_soft(key);
+        let a2 = bignum_detail::aes_init_with(key2, hw);
+        let b2 = bignum::aes_init_soft(key2);
         for i in 200 {
             let blk = rnd_bytes(16);
             check("block", bignum::aes_encrypt_block(a, blk) == bignum::aes_encrypt_block(b, blk));
@@ -120,9 +120,9 @@ fn gcm() {
     for ksize in [16, 24, 32] {
         let key = rnd_bytes(ksize);
         bignum_detail::aes_soft_only = false;
-        let g = bignum::gcm_init(key);
+        let g = bignum::aes_gcm_init(key);
         bignum_detail::aes_soft_only = true;
-        let s = bignum::gcm_init(key);
+        let s = bignum::aes_gcm_init(key);
         bignum_detail::aes_soft_only = false;
         check("gcm soft", !s.hw && !s.aes.hw);
         for n in lengths() {
@@ -131,8 +131,8 @@ fn gcm() {
             let nonce = rnd_bytes(if n % 7 == 0 { 16 } else { 12 });
             var x = copy(pt);
             var y = copy(pt);
-            let tx = bignum::gcm_encrypt(g, nonce, aad, x);
-            let ty = bignum::gcm_encrypt(s, nonce, aad, y);
+            let tx = bignum::aes_gcm_encrypt(g, nonce, aad, x);
+            let ty = bignum::aes_gcm_encrypt(s, nonce, aad, y);
             check("gcm", x == y && tx == ty);
             // A forged tag: the one-pass kernel decrypts before the check,
             // so the refusal must leave nothing but zeros.
@@ -141,8 +141,8 @@ fn gcm() {
             bad_tag[n % 16] ^= 1;
             var zeros: u8[>..] = [];
             zeros.resize(n, 0);
-            check("gcm forged", !bignum::gcm_decrypt(g, nonce, aad, forged, bad_tag) && forged == zeros);
-            check("gcm open", bignum::gcm_decrypt(g, nonce, aad, x, ty) && x == pt);
+            check("gcm forged", !bignum::aes_gcm_decrypt(g, nonce, aad, forged, bad_tag) && forged == zeros);
+            check("gcm open", bignum::aes_gcm_decrypt(g, nonce, aad, x, ty) && x == pt);
         }
     }
 }

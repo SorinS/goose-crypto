@@ -79,7 +79,7 @@ fn kex_keygen(k: Kex&) {
         let pk = bignum::x25519_base(k.x25519_sk);
         if k.method == KEX_MLKEM768X25519 {
             assert(::random_bytes(k.mlkem_seed));
-            let ek, dk = bignum::mlkem_keys_from_seed(3, k.mlkem_seed);
+            let dk, ek = bignum::mlkem_key_from_seed(3, k.mlkem_seed);
             k.mine.append(ek);
         }
         k.mine.append(pk);
@@ -142,7 +142,7 @@ fn shared_secret(k: const Kex&, theirs: const u8[:]) -> u8[>..], bool {
         put_mpint(out, s);
         return out, true;
     }
-    let s, ok = bignum::ffdh_shared(k.dh_x, theirs, k.dh_p);
+    let s, ok = bignum::ffdh_shared(k.dh_p, k.dh_x, theirs);
     if !ok { return out, false; }
     put_mpint(out, s);
     return out, true;

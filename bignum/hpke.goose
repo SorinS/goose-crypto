@@ -288,11 +288,11 @@ fn hpke_public_key(kem: i64, sk: const u8[:]) -> u8[>..], bool {
         return pk, ok;
     }
     if bignum_detail::hpke_is_mlkem(kem) {
-        let ek, dk = mlkem_keys_from_seed(bignum_detail::hpke_mlkem_k(kem), sk);
+        let dk, ek = mlkem_key_from_seed(bignum_detail::hpke_mlkem_k(kem), sk);
         return ek, true;
     }
     let pq, t = bignum_detail::hpke_hybrid_expand(kem, sk);
-    let ek, dk = mlkem_keys_from_seed(bignum_detail::hpke_mlkem_k(kem), pq);
+    let dk, ek = mlkem_key_from_seed(bignum_detail::hpke_mlkem_k(kem), pq);
     let pt, ok = bignum_detail::hpke_dh_public(bignum_detail::hpke_dh_of(kem), t);
     out.append(ek);
     out.append(pt);

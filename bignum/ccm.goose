@@ -11,7 +11,7 @@ import bignum.aes;
 
 // Whether the nonce and tag lengths are CCM's, and a message of n bytes
 // fits the counter the nonce leaves (15 - nonce bytes of it).
-fn ccm_fits(nonce_len: i64, tag_len: i64, n: i64, aad_len: i64) -> bool {
+fn aes_ccm_fits(nonce_len: i64, tag_len: i64, n: i64, aad_len: i64) -> bool {
     if nonce_len < 7 || nonce_len > 13 || tag_len < 4 || tag_len > 16 || tag_len % 2 != 0 { return false; }
     if n < 0 || aad_len < 0 || aad_len > 0xffffffff { return false; }
     let q = 15 - nonce_len;
@@ -74,9 +74,9 @@ fn bignum_detail::ccm_ctr0(nonce: const u8[:]) -> u8[16] {
 
 // Encrypts data in place and returns the tag in the first tag_len bytes
 // of the block. A nonce must never repeat under one key. Lengths that
-// ccm_fits refuses abort.
-fn ccm_encrypt(k: const Aes&, nonce: const u8[:], aad: const u8[:], data: u8[:], tag_len: i64) -> u8[..16] {
-    assert(ccm_fits(nonce.len, tag_len, data.len, aad.len));
+// aes_ccm_fits refuses abort.
+fn aes_ccm_encrypt(k: const Aes&, nonce: const u8[:], aad: const u8[:], data: u8[:], tag_len: i64) -> u8[..16] {
+    assert(aes_ccm_fits(nonce.len, tag_len, data.len, aad.len));
     var t = bignum_detail::ccm_mac(k, nonce, aad, data, tag_len);
     var cb = bignum_detail::ccm_ctr0(nonce);
     let s0 = aes_encrypt_block(k, cb);
@@ -91,8 +91,8 @@ fn ccm_encrypt(k: const Aes&, nonce: const u8[:], aad: const u8[:], data: u8[:],
 // Decrypts data in place and checks the tag (its length is the tag
 // length); false, with data zeroed, when it does not match or the lengths
 // are not CCM's. The comparison is constant time.
-fn ccm_decrypt(k: const Aes&, nonce: const u8[:], aad: const u8[:], data: u8[:], tag: const u8[:]) -> bool {
-    if !ccm_fits(nonce.len, tag.len, data.len, aad.len) {
+fn aes_ccm_decrypt(k: const Aes&, nonce: const u8[:], aad: const u8[:], data: u8[:], tag: const u8[:]) -> bool {
+    if !aes_ccm_fits(nonce.len, tag.len, data.len, aad.len) {
         for &x in data { x = 0; }
         return false;
     }
@@ -114,7 +114,7 @@ fn aes_ccm_seal(key: const u8[:], nonce: const u8[:], aad: const u8[:], plaintex
     let k = aes_init(key);
     var out: u8[>..] = [];
     out.append(plaintext);
-    let t = ccm_encrypt(k, nonce, aad, out, tag_len);
+    let t = aes_ccm_encrypt(k, nonce, aad, out, tag_len);
     out.append(t[..tag_len]);
     return out;
 }
@@ -122,11 +122,11 @@ fn aes_ccm_seal(key: const u8[:], nonce: const u8[:], aad: const u8[:], plaintex
 fn aes_ccm_open(key: const u8[:], nonce: const u8[:], aad: const u8[:], sealed: const u8[:], tag_len: i64) -> u8[>..], bool {
     var out: u8[>..] = [];
     if key.len != 16 && key.len != 24 && key.len != 32 { return out, false; }
-    if sealed.len < tag_len || !ccm_fits(nonce.len, tag_len, sealed.len - tag_len, aad.len) { return out, false; }
+    if sealed.len < tag_len || !aes_ccm_fits(nonce.len, tag_len, sealed.len - tag_len, aad.len) { return out, false; }
     let k = aes_init(key);
     let n = sealed.len - tag_len;
     out.append(sealed[..n]);
-    let ok = ccm_decrypt(k, nonce, aad, out, sealed[n..]);
+    let ok = aes_ccm_decrypt(k, nonce, aad, out, sealed[n..]);
     if !ok { out.clear(); }
     return out, ok;
 }

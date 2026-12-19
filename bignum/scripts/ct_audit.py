@@ -34,15 +34,17 @@ PUBLIC = {
     ("dsa", "dsa_generate_parameters"): "domain parameters are public",
     ("dsa", "dsa_probably_prime"): "domain parameters are public",
     ("dsa", "dsa_sign_deterministic"): "z mod q: the digest is public",
-    ("dsa", "dsa_verify"): "verification sees public values only",
+    ("dsa", "dsa_verify_digest"): "verification sees public values only",
+    ("rsa", "rsa_verify_pkcs1_digest"): "verification: the signature and the public key are public",
+    ("rsa", "rsa_verify_pss_digest"): "verification: the signature and the public key are public",
     ("ec", "ec_hex"): "curve constants",
     ("ed25519", "ed_verify_key_dom"): "S B - k A by ed_double_mul_tab_vartime: S, A and k = H(R, A, M) are public",
     ("ed25519", "ed_verify_strict_key_dom"): "S B - k A by ed_double_mul_tab_vartime: S, A and k = H(R, A, M) are public",
     ("ec", "ecdsa_verify_digest"): "u1 = e/s and u2 = r/s: from the digest, the signature and the public key",
     ("ffdh", "ffdh_value_ok"): "the peer's public value and p",
     ("shamir", "prime_field_ok"): "the prime field's size is public (KMIP's Prime Field Size)",
-    ("shamir", "split_prime_with"): "the prime and the number of parts",
-    ("shamir", "join_prime"): "the prime and the parts' numbers",
+    ("shamir", "shamir_split_prime_with"): "the prime and the number of parts",
+    ("shamir", "shamir_join_prime"): "the prime and the parts' numbers",
 }
 
 FN = re.compile(r"^\s*(?:(?:recursive|inline|simd|checkfree|export)\s+)*fn\s+(?:\w+::)?(\w+)")

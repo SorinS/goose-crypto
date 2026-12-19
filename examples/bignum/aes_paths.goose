@@ -26,7 +26,7 @@ fn main() {
     for i in 16384 { data.push((i * 131 + 7) as! u8); }
 
     let fast = bignum::aes_init(key);
-    let soft = bignum::aes_init_with(key, false);
+    let soft = bignum::aes_init_soft(key);
     var a = data;
     var b = data;
     bignum::aes_ctr(fast, iv, a);
@@ -44,9 +44,9 @@ fn main() {
 
     let nonce: u8[12] = [3; 12];
     bignum_detail::aes_soft_only = false;
-    let g1 = bignum::gcm_init(key);
+    let g1 = bignum::aes_gcm_init(key);
     bignum_detail::aes_soft_only = true;
-    let g2 = bignum::gcm_init(key);
+    let g2 = bignum::aes_gcm_init(key);
     bignum_detail::aes_soft_only = false;
     for which in 2 {
         let g = if which == 0 { g1 } else { g2 };
@@ -55,7 +55,7 @@ fn main() {
         var n = 0;
         var acc: u8 = 0;
         // The tag is used, so that the compiler keeps GHASH.
-        while clock() - t0 < 0.2 { let tag = bignum::gcm_encrypt(g, nonce, "", a); acc ^= tag[0]; n++; }
+        while clock() - t0 < 0.2 { let tag = bignum::aes_gcm_encrypt(g, nonce, "", a); acc ^= tag[0]; n++; }
         if acc == 0 && n < 0 { print(""); }
         print("aes-128-gcm, ", name, ": ", mbps(clock() - t0, n * a.len), " MB/s");
     }

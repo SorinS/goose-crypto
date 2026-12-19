@@ -58,15 +58,15 @@ fn rsa8192() {
     let sig, oks = bignum::rsa_sign_pkcs1(key, "a message", 256);
     check("8192: PKCS #1 v1.5 as openssl", oks && sig == field8192("pkcs1"));
     check("8192: PKCS #1 v1.5 verifies", bignum::rsa_verify_pkcs1(key, "a message", field8192("pkcs1"), 256));
-    check("8192: PSS verifies", bignum::rsa_verify_pss(key, "a message", field8192("pss"), 32, 256));
+    check("8192: PSS verifies", bignum::rsa_verify_pss(key, "a message", field8192("pss"), 256, 32));
     var bad = field8192("pss");
     bad[100] ^= 1;
-    check("8192: changed PSS refused", !bignum::rsa_verify_pss(key, "a message", bad, 32, 256));
-    let pt, okd = bignum::rsa_decrypt_oaep(key, field8192("oaep"), "", 256);
+    check("8192: changed PSS refused", !bignum::rsa_verify_pss(key, "a message", bad, 256, 32));
+    let pt, okd = bignum::rsa_decrypt_oaep(key, field8192("oaep"), 256, "");
     check("8192: OAEP decrypts", okd && pt == "a message");
     var badc = field8192("oaep");
     badc[5] ^= 1;
-    let pt2, okd2 = bignum::rsa_decrypt_oaep(key, badc, "", 256);
+    let pt2, okd2 = bignum::rsa_decrypt_oaep(key, badc, 256, "");
     check("8192: changed OAEP refused", !okd2);
 }
 
@@ -107,10 +107,10 @@ fn main() {
                 check(line, oks && sg == sig);
                 let sn, okn = bignum::rsa_sign_pss_with_salt(nd, msg, salt, bits);
                 check("nd pss", okn && sn == sig);
-                check(line, bignum::rsa_verify_pss(pub, msg, sig, salt.len, bits));
-                check("pss other hash", !bignum::rsa_verify_pss(pub, msg, sig, salt.len, if bits == 512 { 384 } else { 512 }));
-                let fresh, ok_fresh = bignum::rsa_sign_pss(key, msg, -1, bits);
-                check("pss default salt", bignum::rsa_verify_pss(pub, msg, fresh, -1, bits));
+                check(line, bignum::rsa_verify_pss(pub, msg, sig, bits, salt.len));
+                check("pss other hash", !bignum::rsa_verify_pss(pub, msg, sig, if bits == 512 { 384 } else { 512 }, salt.len));
+                let fresh, ok_fresh = bignum::rsa_sign_pss(key, msg, bits, -1);
+                check("pss default salt", bignum::rsa_verify_pss(pub, msg, fresh, bits, -1));
             }
             continue;
         }
@@ -131,35 +131,35 @@ fn main() {
             let sig = unhex(w[4]);
             let sg, oks = bignum::rsa_sign_pss_with_salt(key, msg, salt);
             check(line, oks && sg == sig);
-            check(line, bignum::rsa_verify_pss(pub, msg, sig, salt.len));
-            check("pss wrong salt length", !bignum::rsa_verify_pss(pub, msg, sig, salt.len + 1));
+            check(line, bignum::rsa_verify_pss(pub, msg, sig, 256, salt.len));
+            check("pss wrong salt length", !bignum::rsa_verify_pss(pub, msg, sig, 256, salt.len + 1));
             var other = copy(msg);
             other.push(1);
-            check("pss other message", !bignum::rsa_verify_pss(pub, other, sig, salt.len));
+            check("pss other message", !bignum::rsa_verify_pss(pub, other, sig, 256, salt.len));
             var bad = copy(sig);
             bad[bad.len - 1] ^= 1;
-            check("pss changed signature", !bignum::rsa_verify_pss(pub, msg, bad, salt.len));
+            check("pss changed signature", !bignum::rsa_verify_pss(pub, msg, bad, 256, salt.len));
             // A fresh random salt verifies too.
-            let fresh, ok_fresh = bignum::rsa_sign_pss(key, msg, salt.len);
-            check("pss random salt", bignum::rsa_verify_pss(pub, msg, fresh, salt.len));
+            let fresh, ok_fresh = bignum::rsa_sign_pss(key, msg, 256, salt.len);
+            check("pss random salt", bignum::rsa_verify_pss(pub, msg, fresh, 256, salt.len));
         } else if w[0] == "oaep" {
             let label = unhex(w[3]);
             let seed = unhex(w[4]);
             let ct = unhex(w[5]);
-            check(line, bignum::rsa_encrypt_oaep_with_seed(pub, msg, label, seed) == ct);
-            let m, ok = bignum::rsa_decrypt_oaep(key, ct, label);
+            check(line, bignum::rsa_encrypt_oaep_with_seed(pub, msg, seed, 256, label) == ct);
+            let m, ok = bignum::rsa_decrypt_oaep(key, ct, 256, label);
             check(line, ok && m == msg);
-            let mn, okn = bignum::rsa_decrypt_oaep(nd, ct, label);
+            let mn, okn = bignum::rsa_decrypt_oaep(nd, ct, 256, label);
             check("nd oaep", okn && mn == msg);
             var other = copy(label);
             other.push(0x41);
-            let m2, ok2 = bignum::rsa_decrypt_oaep(key, ct, other);
+            let m2, ok2 = bignum::rsa_decrypt_oaep(key, ct, 256, other);
             check("oaep wrong label", !ok2 && m2.len == 0);
             var bad = copy(ct);
             bad[3] ^= 0x10;
-            let m3, ok3 = bignum::rsa_decrypt_oaep(key, bad, label);
+            let m3, ok3 = bignum::rsa_decrypt_oaep(key, bad, 256, label);
             check("oaep changed ciphertext", !ok3);
-            let m4, ok4 = bignum::rsa_decrypt_oaep(key, bignum::rsa_encrypt_oaep(pub, msg, label), label);
+            let m4, ok4 = bignum::rsa_decrypt_oaep(key, bignum::rsa_encrypt_oaep(pub, msg, 256, label), 256, label);
             check("oaep random seed", ok4 && m4 == msg);
         }
     }

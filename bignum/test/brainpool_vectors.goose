@@ -166,11 +166,11 @@ fn general_on_nist(c: const bignum::Curve&) {
     var g = c;
     g.a_is_minus3 = false;
     for i in 4 {
-        let sk, pk = bignum::ec_keypair(c);
+        let sk, pk = bignum::ec_keygen(c);
         check("general a: public key", bignum::ec_public_key(g, sk) == pk);
         check("general a: signature", bignum::ecdsa_sign(g, sk, "msg") == bignum::ecdsa_sign(c, sk, "msg"));
         check("general a: verify", bignum::ecdsa_verify(g, pk, "msg", bignum::ecdsa_sign(c, sk, "msg")));
-        let b, bpk = bignum::ec_keypair(c);
+        let b, bpk = bignum::ec_keygen(c);
         let s1, ok1 = bignum::ecdh_shared(g, sk, bpk);
         let s2, ok2 = bignum::ecdh_shared(c, sk, bpk);
         check("general a: ecdh", ok1 && ok2 && s1 == s2);
@@ -238,8 +238,8 @@ fn main() {
     check("P-384 point on brainpoolP384r1", !decodes(b384, bignum::ec_encode(p384, g3)));
     // Round trips with fresh keys, and a digest from another hash.
     for c in [b256, b384, b512] {
-        let a, apk = bignum::ec_keypair(c);
-        let b, bpk = bignum::ec_keypair(c);
+        let a, apk = bignum::ec_keygen(c);
+        let b, bpk = bignum::ec_keygen(c);
         let s1, ok1 = bignum::ecdh_shared(c, a, bpk);
         let s2, ok2 = bignum::ecdh_shared(c, b, apk);
         check("ecdh agree", ok1 && ok2 && s1 == s2 && s1.len == c.len);

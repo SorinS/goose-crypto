@@ -44,7 +44,7 @@ fn signed128(c: const u64[2]&) {
 // and ed25519_verify agree (for encodings that decode and S < L, where the
 // first two are reached).
 fn halves_agree(pk: const u8[:], msg: const u8[:], sig: const u8[:]) -> bool {
-    let key = bignum::ed25519_public_key(pk);
+    let key = bignum::ed25519_verifying_key(pk);
     let r, okr = bignum::ed_decode(sig[..32]);
     if !key.ok || !okr || sig[63] >= 16 { return true; }
     let k = bignum_detail::ed_hram("", sig[..32], pk, msg);
@@ -81,7 +81,7 @@ fn main() {
         check("other message", !bignum::ed25519_verify(pk, other, sig));
         check("halves: valid", halves_agree(pk, msg, sig));
         check("halves: other message", halves_agree(pk, other, sig));
-        let vk = bignum::ed25519_public_key(pk);
+        let vk = bignum::ed25519_verifying_key(pk);
         check("verify with a decoded key", vk.ok && bignum::ed25519_verify_key(vk, msg, sig));
         check("decoded key, other message", !bignum::ed25519_verify_key(vk, other, sig));
         check("strict: valid", bignum::ed25519_verify_strict(pk, msg, sig) && bignum::ed25519_verify_key_strict(vk, msg, sig));
@@ -114,7 +114,7 @@ fn main() {
     yp[31] = 0x7f;
     let sig: u8[64] = [0; 64];
     check("y = p", !bignum::ed25519_verify(yp, "", sig));
-    let vkp = bignum::ed25519_public_key(yp);
+    let vkp = bignum::ed25519_verifying_key(yp);
     check("y = p: no decoded key", !vkp.ok && !bignum::ed25519_verify_key(vkp, "", sig));
     var nox: u8[32] = [0; 32];
     nox[0] = 2;                                          // y = 2 is not on the curve
@@ -291,7 +291,7 @@ fn main() {
         let sb = bignum::ed_mul_base(sv);
         check("R + T: not the plain equation", bignum::ed_encode(sb) != bignum::ed_encode(plain));
         check("R + T: cofactored check accepts", bignum::ed25519_verify(pk, msg, sig));
-        let vk = bignum::ed25519_public_key(pk);
+        let vk = bignum::ed25519_verifying_key(pk);
         check("R + T: with a decoded key", bignum::ed25519_verify_key(vk, msg, sig));
         check("R + T: halves", halves_agree(pk, msg, sig));
         check("R + T: strict refuses", !bignum::ed25519_verify_strict(pk, msg, sig));
@@ -309,17 +309,17 @@ fn main() {
                       "26e8958fc2b227b045c3f489f2ef98f0d5dfac05d3c63339b13802886d53fc85"];
         for h in orders {
             let a = unhex(h);
-            let key = bignum::ed25519_public_key(a);
-            check("small order: decodes and is flagged", key.ok && key.small_order);
+            let key, ok = bignum::ed25519_verifying_key(a);
+            check("small order: decodes and is flagged", ok && bignum::ed25519_small_order(key));
             var sig: u8[64] = [0; 64];
             for i in 32 { sig[i] = a[i]; }
             check("small order, S = 0: cofactored check accepts", bignum::ed25519_verify(a, "any message", sig));
             check("small order, S = 0: strict refuses", !bignum::ed25519_verify_strict(a, "any message", sig));
         }
-        let base_key = bignum::ed25519_public_key(bignum::ed25519_public(unhex(words(split(embed_file("vectors/ed25519.txt"), '\n')[0])[1])));
-        check("an ordinary key is not small order", base_key.ok && !base_key.small_order);
+        let base_key, okb = bignum::ed25519_verifying_key(bignum::ed25519_public(unhex(words(split(embed_file("vectors/ed25519.txt"), '\n')[0])[1])));
+        check("an ordinary key is not small order", okb && !bignum::ed25519_small_order(base_key));
     }
-    let seed, pk = bignum::ed25519_keypair();
+    let seed, pk = bignum::ed25519_keygen();
     let s2 = bignum::ed25519_sign(seed, "fresh");
     check("fresh", bignum::ed25519_verify(pk, "fresh", s2));
     print("ed25519 vectors: ", checks, " checks, ", failures, " failed");

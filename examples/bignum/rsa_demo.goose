@@ -24,7 +24,7 @@ fn main() {
         if ok { bits = v; }
     }
     var t0 = clock();
-    let key = bignum::rsa_generate(bits);
+    let key = bignum::rsa_keygen(bits);
     print(bits, "-bit key generated in ", ms(clock() - t0), " ms");
     let pub = bignum::rsa_public(key);
     print("n = ", hex(bignum::to_bytes_be(bignum::big_of(pub.n), bignum::rsa_size(pub)))[..32], "...");

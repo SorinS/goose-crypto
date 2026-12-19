@@ -130,9 +130,9 @@ fn main() {
             let sig = unhex(w[4]);
             let sg, oks = bignum::rsa_sign_pss_with_salt(key, msg, salt, hash);
             check(line, oks && sg == sig);
-            check(line, bignum::rsa_verify_pss(key, msg, sig, salt.len, hash));
+            check(line, bignum::rsa_verify_pss(key, msg, sig, hash, salt.len));
             let other = if hash == bignum::HASH_BLAKE2B_512 { bignum::HASH_BLAKE2S_256 } else { bignum::HASH_BLAKE2B_512 };
-            check(line, !bignum::rsa_verify_pss(key, msg, sig, salt.len, other));
+            check(line, !bignum::rsa_verify_pss(key, msg, sig, other, salt.len));
         } else if w[0] == "pkcs1" {
             let msg = unhex(w[2]);
             let sig = unhex(w[3]);

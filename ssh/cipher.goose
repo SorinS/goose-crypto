@@ -49,7 +49,7 @@ struct PacketCipher {
 fn no_cipher() -> PacketCipher {
     var zero: u8[16] = [0; 16];
     PacketCipher { kind: CIPHER_NONE, key: [], iv: [0; 16], mac: 0, mac_key: [], etm: false, seq: 0,
-                   aes: bignum::aes_init(zero), gcm: bignum::gcm_init(zero) }
+                   aes: bignum::aes_init(zero), gcm: bignum::aes_gcm_init(zero) }
 }
 
 // The key and IV lengths of a cipher (an IV of 0 for ChaCha20-Poly1305),
@@ -89,7 +89,7 @@ fn packet_cipher(cipher: const u8[:], mac: const u8[:], key: const u8[:], iv: co
         c.kind = CIPHER_CHACHA20_POLY1305;
     } else if cipher.ends_with("-gcm@openssh.com") {
         c.kind = CIPHER_AES_GCM;
-        c.gcm = bignum::gcm_init(key);
+        c.gcm = bignum::aes_gcm_init(key);
     } else {
         c.kind = CIPHER_AES_CTR;
         c.aes = bignum::aes_init(key);
@@ -175,7 +175,7 @@ fn seal_packet(c: PacketCipher&, payload: const u8[:]) -> u8[>..] {
         out.append(bignum::poly1305(poly_key[..32], out));
     } else if c.kind == CIPHER_AES_GCM {
         let nonce = gcm_nonce(c);
-        let tag = bignum::gcm_encrypt(c.gcm, nonce, out[..4], out[4..]);
+        let tag = bignum::aes_gcm_encrypt(c.gcm, nonce, out[..4], out[4..]);
         out.append(tag);
         gcm_next(c);
     } else if c.kind == CIPHER_AES_CTR {
@@ -241,7 +241,7 @@ fn open_packet(c: PacketCipher&, pkt: const u8[:]) -> u8[>..], bool {
     } else if c.kind == CIPHER_AES_GCM {
         let nonce = gcm_nonce(c);
         let aad: u8[4] = [p[0], p[1], p[2], p[3]];
-        good = bignum::gcm_decrypt(c.gcm, nonce, aad, p[4..], tag);
+        good = bignum::aes_gcm_decrypt(c.gcm, nonce, aad, p[4..], tag);
         if good { gcm_next(c); }
     } else if c.kind == CIPHER_AES_CTR {
         if c.etm {

@@ -111,7 +111,7 @@ import crypto from "SorinS/goose-crypto@v0.9.9";   // or a path to goose-crypto.
 import crypto.bignum;
 import crypto.bignum.x25519;
 
-let sk, pk = bignum::x25519_keypair();
+let sk, pk = bignum::x25519_keygen();
 let secret, ok = bignum::x25519_shared(sk, peer_pk);   // ok is false for a low-order peer
 ```
 
@@ -121,7 +121,7 @@ import crypto.bignum;
 import crypto.bignum.rsa;
 import crypto.bignum.gcm;
 
-let key = bignum::rsa_generate(2048);
+let key = bignum::rsa_keygen(2048);
 let pub = bignum::rsa_public(key);
 let sig, signed = bignum::rsa_sign_pss(key, msg);
 let good = bignum::rsa_verify_pss(pub, msg, sig);
@@ -140,12 +140,12 @@ import crypto.bignum.ed25519;
 import crypto.bignum.hmac;
 
 let c = bignum::p256();                                  // or bignum::p384()
-let sk, pk = bignum::ec_keypair(c);                      // pk is 04 || x || y
+let sk, pk = bignum::ec_keygen(c);                      // pk is 04 || x || y
 let shared, ok = bignum::ecdh_shared(c, sk, peer_pk);    // ok false for an invalid point
 let sig = bignum::ecdsa_sign(c, sk, msg);                // r || s; ecdsa_sig_to_der for TLS
 let good = bignum::ecdsa_verify(c, pk, msg, sig);
 
-let seed, edpk = bignum::ed25519_keypair();
+let seed, edpk = bignum::ed25519_keygen();
 let edsig = bignum::ed25519_sign(seed, msg);
 let edgood = bignum::ed25519_verify(edpk, msg, edsig);
 
@@ -234,7 +234,7 @@ compiler cannot remove: a plain loop over a local that is about to die is
 a dead store, and at -O2 clang drops it. It goes through the `cpu`
 module's C (memset and an empty assembly statement that may read the
 memory; volatile stores under MSVC and TinyCC). `aes_zeroize(k)` and
-`gcm_zeroize(g)` wipe an `Aes` key schedule and an `AesGcm`'s, with
+`aes_gcm_zeroize(g)` wipe an `Aes` key schedule and an `AesGcm`'s, with
 GHASH's powers of H. HMAC wipes its pads and inner hash with it, and TLS
 its key schedule, record keys and private keys when a connection ends.
 
@@ -258,7 +258,7 @@ twice the deepest operation measured below main at -O2:
 | ed25519_sign | 2.4 KiB | 5.1 KiB | 9.2 KiB |
 | ecdsa_sign (P-256 … P-521) | 31.3–31.7 KiB | 30.9–31.4 KiB | 44.2–46.6 KiB |
 | ecdh_shared, P-256 | 11.5 KiB | 32.0 KiB | 49.3 KiB |
-| rsa_generate 2048 | 27.1 KiB | 27.5 KiB | 32.3 KiB |
+| rsa_keygen 2048 | 27.1 KiB | 27.5 KiB | 32.3 KiB |
 | rsa_sign_pss 2048 | 15.6 KiB | 14.3 KiB | 22.1 KiB |
 | ML-KEM-768 decaps | 9.6 KiB | 9.4 KiB | 16.8 KiB |
 
@@ -282,12 +282,12 @@ as Go's do.
 
 | Group | Functions |
 |---|---|
-| Keys | `rsa_generate(bits, e = 65537)` (1024 to 8192, a multiple of 64; e odd, 3 to 2^31 − 1), `rsa_key_from(n, e, d, p, q) -> key, bool`, `rsa_key_from_bytes(n, e, d, p, q)` (big-endian, as PKCS #1 holds them), `rsa_key_from_nd(n, e, d)` and `rsa_key_from_bytes_nd` (a key without its primes, such as a JWK with only n, e and d; `rsa_has_primes(key)` is false for it), `rsa_public_from(n, e) -> pub, bool` (n 1024 to 8192 bits, Go's limit for TLS peers' keys; e odd, 3 to 2^31 − 1, as in Go), `rsa_public(key)`, `rsa_bits`, `rsa_size` |
+| Keys | `rsa_keygen(bits, e = 65537)` (1024 to 8192, a multiple of 64; e odd, 3 to 2^31 − 1), `rsa_key_from(n, e, d, p, q) -> key, bool`, `rsa_key_from_bytes(n, e, d, p, q)` (big-endian, as PKCS #1 holds them), `rsa_key_from_nd(n, e, d)` and `rsa_key_from_bytes_nd` (a key without its primes, such as a JWK with only n, e and d; `rsa_has_primes(key)` is false for it), `rsa_public_from(n, e) -> pub, bool` (n 1024 to 8192 bits, Go's limit for TLS peers' keys; e odd, 3 to 2^31 − 1, as in Go), `rsa_public(key)`, `rsa_bits`, `rsa_size` |
 | PKCS #1 v1.5 | `rsa_sign_pkcs1(key, msg, hash = 256) -> sig, bool`, `rsa_verify_pkcs1(pub, msg, sig, hash = 256)`; over a digest, `rsa_sign_pkcs1_digest(key, digest, hash = 256)` and `rsa_verify_pkcs1_digest(pub, digest, sig, hash = 256)` |
-| PSS | `rsa_sign_pss(key, msg, salt_len = -1, hash = 256) -> sig, bool`, `rsa_sign_pss_with_salt(key, msg, salt, hash = 256) -> sig, bool`, `rsa_verify_pss(pub, msg, sig, salt_len = -1, hash = 256)`; a salt_len of -1 means the hash's length; over a digest, `rsa_sign_pss_digest(key, digest, salt_len = -1, hash = 256)`, `rsa_sign_pss_digest_with_salt` and `rsa_verify_pss_digest(pub, digest, sig, salt_len = -1, hash = 256)` |
-| OAEP | `rsa_encrypt_oaep(pub, msg, label = "", hash = 256, mgf = 0)`, `rsa_encrypt_oaep_with_seed`, `rsa_decrypt_oaep(key, ct, label = "", hash = 256, mgf = 0) -> msg, bool`, `rsa_oaep_max(key, hash = 256)`; `mgf` names MGF1's hash when it is not the label's (Go's OAEPOptions.MGFHash) |
+| PSS | `rsa_sign_pss(key, msg, hash = 256, salt_len = -1) -> sig, bool`, `rsa_sign_pss_with_salt(key, msg, salt, hash = 256) -> sig, bool`, `rsa_verify_pss(pub, msg, sig, hash = 256, salt_len = -1)`; a salt_len of -1 means the hash's length; over a digest, `rsa_sign_pss_digest(key, digest, hash = 256, salt_len = -1)`, `rsa_sign_pss_digest_with_salt` and `rsa_verify_pss_digest(pub, digest, sig, hash = 256, salt_len = -1)` |
+| OAEP | `rsa_encrypt_oaep(pub, msg, hash = 256, label = "", mgf = 0)`, `rsa_encrypt_oaep_with_seed`, `rsa_decrypt_oaep(key, ct, hash = 256, label = "", mgf = 0) -> msg, bool`, `rsa_oaep_max(key, hash = 256)`; `mgf` names MGF1's hash when it is not the label's (Go's OAEPOptions.MGFHash) |
 | PKCS #1 v1.5 encryption | `rsa_encrypt_pkcs1(pub, msg)`, `rsa_decrypt_pkcs1(key, ct) -> msg, bool`, `rsa_decrypt_pkcs1_session_key(key, ct, key_out) -> bool` |
-| Raw | `rsa_public_op(pub, x)`, `rsa_private_op(key, x) -> bytes, bool` |
+| Raw | `rsa_public_op_vartime(pub, x)`, `rsa_private_op(key, x) -> bytes, bool` |
 
 `hash` is any of bignum.hmac's hash ids (SHA-256 by default), and PSS
 runs MGF1 on the same hash; OAEP does too unless `mgf` names another. A key is fixed-size limb
@@ -325,11 +325,11 @@ in place, with no difference in time or path. Use OAEP for anything new.
 
 `dsa_generate_parameters(l, n)` makes p, q, g for (1024, 160), (2048, 224),
 (2048, 256) or (3072, 256) as Go's crypto/dsa does, and
-`dsa_generate_key(p, q, g)` a key on them. `dsa_key_from(p, q, g, y, x =
+`dsa_keygen(p, q, g)` a key on them. `dsa_key_from(p, q, g, y, x =
 "")` checks and holds big-endian parts (no x for a public key);
-`dsa_public` drops x. `dsa_sign(key, digest)` uses a random nonce,
+`dsa_public` drops x. `dsa_sign_digest(key, digest)` uses a random nonce,
 `dsa_sign_deterministic(key, digest, hash_id)` RFC 6979's, and
-`dsa_verify(key, digest, sig)` checks an r ‖ s signature. Digests are cut
+`dsa_verify_digest(key, digest, sig)` checks an r ‖ s signature. Digests are cut
 to q's leftmost bits, as FIPS 186 and openssl do; Go leaves that to the
 caller. `dsa_sig_to_der` and `dsa_sig_from_der` convert to and from the
 DER form that X.509 and openssl use. x and the nonces are drawn below q,
@@ -348,20 +348,20 @@ runs on them, eight blocks at a time where the mode allows: 10 GB/s in
 CTR mode on an Apple M1, 6 GB/s on a Core i7-8700. Elsewhere the cipher is
 bitsliced, after BearSSL's `aes_ct64` and fixsliced: eight words hold
 four blocks, and the S-box is Boyar and Peralta's circuit, so no table is
-indexed by data. Both are constant time. `aes_init_with(key, false)` takes
+indexed by data. Both are constant time. `aes_init_soft(key)` takes
 the bitsliced code whatever the CPU has, and setting `aes_soft_only` makes
-`aes_init` and `gcm_init` do so (for tests and comparisons).
+`aes_init` and `aes_gcm_init` do so (for tests and comparisons).
 
 ```goose
 let k = bignum::aes_init(key16);                 // the CPU's instructions where it has them
-let soft = bignum::aes_init_with(key16, false);  // the bitsliced code
+let soft = bignum::aes_init_soft(key16);          // the bitsliced code
 bignum::aes_ctr(k, iv16, data);                  // CTR in place, eight blocks a pass
 ```
 
 `aes_gcm_seal(key, nonce, aad, pt)` returns ciphertext and tag, and
 `aes_gcm_open` returns the plaintext and whether the tag matched. On a
-mismatch it returns nothing, and the in-place `gcm_decrypt` zeroes its
-buffer. `gcm_init` / `gcm_encrypt` / `gcm_decrypt` keep the expanded key
+mismatch it returns nothing, and the in-place `aes_gcm_decrypt` zeroes its
+buffer. `aes_gcm_init` / `aes_gcm_encrypt` / `aes_gcm_decrypt` keep the expanded key
 for many messages. Where the CPU has the AES instructions and a
 carry-less multiply (PMULL, PCLMULQDQ), `cpu::gcm_blocks` encrypts and
 hashes the bulk of a message in one pass, so that the AES unit and the
@@ -378,9 +378,9 @@ SP 800-38D): encrypting more aborts, as Go panics, and opening more fails;
 length or an empty nonce returns false rather than aborting.
 
 `aes_ccm_seal(key, nonce, aad, pt, tag_len)` and `aes_ccm_open` are CCM
-the same way, and `ccm_encrypt` / `ccm_decrypt` work in place with an
+the same way, and `aes_ccm_encrypt` / `aes_ccm_decrypt` work in place with an
 expanded key. Nonces are 7 to 13 bytes and tags 4 to 16 (even); a message
-must fit the counter the nonce leaves (`ccm_fits`): encrypting outside
+must fit the counter the nonce leaves (`aes_ccm_fits`): encrypting outside
 those aborts, opening fails. A tag is checked at its full length, never as
 a prefix.
 
@@ -433,11 +433,11 @@ the same time. test/keywrap_vectors.goose holds RFC 3394 §4's and RFC
 
 ### Secret sharing
 
-`split_xor(secret, n, out)`, `split_gf8(secret, n, t, out)`,
-`split_gf16(secret, n, t, out)` and `split_prime(secret, prime, n, t,
+`shamir_split_xor(secret, n, out)`, `shamir_split_gf8(secret, n, t, out)`,
+`shamir_split_gf16(secret, n, t, out)` and `shamir_split_prime(secret, prime, n, t,
 out)` write n parts one after another (part x, from 1, at (x - 1) times
-a part's length); `join_xor(parts, len, out)`, `join_gf8(xs, parts, len,
-out)`, `join_gf16` and `join_prime(xs, parts, prime, len, out)` give the
+a part's length); `shamir_join_xor(parts, len, out)`, `shamir_join_gf8(xs, parts, len,
+out)`, `shamir_join_gf16` and `shamir_join_prime(xs, parts, prime, len, out)` give the
 secret back from the parts numbered xs, at least t of them. The `_with`
 forms take the random coefficients, for tests. The fields are KMIP 2.1
 §13.1's: GF(2^8) modulo x^8 + x^4 + x^3 + x^2 + 1 (0x11D, not AES's
@@ -504,7 +504,7 @@ reduces by folding at 2^521 instead of Montgomery's steps.
 
 | Group | Functions |
 |---|---|
-| Keys | `ec_keypair(c) -> sk, pk`, `ec_public_key(c, sk)`; private keys are `len` big-endian bytes (28, 32, 48, 64 or 66), public keys the uncompressed 04 ‖ x ‖ y |
+| Keys | `ec_keygen(c) -> sk, pk`, `ec_public_key(c, sk)`; private keys are `len` big-endian bytes (28, 32, 48, 64 or 66), public keys the uncompressed 04 ‖ x ‖ y |
 | ECDH | `ecdh_shared(c, sk, peer) -> x, bool`: false unless the peer's point is on the curve and correctly encoded |
 | ECDSA | `ecdsa_sign(c, sk, msg)`, `ecdsa_verify(c, pk, msg, sig)` with SHA-224 on P-224, SHA-256 on P-256 and brainpoolP256r1, SHA-384 on P-384 and brainpoolP384r1 and SHA-512 on P-521 and brainpoolP512r1; `ecdsa_sign_digest` and `ecdsa_verify_digest` for any hash |
 | DER | `ecdsa_sig_to_der(raw)`, `ecdsa_sig_from_der(c, der) -> raw, bool` (strict: minimal integers, no trailing bytes) |
@@ -520,15 +520,15 @@ a precomputed table (`scripts/ed25519_table.py`) in constant time.
 Verification, on public data only, runs in variable time: the challenge k
 is split by lattice reduction into two 127-bit halves (Pornin, ePrint
 2020/454), and the equation is checked by Straus's method over four NAFs,
-about 128 doublings. Functions: `ed25519_keypair() -> seed, pk`,
+about 128 doublings. Functions: `ed25519_keygen() -> seed, pk`,
 `ed25519_public(seed)`, `ed25519_sign(seed, msg)`,
 `ed25519_verify(pk, msg, sig)`. `ed25519_key(seed)` derives a signing key
 once (secret scalar, nonce prefix and public key), and
 `ed25519_sign_key(key, msg)` signs with it in about 60% of
 `ed25519_sign`'s time. There is no form that takes the public key from the
 caller: a wrong one would let two signatures reveal the secret.
-`ed25519_public_key(pk)` decodes a public key once (`.ok` is false if it
-does not decode), and `ed25519_verify_key(key, msg, sig)` verifies under it
+`ed25519_verifying_key(pk) -> key, bool` decodes a public key once (false
+if it does not decode), and `ed25519_verify_key(key, msg, sig)` verifies under it
 without decoding A again, as Rust's `VerifyingKey` does.
 Verification uses the cofactored equation
 [8]SB = [8]R + [8]kA. It rejects S ≥ L and non-canonical encodings of A
@@ -536,7 +536,7 @@ and R. As RFC 8032 allows, it accepts a public key of small order, under
 which an R of small order and S = 0 verify any message.
 `ed25519_verify_strict(pk, msg, sig)` (and `ed25519_verify_key_strict`)
 is the check of libsodium and of dalek's `verify_strict`: A and R must
-not be of small order (`ed25519_public_key(pk).small_order` says whether
+not be of small order (`ed25519_small_order(key)` says whether
 a key is), and SB − kA must be R itself. Use it where every verifier has
 to agree on every signature, or a key an attacker picks must not verify
 anything. `ed25519_sign_ctx(seed, msg, ctx)` / `ed25519_verify_ctx` are
@@ -549,12 +549,12 @@ element of GF(2^448 − 2^224 − 1) is sixteen signed limbs of 28 bits, so
 every product and sum fits an i64 with no wider multiply, and reduction
 folds the top half back with 2^448 ≡ 2^224 + 1. The multiply and square
 are unrolled. `x448(scalar, u)` runs a ladder of 448 fixed steps;
-`x448_base(scalar)`, `x448_keypair() -> sk, pk` and `x448_shared(sk,
+`x448_base(scalar)`, `x448_keygen() -> sk, pk` and `x448_shared(sk,
 peer) -> secret, bool` (false for an all-zero secret, from a low-order
 peer) take and give 56 bytes. Ed448 uses projective coordinates with the
 RFC's complete addition and doubling on the untwisted curve, and SHAKE256
 throughout. Its keys are 57 bytes and its signatures 114:
-`ed448_keypair() -> seed, pk`, `ed448_public(seed)`, `ed448_sign(seed,
+`ed448_keygen() -> seed, pk`, `ed448_public(seed)`, `ed448_sign(seed,
 msg, ctx = "")`, `ed448_verify(pk, msg, sig, ctx = "")`. Every Ed448
 signature carries dom4, so a context of 0 to 255 bytes goes with plain
 Ed448 too. `ed448_sign_ph(seed, digest, ctx = "")` / `ed448_verify_ph`
@@ -573,7 +573,7 @@ crypto/mlkem) and the encapsulation key; k is 2, 3 or 4 for ML-KEM-512,
 ek (wrong length, or a coefficient of q or more). `mlkem_decaps(k, seed,
 ct) -> secret, ok` and `mlkem_decaps_dk(k, dk, ct)` decapsulate, from the
 seed or from the expanded key, the second result of
-`mlkem_keys_from_seed(k, seed) -> ek, dk`. A
+`mlkem_key_from_seed(k, seed) -> dk, ek`. A
 ciphertext that does not re-encrypt to itself yields the implicit
 rejection key J(z ‖ c), selected with a mask. `mlkem_encaps_with` takes
 the message, for tests. Every reduction mod q, including Compress's
@@ -586,11 +586,12 @@ The set is 44, 65 or 87. `mldsa_keygen(set)` gives a 32-byte seed (the
 private key, as in Go's crypto/mldsa) and the public key;
 `mldsa_public_key(set, seed)` recomputes it, and `mldsa_expand_key` gives
 the FIPS 204 expanded private key for formats that carry it.
-`mldsa_sign(set, seed, msg, ctx = "")` is hedged (fresh randomness mixed
-in) and `mldsa_sign_deterministic` is not; contexts run to 255 bytes.
+`mldsa_sign(set, seed, msg, ctx = "") -> sig, bool` is hedged (fresh
+randomness mixed in) and `mldsa_sign_deterministic` is not; contexts run to
+255 bytes, and a longer one is false with no signature.
 `mldsa_verify(set, pk, msg, sig, ctx = "")` refuses wrong lengths and any
 hint encoding but the canonical one. `mldsa_mu(pk, msg, ctx)`,
-`mldsa_sign_mu` and `mldsa_verify_mu` work on a precomputed message
+`mldsa_sign_mu` (and `mldsa_sign_mu_deterministic`) and `mldsa_verify_mu` work on a precomputed message
 representative, as Go's `crypto.MLDSAMu` does. Products are Montgomery
 reductions with masked corrections and Decompose is a multiply and shift,
 so the secret side never divides or branches on secret values; the
@@ -607,9 +608,10 @@ key (SK.seed ‖ SK.prf ‖ PK.seed ‖ PK.root, 4n bytes) and the public key
 3n-byte seed openssl and ACVP take, and `slhdsa_keygen_internal` from its
 three parts. `slhdsa_public_key(set, sk)` is the key's tail, and
 `slhdsa_check_key` recomputes PK.root (as costly as a key generation).
-`slhdsa_sign(set, sk, msg, ctx = "")` is hedged (n fresh random bytes),
-`slhdsa_sign_deterministic` is not, and `slhdsa_sign_with` takes the
-randomness; contexts run to 255 bytes. `slhdsa_verify(set, pk, msg, sig,
+`slhdsa_sign(set, sk, msg, ctx = "") -> sig, bool` is hedged (n fresh random
+bytes), `slhdsa_sign_deterministic` is not, and `slhdsa_sign_with` takes
+the randomness; contexts run to 255 bytes, and a longer one is false with
+no signature. `slhdsa_verify(set, pk, msg, sig,
 ctx = "")` refuses wrong lengths. HashSLH-DSA is `slhdsa_hash_sign(set, sk,
 msg, ph, ctx = "")` (and `_deterministic`, `_with`) and
 `slhdsa_hash_verify`, with `ph` one of hmac's `HASH_*` numbers for SHA-224
@@ -719,7 +721,7 @@ SHA-512 27%.
   for a 24-byte one, in place; `hsalsa20(key, input16)`.
 - NaCl: `secretbox_seal(msg, nonce, key)` (tag first, as NaCl) and
   `secretbox_open` (false, not an abort, for a key or nonce of the wrong
-  length, as `box_open` for keys); `box_keypair`, `box_precompute`, `box_seal(msg, nonce,
+  length, as `box_open` for keys); `box_keygen() -> sk, pk`, `box_precompute`, `box_seal(msg, nonce,
   peer_pk, sk)`, `box_open`, `box_seal_anonymous(msg, pk)` and
   `box_open_anonymous(sealed, pk, sk)`; `nacl_sign(msg, sk64)` and
   `nacl_sign_open`; `nacl_auth(msg, key)` and `nacl_auth_verify`.
@@ -763,7 +765,7 @@ input the original refuses (where the original aborts on a bad key, the
 `ecdsa_sign_digest_into`, `ecdsa_sig_from_der_into(c, der, out)`,
 `ecdsa_sig_to_der_into(raw, out) -> length` (−1 if out is too short;
 raw.len + 9 bytes always suffice), `sha3_into(bits, data, out)`,
-`mlkem_keys_from_seed_into(k, seed, ek, dk)`, `mlkem_encaps_with_into(k,
+`mlkem_key_from_seed_into(k, seed, dk, ek)`, `mlkem_encaps_with_into(k,
 ek, m, key, ct)` and `mlkem_decaps_dk_into(k, dk, ct, key)`, alongside
 `hkdf_extract_into` and `hkdf_expand_into`. The working values inside
 ECDSA's nonce derivation and ML-KEM still live in growable arrays; the
@@ -796,7 +798,7 @@ cannot keep the CPU's units busy:
   counter blocks (eight on arm64) interleaved with the carry-less products
   that hash as many ciphertext blocks, so that the AES unit and the
   multiplier work at once; on x86-64, GHASH in POLYVAL's domain (RFC
-  8452), one reduction a pass. `gcm_encrypt` and `gcm_decrypt` use it,
+  8452), one reduction a pass. `aes_gcm_encrypt` and `aes_gcm_decrypt` use it,
   and a bad tag still leaves the data zeroed.
 - `cpu::chacha20_blocks` and `cpu::chacha20_poly1305`: see
   ChaCha20-Poly1305 above.

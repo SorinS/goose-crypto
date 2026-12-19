@@ -129,10 +129,10 @@ fn main() {
             let seed = unhex(w[4]);
             let ct = unhex(w[5]);
             let pub = bignum::rsa_public(key);
-            check(line, bignum::rsa_encrypt_oaep_with_seed(pub, msg, label, seed, hash) == ct);
-            let m, ok = bignum::rsa_decrypt_oaep(key, ct, label, hash);
+            check(line, bignum::rsa_encrypt_oaep_with_seed(pub, msg, seed, hash, label) == ct);
+            let m, ok = bignum::rsa_decrypt_oaep(key, ct, hash, label);
             check(line, ok && m == msg);
-            let m2, ok2 = bignum::rsa_decrypt_oaep(key, ct, label, if hash == 256 { 384 } else { 256 });
+            let m2, ok2 = bignum::rsa_decrypt_oaep(key, ct, if hash == 256 { 384 } else { 256 }, label);
             check("oaep other hash", !ok2);
             check("oaep max", bignum::rsa_oaep_max(pub, hash) == 256 - 2 * bignum::hash_len(hash) - 2);
         } else if w[0] == "pkcs1enc" {
@@ -174,8 +174,8 @@ fn main() {
         let m, ok = bignum::rsa_decrypt_pkcs1(key, c);
         check("pkcs1 round trip", ok && m == msg);
         if n <= bignum::rsa_oaep_max(pub, 512) {
-            let c2 = bignum::rsa_encrypt_oaep(pub, msg, "l", 512);
-            let m2, ok2 = bignum::rsa_decrypt_oaep(key, c2, "l", 512);
+            let c2 = bignum::rsa_encrypt_oaep(pub, msg, 512, "l");
+            let m2, ok2 = bignum::rsa_decrypt_oaep(key, c2, 512, "l");
             check("oaep-512 round trip", ok2 && m2 == msg);
         }
     }

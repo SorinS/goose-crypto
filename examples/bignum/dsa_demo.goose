@@ -26,21 +26,21 @@ fn main() {
     let t0 = clock();
     let p, q, g = bignum::dsa_generate_parameters(1024, 160);
     print("parameters: p ", p.len * 8, " bits, q ", q.len * 8, " bits, made in ", ((clock() - t0) * 1000.0) as! i64, " ms");
-    let key, ok = bignum::dsa_generate_key(p, q, g);
+    let key, ok = bignum::dsa_keygen(p, q, g);
     guard ok else { fail("key generation"); }
     print("public y ", hex(key.y[..16]), "...");
 
     // DSA signs a digest, which it cuts to q's width (160 bits here).
     let msg = "an old signed document";
     let digest = bignum::sha256(msg);
-    let sig = bignum::dsa_sign(key, digest);               // r || s, as wide as q each
+    let sig = bignum::dsa_sign_digest(key, digest);               // r || s, as wide as q each
     let det1 = bignum::dsa_sign_deterministic(key, digest, 256);
     let det2 = bignum::dsa_sign_deterministic(key, digest, 256);
     print("signature r || s ", hex(sig));
-    guard bignum::dsa_verify(key, digest, sig) && det1 == det2 && bignum::dsa_verify(key, digest, det1) else {
+    guard bignum::dsa_verify_digest(key, digest, sig) && det1 == det2 && bignum::dsa_verify_digest(key, digest, det1) else {
         fail("signatures did not verify");
     }
-    guard !bignum::dsa_verify(key, bignum::sha256("another document"), sig) else { fail("wrong digest verified"); }
+    guard !bignum::dsa_verify_digest(key, bignum::sha256("another document"), sig) else { fail("wrong digest verified"); }
 
     // X.509, CMS and openssl carry a signature as DER SEQUENCE { r, s }.
     let der = bignum::dsa_sig_to_der(sig);
@@ -50,7 +50,7 @@ fn main() {
 
     // A verifier holds only the public parts: load them and check.
     let pub, okp = bignum::dsa_key_from(key.p, key.q, key.g, key.y);
-    guard okp && bignum::dsa_verify(pub, digest, sig) else { fail("public key from parts"); }
+    guard okp && bignum::dsa_verify_digest(pub, digest, sig) else { fail("public key from parts"); }
     // The public key drops x, so it cannot sign.
     guard bignum::dsa_public(key).x.len == 0 else { fail("dsa_public kept x"); }
     print("verified with the public key alone");

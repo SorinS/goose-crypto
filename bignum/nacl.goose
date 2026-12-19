@@ -62,10 +62,10 @@ fn secretbox_open(sealed: const u8[:], nonce: const u8[:], key: const u8[:]) -> 
 }
 
 // box.GenerateKey: the public key, then the private key.
-fn box_keypair() -> u8[32], u8[32] {
+fn box_keygen() -> u8[32], u8[32] {
     var sk: u8[32] = [0; 32];
     assert(::random_bytes(sk));
-    return x25519_base(sk), sk;
+    return sk, x25519_base(sk);
 }
 
 // box.Precompute: HSalsa20 of the X25519 secret (not checked for zero,

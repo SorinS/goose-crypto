@@ -20,8 +20,8 @@ fn fail(what: const u8[:]) { print("x448_ed448: ", what); exit(1); }
 fn main() {
     // X448: each side makes a key pair, they swap public keys (56 bytes),
     // and each combines its private key with the other's public key.
-    let alice_sk, alice_pk = bignum::x448_keypair();
-    let bob_sk, bob_pk = bignum::x448_keypair();
+    let alice_sk, alice_pk = bignum::x448_keygen();
+    let bob_sk, bob_pk = bignum::x448_keygen();
     let s1, ok1 = bignum::x448_shared(alice_sk, bob_pk);
     let s2, ok2 = bignum::x448_shared(bob_sk, alice_pk);
     guard ok1 && ok2 && s1 == s2 else { fail("X448 secrets differ"); }
@@ -33,7 +33,7 @@ fn main() {
     guard !okbad else { fail("low-order peer accepted"); }
 
     // Ed448: a 57-byte seed and public key, 114-byte signatures.
-    let seed, pk = bignum::ed448_keypair();
+    let seed, pk = bignum::ed448_keygen();
     let msg = "release v1.4.2";
     let sig = bignum::ed448_sign(seed, msg);
     print("Ed448 signature: ", hex(sig[..16]), "...");

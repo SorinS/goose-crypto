@@ -238,7 +238,7 @@ fn gcm_ref(g: const bignum::AesGcm&, nonce: const u8[:], aad: const u8[:], data:
 
 fn gcm() {
     for ksize in [16, 32] {
-        let g = bignum::gcm_init(rnd_bytes(ksize));
+        let g = bignum::aes_gcm_init(rnd_bytes(ksize));
         for n in 201 {
             let aad = rnd_bytes((n * 7) % 97);
             let nonce = rnd_bytes(if n % 5 == 0 { 16 } else { 12 });
@@ -247,9 +247,9 @@ fn gcm() {
             let wtag = gcm_ref(g, nonce, aad, want);
             let at = n % 8;
             var buf = at_offset(pt, at);
-            let tag = bignum::gcm_encrypt(g, nonce, aad, buf[at..at + n]);
+            let tag = bignum::aes_gcm_encrypt(g, nonce, aad, buf[at..at + n]);
             check("gcm", buf[at..at + n] == want && tag == wtag);
-            check("gcm open", bignum::gcm_decrypt(g, nonce, aad, buf[at..at + n], tag) && buf[at..at + n] == pt);
+            check("gcm open", bignum::aes_gcm_decrypt(g, nonce, aad, buf[at..at + n], tag) && buf[at..at + n] == pt);
         }
     }
     // (GCM's inc32 wrapping inside a pass is aes_ctr_xor's with low32, above.)

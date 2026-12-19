@@ -214,8 +214,8 @@ fn main() {
     for c in [c224, c256, c384, c521] { if c.bits != 224 { compressed_bad(c); } }
     // Round trips with fresh keys.
     for c in [c224, c256, c384, c521] {
-        let a, apk = bignum::ec_keypair(c);
-        let b, bpk = bignum::ec_keypair(c);
+        let a, apk = bignum::ec_keygen(c);
+        let b, bpk = bignum::ec_keygen(c);
         let s1, ok1 = bignum::ecdh_shared(c, a, bpk);
         let s2, ok2 = bignum::ecdh_shared(c, b, apk);
         check("ecdh agree", ok1 && ok2 && s1 == s2 && s1.len == c.len);

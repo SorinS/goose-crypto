@@ -387,7 +387,7 @@ fn cms_recipient_info(out: u8[>..]&, rc: const Cert&, cek: const u8[:], o: const
             asn1::put(alg, asn1::SEQUENCE, params);
         }
         asn1::put(ri, asn1::SEQUENCE, alg);
-        let ek = if o.rsa_pkcs1 { bignum::rsa_encrypt_pkcs1(pub, cek) } else { bignum::rsa_encrypt_oaep(pub, cek, "", 256) };
+        let ek = if o.rsa_pkcs1 { bignum::rsa_encrypt_pkcs1(pub, cek) } else { bignum::rsa_encrypt_oaep(pub, cek, 256, "") };
         asn1::put_octets(ri, ek);
         asn1::put(out, asn1::SEQUENCE, ri);
         return if v2 { 2 } else { 0 }, OK;
@@ -401,14 +401,14 @@ fn cms_recipient_info(out: u8[>..]&, rc: const Cert&, cek: const u8[:], o: const
         var z:   u8[>..] = [];
         if x448 {
             if kb.len != 56 { return 0, ERR_MALFORMED; }
-            let esk, xpk = bignum::x448_keypair();
+            let esk, xpk = bignum::x448_keygen();
             let zx, okz = bignum::x448_shared(esk, kb);
             if !okz { return 0, ERR_MALFORMED; }
             epk.append(xpk);
             z.append(zx);
         } else {
             let curve = curve_of_key(rc.key_type);
-            let esk, ecpk = bignum::ec_keypair(curve);
+            let esk, ecpk = bignum::ec_keygen(curve);
             let ze, okz = bignum::ecdh_shared(curve, esk, kb);
             if !okz { return 0, ERR_MALFORMED; }
             epk.append(ecpk);
@@ -602,7 +602,7 @@ fn cms_recover_cek(d: const u8[:], ris: asn1::Tlv, key: const PrivateKey&, cert:
             if asn1::oid_is(d, sp[0], OID_RSAES_OAEP) {
                 let h = cms_oaep_hash(d, sp);
                 if h == 0 { return none, ERR_UNSUPPORTED_ALGORITHM; }
-                let cek, okc = bignum::rsa_decrypt_oaep(key.rsa, ek, "", h);
+                let cek, okc = bignum::rsa_decrypt_oaep(key.rsa, ek, h, "");
                 if !okc || cek.len != kl { return none, ERR_CMS_DECRYPT; }
                 return cek, OK;
             }

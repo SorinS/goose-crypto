@@ -978,7 +978,7 @@ fn ed25519_key(seed: const u8[:]) -> Ed25519Key {
 }
 
 // A fresh key pair from the OS's entropy: private seed, public key.
-fn ed25519_keypair() -> u8[32], u8[32] {
+fn ed25519_keygen() -> u8[32], u8[32] {
     var seed: u8[32] = [0; 32];
     assert(::random_bytes(seed));
     return seed, ed25519_public(seed);
@@ -1351,19 +1351,23 @@ fn bignum_detail::ed_small_order(p: const bignum::EdPoint&) -> bool {
     return fe_to_bytes(p8.x) == zero && fe_eq(p8.y, p8.z);
 }
 
-fn ed25519_public_key(pk: const u8[:]) -> Ed25519PublicKey {
+fn ed25519_verifying_key(pk: const u8[:]) -> Ed25519PublicKey, bool {
     let id = bignum_detail::EdCached { yp: bignum_detail::fe_one(), ym: bignum_detail::fe_one(), z: bignum_detail::fe_one(), t2d: bignum_detail::fe_zero() };
     var key = Ed25519PublicKey { pk: [0; 32], neg_a: [id; 8], ok: false, small_order: false };
-    if pk.len != 32 { return key; }
+    if pk.len != 32 { return key, false; }
     let a, ok = ed_decode(pk);
-    if !ok { return key; }
+    if !ok { return key, false; }
     for i in 32 { key.pk[i] = pk[i]; }
     let na = ed_neg(a);
     key.neg_a = bignum_detail::ed_odd_multiples(na);
     key.small_order = bignum_detail::ed_small_order(a);
     key.ok = true;
-    return key;
+    return key, true;
 }
+
+// Whether a decoded public key is of small order (ed25519_verify_strict
+// refuses those).
+fn ed25519_small_order(key: const Ed25519PublicKey&) -> bool { key.small_order }
 
 // [8](S B - k A - R) == O with full-size k and S, given the odd multiples
 // of -A: the definition, which ed_check_halves_vartime replaces, kept for
@@ -1415,7 +1419,7 @@ fn bignum_detail::ed_verify_strict_key_dom(key: const bignum::Ed25519PublicKey&,
 }
 
 fn bignum_detail::ed_verify_dom(pk: const u8[:], dom: const u8[:], msg: const u8[:], sig: const u8[:]) -> bool {
-    let key = bignum::ed25519_public_key(pk);
+    let key = bignum::ed25519_verifying_key(pk);
     return ed_verify_key_dom(key, dom, msg, sig);
 }
 
@@ -1434,7 +1438,7 @@ fn ed25519_verify_key(key: const Ed25519PublicKey&, msg: const u8[:], sig: const
 // verifiers must agree on every signature, or a small-order key must not
 // verify anything.
 fn ed25519_verify_strict(pk: const u8[:], msg: const u8[:], sig: const u8[:]) -> bool {
-    let key = ed25519_public_key(pk);
+    let key = ed25519_verifying_key(pk);
     return bignum_detail::ed_verify_strict_key_dom(key, "", msg, sig);
 }
 

@@ -17,8 +17,8 @@ fn hex(b: const u8[:]) -> u8[>..] {
 }
 
 fn main() {
-    let alice_sk, alice_pk = bignum::x25519_keypair();
-    let bob_sk, bob_pk = bignum::x25519_keypair();
+    let alice_sk, alice_pk = bignum::x25519_keygen();
+    let bob_sk, bob_pk = bignum::x25519_keygen();
     print("alice public: ", hex(alice_pk));
     print("bob public:   ", hex(bob_pk));
     let s1, ok1 = bignum::x25519_shared(alice_sk, bob_pk);

@@ -97,7 +97,7 @@ fn main() {
     for i in 28 { yp1[i] = 0; }
     yp1[56] = 0;
     check("y = p + 1", !bignum::ed448_verify(yp1, "", sig));
-    let seed, pk = bignum::ed448_keypair();
+    let seed, pk = bignum::ed448_keygen();
     var hi = pk;
     hi[56] = hi[56] | 1;
     let s0 = bignum::ed448_sign(seed, "fresh");

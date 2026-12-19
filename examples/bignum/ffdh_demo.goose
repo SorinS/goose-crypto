@@ -30,8 +30,8 @@ fn main() {
     print("                    server sends ", hex(yb[..16]), "...");
 
     // Each side checks the peer's value (ffdh_shared does) and combines.
-    let ka, oka = bignum::ffdh_shared(xa, yb, p);
-    let kb, okb = bignum::ffdh_shared(xb, ya, p);
+    let ka, oka = bignum::ffdh_shared(p, xa, yb);
+    let kb, okb = bignum::ffdh_shared(p, xb, ya);
     guard oka && okb && bignum::ct_eq_bytes(ka, kb) == 1 else { fail("the shared secrets differ"); }
     // The secret is a group element, not a key: hash it (SSH hashes it
     // with the whole handshake into the exchange hash).
@@ -43,8 +43,8 @@ fn main() {
     one.push(1);
     var pm1 = copy(p);
     pm1[pm1.len - 1] -= 1;
-    let s1, ok1 = bignum::ffdh_shared(xa, one, p);
-    let s2, ok2 = bignum::ffdh_shared(xa, pm1, p);
+    let s1, ok1 = bignum::ffdh_shared(p, xa, one);
+    let s2, ok2 = bignum::ffdh_shared(p, xa, pm1);
     guard !ok1 && !ok2 && !bignum::ffdh_value_ok(one, p) && bignum::ffdh_value_ok(yb, p) else {
         fail("a degenerate peer value was taken");
     }

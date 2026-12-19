@@ -69,7 +69,7 @@ fn main() {
             msg2.push(0);
             check("other message", !bignum::mldsa_verify(set, pk, msg2, sig, ctx));
             let mu, ok = bignum::mldsa_mu(pk, msg, ctx);
-            check("external mu", ok && bignum::mldsa_sign_mu(set, seed, mu, true) == sig && bignum::mldsa_verify_mu(set, pk, mu, sig));
+            check("external mu", ok && bignum::mldsa_sign_mu_deterministic(set, seed, mu) == sig && bignum::mldsa_verify_mu(set, pk, mu, sig));
         } else if w[0] == "hedged" {
             let ctx = unhex(w[1]);
             let msg = unhex(w[2]);

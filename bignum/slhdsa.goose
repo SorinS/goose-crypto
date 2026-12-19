@@ -52,10 +52,10 @@ let SLHDSA_PH_SHAKE256: i64 = 4256;
 // length m, WOTS+'s len = 2n + 3 (lg_w = 4).
 struct bignum_detail::SlhParams { set: i64, n: i64, h: i64, d: i64, hp: i64, a: i64, k: i64, m: i64, len: i64, shake: bool }
 
-fn slhdsa_valid(set: i64) -> bool { set >= 1 && set <= 12 }
+fn slhdsa_set_ok(set: i64) -> bool { set >= 1 && set <= 12 }
 
 fn bignum_detail::slhdsa_params(set: i64) -> SlhParams {
-    assert(bignum::slhdsa_valid(set));
+    assert(bignum::slhdsa_set_ok(set));
     let shake = set > 6;
     let s = (set - 1) % 6;
     var p = SlhParams { set: set, n: 16, h: 63, d: 7, hp: 9, a: 12, k: 14, m: 30, len: 35, shake: shake };
@@ -70,7 +70,7 @@ fn bignum_detail::slhdsa_params(set: i64) -> SlhParams {
 
 // The set's name, "SLH-DSA-SHA2-128s" and so on.
 fn slhdsa_name(set: i64) -> const u8[:] {
-    assert(slhdsa_valid(set));
+    assert(slhdsa_set_ok(set));
     let names = ["SLH-DSA-SHA2-128s", "SLH-DSA-SHA2-128f", "SLH-DSA-SHA2-192s", "SLH-DSA-SHA2-192f",
                  "SLH-DSA-SHA2-256s", "SLH-DSA-SHA2-256f", "SLH-DSA-SHAKE-128s", "SLH-DSA-SHAKE-128f",
                  "SLH-DSA-SHAKE-192s", "SLH-DSA-SHAKE-192f", "SLH-DSA-SHAKE-256s", "SLH-DSA-SHAKE-256f"];
@@ -1035,7 +1035,7 @@ fn slhdsa_public_key(set: i64, sk: const u8[:]) -> u8[>..] {
 // Whether a private key's PK.root is its seeds' (as costly as a key
 // generation).
 fn slhdsa_check_key(set: i64, sk: const u8[:]) -> bool {
-    if !slhdsa_valid(set) || sk.len != slhdsa_sk_len(set) { return false; }
+    if !slhdsa_set_ok(set) || sk.len != slhdsa_sk_len(set) { return false; }
     let n = slhdsa_n(set);
     let sk2, pk2 = slhdsa_keygen_internal(set, sk[..n], sk[n..2 * n], sk[2 * n..3 * n]);
     return sk2 == sk;
@@ -1075,7 +1075,7 @@ fn slhdsa_sign_internal(set: i64, sk: const u8[:], mp: const u8[:], addrnd: cons
 
 // slh_verify_internal (Algorithm 20).
 fn slhdsa_verify_internal(set: i64, pk: const u8[:], mp: const u8[:], sig: const u8[:]) -> bool {
-    if !slhdsa_valid(set) || pk.len != slhdsa_pk_len(set) || sig.len != slhdsa_sig_len(set) { return false; }
+    if !slhdsa_set_ok(set) || pk.len != slhdsa_pk_len(set) || sig.len != slhdsa_sig_len(set) { return false; }
     let p = bignum_detail::slhdsa_params(set);
     let n = p.n;
     let c = bignum_detail::slh_ctx(set, pk[..n], "");
@@ -1145,7 +1145,7 @@ fn slhdsa_sign_with(set: i64, sk: const u8[:], msg: const u8[:], ctx: const u8[:
 
 // slh_verify (Algorithm 24): whether sig signs msg under ctx for pk.
 fn slhdsa_verify(set: i64, pk: const u8[:], msg: const u8[:], sig: const u8[:], ctx: const u8[:] = "") -> bool {
-    if !slhdsa_valid(set) { return false; }
+    if !slhdsa_set_ok(set) { return false; }
     let mp, ok = bignum_detail::slh_pure_msg(msg, ctx);
     return ok && slhdsa_verify_internal(set, pk, mp, sig);
 }
@@ -1214,7 +1214,7 @@ fn slhdsa_hash_sign_deterministic(set: i64, sk: const u8[:], msg: const u8[:], p
 
 // hash_slh_verify (Algorithm 25).
 fn slhdsa_hash_verify(set: i64, pk: const u8[:], msg: const u8[:], sig: const u8[:], ph: i64, ctx: const u8[:] = "") -> bool {
-    if !slhdsa_valid(set) { return false; }
+    if !slhdsa_set_ok(set) { return false; }
     let mp, ok = bignum_detail::slh_hash_msg(msg, ph, ctx);
     return ok && slhdsa_verify_internal(set, pk, mp, sig);
 }

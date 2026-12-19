@@ -54,9 +54,9 @@ fn vectors() {
         // The in-place form with a reused key.
         let k = bignum::aes_init(key);
         var data = copy(pt);
-        let t = bignum::ccm_encrypt(k, nonce, aad, data, tag.len);
+        let t = bignum::aes_ccm_encrypt(k, nonce, aad, data, tag.len);
         check(line, data == ct && t[..tag.len] == tag[..]);
-        check(line, bignum::ccm_decrypt(k, nonce, aad, data, tag) && data == pt);
+        check(line, bignum::aes_ccm_decrypt(k, nonce, aad, data, tag) && data == pt);
 
         // Tampering anywhere fails, and the plaintext is not released.
         var bad_tag = copy(sealed);
@@ -69,7 +69,7 @@ fn vectors() {
             let o2, ok2 = bignum::aes_ccm_open(key, nonce, aad, bad_ct, tag.len);
             check("ciphertext", !ok2 && o2.len == 0);
             var buf = copy(ct);
-            check("in place", !bignum::ccm_decrypt(k, nonce, aad, buf, bad_tag[ct.len..]));
+            check("in place", !bignum::aes_ccm_decrypt(k, nonce, aad, buf, bad_tag[ct.len..]));
             var zeroed = true;
             for x in buf { if x != 0 { zeroed = false; } }
             check("zeroed", zeroed);
@@ -95,7 +95,7 @@ fn vectors() {
     let o9, ok9 = bignum::aes_ccm_open(z[..15], z[..11], "", z, 16);
     let o10, ok10 = bignum::aes_ccm_open(k16, z[..11], "", z[..8], 16);
     check("bad lengths", !ok6 && !ok7 && !ok8 && !ok9 && !ok10);
-    check("fits", bignum::ccm_fits(13, 16, 65535, 0) && !bignum::ccm_fits(13, 16, 65536, 0) && bignum::ccm_fits(12, 16, 65536, 0));
+    check("fits", bignum::aes_ccm_fits(13, 16, 65535, 0) && !bignum::aes_ccm_fits(13, 16, 65536, 0) && bignum::aes_ccm_fits(12, 16, 65536, 0));
 }
 
 // Every vector on both paths: the CPU's AES instructions where it has them,

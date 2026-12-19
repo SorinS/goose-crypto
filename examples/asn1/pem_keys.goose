@@ -32,7 +32,7 @@ fn is_x25519(der: const u8[:], t: asn1::Tlv) -> bool {
 }
 
 fn main() {
-    let sk, pk = bignum::x25519_keypair();
+    let sk, pk = bignum::x25519_keygen();
 
     // Write both keys into one PEM text.
     var inner: u8[>..] = [];

@@ -60,7 +60,7 @@ fn pseudo(seed: u32, n: i64) -> u8[>..] {
 }
 
 fn main() {
-    rsa_key = bignum::rsa_generate(1024);
+    rsa_key = bignum::rsa_keygen(1024);
     var mb = pseudo(7, 64);
     mb[0] = mb[0] | 0x80;
     mb[63] = mb[63] | 1;
@@ -95,21 +95,21 @@ fn main() {
     em[0] = 0;
     em[1] = 2;
     em[128 - 33] = 0;
-    let c1, ok1 = bignum::rsa_public_op_ct(rsa_key, em);
+    let c1, ok1 = bignum::rsa_public_op(rsa_key, em);
     pkcs1_good.append(c1);
     em[128 - 33] = 7;
-    let c2, ok2 = bignum::rsa_public_op_ct(rsa_key, em);
+    let c2, ok2 = bignum::rsa_public_op(rsa_key, em);
     pkcs1_bad.append(c2);
     var em2 = pseudo(14, 128);
     em2[0] = 1;
-    let c3, ok3 = bignum::rsa_public_op_ct(rsa_key, em2);
+    let c3, ok3 = bignum::rsa_public_op(rsa_key, em2);
     oaep_y1.append(c3);
     em2[0] = 0;
-    let c4, ok4 = bignum::rsa_public_op_ct(rsa_key, em2);
+    let c4, ok4 = bignum::rsa_public_op(rsa_key, em2);
     oaep_hash.append(c4);
 
     mlkem_seed.append(pseudo(15, 64));
-    let ek, dk = bignum::mlkem_keys_from_seed(3, mlkem_seed);
+    let dk, ek = bignum::mlkem_key_from_seed(3, mlkem_seed);
     let ss, ct, oke = bignum::mlkem_encaps_with(3, ek, pseudo(16, 32));
     mlkem_ct.append(ct);
     mlkem_ct_bad.append(ct);
@@ -203,7 +203,7 @@ export fn dut_rsa_private_op(data: const u8[:]) -> u8 {
 export fn dut_rsa_public_op_ct(data: const u8[:]) -> u8 {
     var x: u8[128] = [0; 128];
     for i in 1..128 { x[i] = data[i]; }
-    let y, ok = bignum::rsa_public_op_ct(rsa_key, x);
+    let y, ok = bignum::rsa_public_op(rsa_key, x);
     return if ok { y[127] } else { 0 };
 }
 
@@ -242,14 +242,14 @@ let SHAMIR_RAND: u8[64] = [0x5a; 64];
 
 export fn dut_shamir_gf8_split(data: const u8[:]) -> u8 {
     var out: u8[>..] = [];
-    let ok = bignum::split_gf8_with(data[..32], 5, 3, SHAMIR_RAND, out);
+    let ok = bignum::shamir_split_gf8_with(data[..32], 5, 3, SHAMIR_RAND, out);
     return out[0];
 }
 
 export fn dut_shamir_gf8_join(data: const u8[:]) -> u8 {
     let xs: i64[3] = [1, 3, 5];
     var out: u8[>..] = [];
-    let ok = bignum::join_gf8(xs, data[..96], 32, out);
+    let ok = bignum::shamir_join_gf8(xs, data[..96], 32, out);
     return out[0];
 }
 
@@ -264,7 +264,7 @@ export fn dut_shamir_prime_split(data: const u8[:]) -> u8 {
     for i in 32 { s[i] = data[i]; }
     s[0] = s[0] & 0x3f;
     var out: u8[>..] = [];
-    let ok = bignum::split_prime_with(s, P25519, 5, 3, SHAMIR_RAND_P, out);
+    let ok = bignum::shamir_split_prime_with(s, P25519, 5, 3, SHAMIR_RAND_P, out);
     return out[0];
 }
 

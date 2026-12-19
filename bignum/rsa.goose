@@ -19,7 +19,7 @@
 //   (p - 1)(q - 1) by way of the public e. Only candidates that fail are
 //   branched on, and they are thrown away.
 // - encrypting (OAEP and PKCS #1 v1.5): the padded message is secret, so
-//   m^e mod n is a Montgomery exponentiation too (rsa_public_op_ct).
+//   m^e mod n is a Montgomery exponentiation too (rsa_public_op).
 // Verifying a signature uses BigInt, as nothing in it is secret.
 
 namespace bignum;
@@ -523,7 +523,7 @@ fn bignum_detail::rsa_private_exponent(d: u32[:], phi: const u32[:], e: u32) {
 // exponent e (odd, 3 to 2^31 - 1, as rsa_public_from takes; 65537
 // unless given), from the OS's
 // entropy, in constant time.
-fn rsa_generate(bits: i64, e: u64 = 65537) -> RsaPrivateKey {
+fn rsa_keygen(bits: i64, e: u64 = 65537) -> RsaPrivateKey {
     assert(bits % 64 == 0 && bits >= 1024 && bits <= 8192);
     assert(e >= 3 && e % 2 == 1 && e < 2147483648);         // as rsa_public_from takes
     let half = bits / 64;
@@ -667,15 +667,15 @@ fn bignum_detail::rsa_crt(key, mb: u32[:], cb: const u32[:]) {
 
 // The raw RSA functions on k-byte big-endian strings (k = rsa_size): x^e
 // and x^d mod n. False when x is not k bytes or not below n.
-fn rsa_public_op(key, x: const u8[:]) -> u8[>..], bool {
-    return rsa_public_op_ct(key, x);
+fn rsa_public_op_vartime(key, x: const u8[:]) -> u8[>..], bool {
+    return rsa_public_op(key, x);
 }
 
 // x^e mod n in constant time in x, for a secret x (an encryption's padded
-// message) as for a public one: the same checks as rsa_public_op, with only
+// message) as for a public one: the same checks as rsa_public_op_vartime, with only
 // their outcome branched on, then mont_modexp_public, which branches on
 // e's bits only. n and e are public.
-fn rsa_public_op_ct(key, x: const u8[:]) -> u8[>..], bool {
+fn rsa_public_op(key, x: const u8[:]) -> u8[>..], bool {
     var out: u8[>..] = [];
     let nl = key.n.len;
     if x.len != rsa_size(key) { return out, false; }
@@ -805,7 +805,7 @@ fn rsa_verify_pkcs1(key, msg: const u8[:], sig: const u8[:], hash: i64 = 256) ->
 
 fn rsa_verify_pkcs1_digest(key, digest: const u8[:], sig: const u8[:], hash: i64 = 256) -> bool {
     if !has_digest_info(hash) || digest.len != hash_len(hash) { return false; }
-    let m, ok = rsa_public_op(key, sig);
+    let m, ok = rsa_public_op_vartime(key, sig);
     if !ok || m.len < hash_len(hash) + 30 { return false; }
     var em: u8[>..] = [];
     em.resize(m.len, 0);
@@ -860,7 +860,7 @@ fn rsa_sign_pss_digest_with_salt(key: const RsaPrivateKey&, digest: const u8[:],
     return sig, ok;
 }
 
-fn rsa_sign_pss(key: const RsaPrivateKey&, msg: const u8[:], salt_len: i64 = -1, hash: i64 = 256)
+fn rsa_sign_pss(key: const RsaPrivateKey&, msg: const u8[:], hash: i64 = 256, salt_len: i64 = -1)
         -> u8[>..], bool {
     var salt: u8[>..] = [];
     salt.resize(if salt_len < 0 { hash_len(hash) } else { salt_len }, 0);
@@ -868,7 +868,7 @@ fn rsa_sign_pss(key: const RsaPrivateKey&, msg: const u8[:], salt_len: i64 = -1,
     return rsa_sign_pss_with_salt(key, msg, salt, hash);
 }
 
-fn rsa_sign_pss_digest(key: const RsaPrivateKey&, digest: const u8[:], salt_len: i64 = -1, hash: i64 = 256)
+fn rsa_sign_pss_digest(key: const RsaPrivateKey&, digest: const u8[:], hash: i64 = 256, salt_len: i64 = -1)
         -> u8[>..], bool {
     var salt: u8[>..] = [];
     salt.resize(if salt_len < 0 { hash_len(hash) } else { salt_len }, 0);
@@ -876,15 +876,15 @@ fn rsa_sign_pss_digest(key: const RsaPrivateKey&, digest: const u8[:], salt_len:
     return rsa_sign_pss_digest_with_salt(key, digest, salt, hash);
 }
 
-fn rsa_verify_pss(key, msg: const u8[:], sig: const u8[:], salt_len: i64 = -1, hash: i64 = 256) -> bool {
-    return rsa_verify_pss_digest(key, hash_bits(hash, msg), sig, salt_len, hash);
+fn rsa_verify_pss(key, msg: const u8[:], sig: const u8[:], hash: i64 = 256, salt_len: i64 = -1) -> bool {
+    return rsa_verify_pss_digest(key, hash_bits(hash, msg), sig, hash, salt_len);
 }
 
-fn rsa_verify_pss_digest(key, digest: const u8[:], sig: const u8[:], salt_len: i64 = -1, hash: i64 = 256) -> bool {
+fn rsa_verify_pss_digest(key, digest: const u8[:], sig: const u8[:], hash: i64 = 256, salt_len: i64 = -1) -> bool {
     let hl = hash_len(hash);
     if digest.len != hl { return false; }
     let slen = if salt_len < 0 { hl } else { salt_len };
-    let m, ok = rsa_public_op(key, sig);
+    let m, ok = rsa_public_op_vartime(key, sig);
     if !ok { return false; }
     let k = m.len;
     let embits = rsa_bits(key) - 1;
@@ -917,8 +917,8 @@ fn rsa_verify_pss_digest(key, digest: const u8[:], sig: const u8[:], salt_len: i
 // modulus.
 fn rsa_oaep_max(key, hash: i64 = 256) -> i64 { rsa_size(key) - 2 * hash_len(hash) - 2 }
 
-fn rsa_encrypt_oaep_with_seed(key, msg: const u8[:], label: const u8[:], seed: const u8[:],
-                              hash: i64 = 256, mgf: i64 = 0) -> u8[>..] {
+fn rsa_encrypt_oaep_with_seed(key, msg: const u8[:], seed: const u8[:], hash: i64 = 256,
+                              label: const u8[:] = "", mgf: i64 = 0) -> u8[>..] {
     let mh = if mgf != 0 { mgf } else { hash };
     let k = rsa_size(key);
     let hl = hash_len(hash);
@@ -935,23 +935,23 @@ fn rsa_encrypt_oaep_with_seed(key, msg: const u8[:], label: const u8[:], seed: c
     for i in hl { sd[i] = seed[i]; }
     mgf1(mh, db, sd);
     mgf1(mh, sd, db);
-    let c, ok = rsa_public_op_ct(key, em);
+    let c, ok = rsa_public_op(key, em);
     assert(ok);
     return c;
 }
 
-fn rsa_encrypt_oaep(key, msg: const u8[:], label: const u8[:] = "", hash: i64 = 256, mgf: i64 = 0) -> u8[>..] {
+fn rsa_encrypt_oaep(key, msg: const u8[:], hash: i64 = 256, label: const u8[:] = "", mgf: i64 = 0) -> u8[>..] {
     var seed: u8[>..] = [];
     seed.resize(hash_len(hash), 0);
     assert(::random_bytes(seed));
-    return rsa_encrypt_oaep_with_seed(key, msg, label, seed, hash, mgf);
+    return rsa_encrypt_oaep_with_seed(key, msg, seed, hash, label, mgf);
 }
 
 // The message and true, or empty and false. Every check on the decoded
 // block is made in constant time and folded into one flag, so a failure
 // does not say which part was wrong (Manger's attack).
-fn rsa_decrypt_oaep(key: const RsaPrivateKey&, ct: const u8[:], label: const u8[:] = "",
-                    hash: i64 = 256, mgf: i64 = 0) -> u8[>..], bool {
+fn rsa_decrypt_oaep(key: const RsaPrivateKey&, ct: const u8[:], hash: i64 = 256,
+                    label: const u8[:] = "", mgf: i64 = 0) -> u8[>..], bool {
     let mh = if mgf != 0 { mgf } else { hash };
     var out: u8[>..] = [];
     let k = rsa_size(key);
@@ -1004,7 +1004,7 @@ fn rsa_encrypt_pkcs1(key, msg: const u8[:]) -> u8[>..] {
         }
     }
     for i in msg.len { em[k - msg.len + i] = msg[i]; }
-    let c, ok = rsa_public_op_ct(key, em);
+    let c, ok = rsa_public_op(key, em);
     assert(ok);
     return c;
 }

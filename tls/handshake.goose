@@ -807,7 +807,7 @@ fn make_share(c: Conn&, group: u16) -> u8[>..] {
     let k = mlkem_k(group);
     if k == 0 { return make_ecdh(c, group); }
     drbg_fill(c, c.mlkem_seed);
-    let ek, dk = bignum::mlkem_keys_from_seed(k, c.mlkem_seed);
+    let dk, ek = bignum::mlkem_key_from_seed(k, c.mlkem_seed);
     let g = ecdh_part(group);
     var e: u8[>..] = [];
     if g != 0 { e = make_ecdh(c, g); }
@@ -990,7 +990,7 @@ fn cert_alert(e: i64) -> u8 {
 fn share_public(c: const Conn&, group: u16) -> u8[>..] {
     let k = mlkem_k(group);
     if k == 0 { return ecdh_public(c, group); }
-    let ek, dk = bignum::mlkem_keys_from_seed(k, c.mlkem_seed);
+    let dk, ek = bignum::mlkem_key_from_seed(k, c.mlkem_seed);
     let g = ecdh_part(group);
     var e: u8[>..] = [];
     if g != 0 { e = ecdh_public(c, g); }

@@ -76,7 +76,7 @@ fn generate_key(kind: i64, bits: i64 = 2048) -> PrivateKey {
     var k = empty_key();
     k.kind = kind;
     if kind == KEY_RSA {
-        k.rsa = bignum::rsa_generate(bits);
+        k.rsa = bignum::rsa_keygen(bits);
     } else if is_mldsa(kind) {
         let seed, pk = bignum::mldsa_keygen(mldsa_set(kind));
         for i in 32 { k.seed[i] = seed[i]; }
@@ -85,27 +85,27 @@ fn generate_key(kind: i64, bits: i64 = 2048) -> PrivateKey {
         k.slh.append(sk);
     } else if is_mlkem(kind) {
         let seed, ek = bignum::mlkem_keygen(mlkem_k(kind));
-        let ek2, dk = bignum::mlkem_keys_from_seed(mlkem_k(kind), seed);
+        let dk, ek2 = bignum::mlkem_key_from_seed(mlkem_k(kind), seed);
         k.kem_seed.append(seed);
         k.kem_dk.append(dk);
     } else if kind == KEY_DSA {
         let p, q, g = bignum::dsa_generate_parameters(bits, if bits == 1024 { 160 } else { 256 });
-        let dk, ok = bignum::dsa_generate_key(p, q, g);
+        let dk, ok = bignum::dsa_keygen(p, q, g);
         assert(ok);
         k.dsa = dk;
     } else if kind == KEY_ED25519 {
-        let seed, pk = bignum::ed25519_keypair();
+        let seed, pk = bignum::ed25519_keygen();
         for i in 32 { k.seed[i] = seed[i]; }
     } else if kind == KEY_ED448 {
-        let seed, pk = bignum::ed448_keypair();
+        let seed, pk = bignum::ed448_keygen();
         k.key448.append(seed);
     } else if kind == KEY_X448 {
-        let sk, pk = bignum::x448_keypair();
+        let sk, pk = bignum::x448_keygen();
         k.key448.append(sk);
     } else {
         assert(is_ec(kind));
         let c = curve_of_key(kind);
-        let sk, pk = bignum::ec_keypair(c);
+        let sk, pk = bignum::ec_keygen(c);
         k.ec_sk.append(sk);
     }
     return k;
@@ -207,7 +207,7 @@ fn parse_mlkem_private(k: PrivateKey&, d: const u8[:], t: asn1::Tlv, n: i64) -> 
     }
     if seed.len > 0 {
         if seed.len != 64 { return false; }
-        let ek, full = bignum::mlkem_keys_from_seed(n, seed);
+        let full, ek = bignum::mlkem_key_from_seed(n, seed);
         if dk.len > 0 && (dk.len != full.len || bignum::ct_eq_bytes(dk, full) != 1) { return false; }
         dk.clear();
         dk.append(full);
@@ -624,7 +624,7 @@ fn sign_digest(k: const PrivateKey&, alg: i64, h: i64, digest: const u8[:]) -> u
         return s, ok;
     }
     if alg == SIG_RSA_PSS {
-        let s, ok = bignum::rsa_sign_pss_digest(k.rsa, digest, -1, h);
+        let s, ok = bignum::rsa_sign_pss_digest(k.rsa, digest, h, -1);
         return s, ok;
     }
     if alg == SIG_DSA {

@@ -44,8 +44,8 @@ fn main() {
             let xb = unhex(w[3]);
             let ya = bignum::ffdh_modexp(two, xa, p);
             let yb = bignum::ffdh_modexp(two, xb, p);
-            let sa, oka = bignum::ffdh_shared(xa, yb, p);
-            let sb, okb = bignum::ffdh_shared(xb, ya, p);
+            let sa, oka = bignum::ffdh_shared(p, xa, yb);
+            let sb, okb = bignum::ffdh_shared(p, xb, ya);
             check(str("shared ", w[1]), oka && okb && sa == unhex(w[4]) && sb == sa);
         } else {
             check(str("pow ", w[1]), bignum::ffdh_modexp(unhex(w[2]), unhex(w[3]), p) == unhex(w[4]));
@@ -62,13 +62,13 @@ fn main() {
     let two: u8[1] = [2];
     check("range", !bignum::ffdh_value_ok(zero, p) && !bignum::ffdh_value_ok(one, p) && !bignum::ffdh_value_ok(pm1, p) &&
           !bignum::ffdh_value_ok(p, p) && bignum::ffdh_value_ok(two, p) && bignum::ffdh_value_ok(pm2, p));
-    let s0, ok0 = bignum::ffdh_shared(two, one, p);
+    let s0, ok0 = bignum::ffdh_shared(p, two, one);
     check("shared refuses 1", !ok0);
     // Keys made here agree.
     let xa, ya = bignum::ffdh_keygen(p, 64);
     let xb, yb = bignum::ffdh_keygen(p, 64);
-    let sa, oka = bignum::ffdh_shared(xa, yb, p);
-    let sb, okb = bignum::ffdh_shared(xb, ya, p);
+    let sa, oka = bignum::ffdh_shared(p, xa, yb);
+    let sb, okb = bignum::ffdh_shared(p, xb, ya);
     check("keygen", oka && okb && sa == sb && xa.len == 64 && ya.len == 256);
     print("ffdh: ", checks, " checks, ", failures, " failed");
     if failures > 0 { exit(1); }

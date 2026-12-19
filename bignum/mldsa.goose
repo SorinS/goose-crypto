@@ -626,10 +626,17 @@ fn mldsa_sign_with(set: i64, seed: const u8[:], msg: const u8[:], ctx: const u8[
     return bignum_detail::mldsa_sign_internal(set, seed, mu, rnd), true;
 }
 
-// External mu: signs a 64-byte message representative from mldsa_mu.
-fn mldsa_sign_mu(set: i64, seed: const u8[:], mu: const u8[:], deterministic: bool = false) -> u8[>..] {
+// External mu: a hedged signature of a 64-byte message representative from
+// mldsa_mu.
+fn mldsa_sign_mu(set: i64, seed: const u8[:], mu: const u8[:]) -> u8[>..] {
     var rnd: u8[32] = [0; 32];
-    if !deterministic { assert(::random_bytes(rnd)); }
+    assert(::random_bytes(rnd));
+    return bignum_detail::mldsa_sign_internal(set, seed, mu, rnd);
+}
+
+// The deterministic variant (rnd = 0).
+fn mldsa_sign_mu_deterministic(set: i64, seed: const u8[:], mu: const u8[:]) -> u8[>..] {
+    let rnd: u8[32] = [0; 32];
     return bignum_detail::mldsa_sign_internal(set, seed, mu, rnd);
 }
 

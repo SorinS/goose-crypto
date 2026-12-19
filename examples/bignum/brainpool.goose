@@ -26,8 +26,8 @@ fn unhex(s: const u8[:]) -> u8[>..] {
 fn us(t: f64, reps: i64) -> i64 { (t / reps * 1000000.0) as! i64 }
 
 fn demo(name: const u8[:], c: const bignum::Curve&) {
-    let a, apk = bignum::ec_keypair(c);
-    let b, bpk = bignum::ec_keypair(c);
+    let a, apk = bignum::ec_keygen(c);
+    let b, bpk = bignum::ec_keygen(c);
     let s1, ok1 = bignum::ecdh_shared(c, a, bpk);
     let s2, ok2 = bignum::ecdh_shared(c, b, apk);
     assert(ok1 && ok2 && s1 == s2);

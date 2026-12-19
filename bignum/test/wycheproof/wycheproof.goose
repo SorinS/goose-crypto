@@ -104,13 +104,13 @@ fn run(w: const u8[:][:]) -> bool {
         data.append(ct);
         var ok = false;
         if k == "aead_gcm" {
-            let g = bignum::gcm_init(key);
-            ok = bignum::gcm_decrypt(g, iv, aad, data, tag);
+            let g = bignum::aes_gcm_init(key);
+            ok = bignum::aes_gcm_decrypt(g, iv, aad, data, tag);
             // Sealing gives the same ciphertext and tag.
             if ok {
                 var again: u8[>..] = [];
                 again.append(msg);
-                let t2 = bignum::gcm_encrypt(g, iv, aad, again);
+                let t2 = bignum::aes_gcm_encrypt(g, iv, aad, again);
                 ok = again == ct && t2[..] == tag[..];
             }
         } else if k == "aead_chacha" {
@@ -245,7 +245,7 @@ fn run(w: const u8[:][:]) -> bool {
         let pub, okp = bignum::rsa_public_from(bignum::from_bytes_be(unhex(w[off])), bignum::from_bytes_be(unhex(w[off + 1])));
         if !okp { return false; }
         if k == "rsa_pkcs1_verify" { return bignum::rsa_verify_pkcs1(pub, unhex(w[6]), unhex(w[7]), h); }
-        return bignum::rsa_verify_pss(pub, unhex(w[7]), unhex(w[8]), num(w[4]), h);
+        return bignum::rsa_verify_pss(pub, unhex(w[7]), unhex(w[8]), h, num(w[4]));
     }
     if k == "rsa_pkcs1_sign" {
         let key, ok = bignum::rsa_key_from_bytes(unhex(w[4]), unhex(w[5]), unhex(w[6]), unhex(w[7]), unhex(w[8]));
@@ -257,7 +257,7 @@ fn run(w: const u8[:][:]) -> bool {
         let key, ok = bignum::rsa_key_from_bytes(unhex(w[4]), unhex(w[5]), unhex(w[6]), unhex(w[7]), unhex(w[8]));
         if !ok { return false; }
         let mgf = if w.len > 12 { num(w[12]) } else { 0 };
-        let pt, okd = bignum::rsa_decrypt_oaep(key, unhex(w[10]), unhex(w[11]), num(w[3]), mgf);
+        let pt, okd = bignum::rsa_decrypt_oaep(key, unhex(w[10]), num(w[3]), unhex(w[11]), mgf);
         return okd && pt == unhex(w[9]);
     }
     if k == "rsa_pkcs1_dec" {
@@ -278,7 +278,7 @@ fn run(w: const u8[:][:]) -> bool {
         } else {
             sig.append(unhex(w[9]));
         }
-        return bignum::dsa_verify(key, digest, sig);
+        return bignum::dsa_verify_digest(key, digest, sig);
     }
     // mlkem_keys_from_seed, mlkem_decaps and mldsa's seed-taking functions
     // assert their seed's length (64 and 32 bytes) rather than return an
@@ -286,14 +286,14 @@ fn run(w: const u8[:][:]) -> bool {
     if k == "mlkem_keygen" {
         let kk = num(w[3]);
         if unhex(w[4]).len != 64 { return false; }
-        let ek, dk = bignum::mlkem_keys_from_seed(kk, unhex(w[4]));
+        let dk, ek = bignum::mlkem_key_from_seed(kk, unhex(w[4]));
         return ek == unhex(w[5]) && dk == unhex(w[6]);
     }
     if k == "mlkem_dec" {
         let kk = num(w[3]);
         let seed = unhex(w[4]);
         if seed.len != 64 { return false; }
-        let ek, dk = bignum::mlkem_keys_from_seed(kk, seed);
+        let dk, ek = bignum::mlkem_key_from_seed(kk, seed);
         let want_ek = unhex(w[5]);
         if want_ek.len > 0 && ek != want_ek { return false; }
         let key, ok = bignum::mlkem_decaps(kk, seed, unhex(w[6]));

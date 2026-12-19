@@ -23,7 +23,7 @@ import bignum.cpu;
 struct AesGcm { aes: Aes, hp: u64[24], hw: bool }
 
 // The AES key schedule and GHASH's powers of H wiped (aes_zeroize).
-fn gcm_zeroize(g: AesGcm&) {
+fn aes_gcm_zeroize(g: AesGcm&) {
     aes_zeroize(g.aes);
     ct_zeroize(g.hp[..]);
 }
@@ -241,7 +241,7 @@ fn bignum_detail::ghash_hw_update(y1: u64&, y0: u64&, hp: const u64[:], data: co
     y0 = a0;
 }
 
-fn gcm_init(key: const u8[:]) -> AesGcm {
+fn aes_gcm_init(key: const u8[:]) -> AesGcm {
     let a = aes_init(key);
     let zero: u8[16] = [0; 16];
     let h = aes_encrypt_block(a, zero);
@@ -346,7 +346,7 @@ fn bignum_detail::gcm_bulk(g: const bignum::AesGcm&, cb: u8[16]&, y1: u64&, y0: 
 // Encrypts data in place and returns the 16-byte tag. A nonce must never
 // repeat under one key; 12 bytes is the standard size. Data longer than
 // GCM_MAX aborts, as in Go.
-fn gcm_encrypt(g: const AesGcm&, nonce: const u8[:], aad: const u8[:], data: u8[:]) -> u8[16] {
+fn aes_gcm_encrypt(g: const AesGcm&, nonce: const u8[:], aad: const u8[:], data: u8[:]) -> u8[16] {
     assert(nonce.len > 0 && gcm_fits(data.len));
     let j0 = bignum_detail::gcm_j0(g, nonce);
     var cb = j0;
@@ -366,7 +366,7 @@ fn gcm_encrypt(g: const AesGcm&, nonce: const u8[:], aad: const u8[:], data: u8[
 // comparison is constant time. With the one-pass kernel the bulk is
 // decrypted as it is hashed, before the check: a mismatch zeroes it then
 // as well, so unchecked plaintext never reaches the caller.
-fn gcm_decrypt(g: const AesGcm&, nonce: const u8[:], aad: const u8[:], data: u8[:],
+fn aes_gcm_decrypt(g: const AesGcm&, nonce: const u8[:], aad: const u8[:], data: u8[:],
                tag: const u8[:]) -> bool {
     if nonce.len == 0 || !gcm_fits(data.len) {
         for &x in data { x = 0; }
@@ -404,10 +404,10 @@ fn gcm_decrypt(g: const AesGcm&, nonce: const u8[:], aad: const u8[:], data: u8[
 fn aes_gcm_seal(key: const u8[:], nonce: const u8[:], aad: const u8[:],
                 plaintext: const u8[:]) -> u8[>..] {
     assert(gcm_fits(plaintext.len));
-    let g = gcm_init(key);
+    let g = aes_gcm_init(key);
     var out: u8[>..] = [];
     out.append(plaintext);
-    let tag = gcm_encrypt(g, nonce, aad, out);
+    let tag = aes_gcm_encrypt(g, nonce, aad, out);
     out.append(tag);
     return out;
 }
@@ -417,10 +417,10 @@ fn aes_gcm_open(key: const u8[:], nonce: const u8[:], aad: const u8[:],
     var out: u8[>..] = [];
     if key.len != 16 && key.len != 24 && key.len != 32 { return out, false; }
     if nonce.len == 0 || sealed.len < 16 || !gcm_fits(sealed.len - 16) { return out, false; }
-    let g = gcm_init(key);
+    let g = aes_gcm_init(key);
     let n = sealed.len - 16;
     out.append(sealed[..n]);
-    let ok = gcm_decrypt(g, nonce, aad, out, sealed[n..]);
+    let ok = aes_gcm_decrypt(g, nonce, aad, out, sealed[n..]);
     if !ok { out.clear(); }
     return out, ok;
 }

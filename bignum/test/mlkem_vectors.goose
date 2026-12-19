@@ -35,7 +35,7 @@ fn main() {
         let k, okk = parse_int(w[1], 10);
         let seed = unhex(w[2]);
         if w[0] == "mlkem" {
-            let ek, dk = bignum::mlkem_keys_from_seed(k, seed);
+            let dk, ek = bignum::mlkem_key_from_seed(k, seed);
             check("ek", ek == unhex(w[3]));
             check("dk", dk == unhex(w[4]));
             // Round trips with encapsulation here.
@@ -66,7 +66,7 @@ fn main() {
     }
     // Deterministic encapsulation: the same message, the same output.
     let seed: u8[64] = [7; 64];
-    let ek, dk = bignum::mlkem_keys_from_seed(3, seed);
+    let dk, ek = bignum::mlkem_key_from_seed(3, seed);
     let m: u8[32] = [9; 32];
     let a1, c1, o1 = bignum::mlkem_encaps_with(3, ek, m);
     let a2, c2, o2 = bignum::mlkem_encaps_with(3, ek, m);

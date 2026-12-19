@@ -36,7 +36,7 @@ struct RecordKeys { suite: Suite, key: u8[..32], iv: u8[12], seq: u64, gcm: bign
 fn record_keys(s: Suite, secret: const u8[:]) -> RecordKeys {
     let key = traffic_key(s, secret);
     let iv = traffic_iv(s, secret);
-    var k = RecordKeys { suite: s, key: [], iv: [0; 12], seq: 0, gcm: bignum::gcm_init(key), v12: false, mac_key: [] };
+    var k = RecordKeys { suite: s, key: [], iv: [0; 12], seq: 0, gcm: bignum::aes_gcm_init(key), v12: false, mac_key: [] };
     k.key.append(key);
     for i in 12 { k.iv[i] = iv[i]; }
     return k;
@@ -44,7 +44,7 @@ fn record_keys(s: Suite, secret: const u8[:]) -> RecordKeys {
 
 // TLS 1.2 keys from the key block's parts, at sequence number 0.
 fn record_keys12(s: Suite, key: const u8[:], mac_key: const u8[:], iv: const u8[:]) -> RecordKeys {
-    var k = RecordKeys { suite: s, key: [], iv: [0; 12], seq: 0, gcm: bignum::gcm_init(key), v12: true, mac_key: [] };
+    var k = RecordKeys { suite: s, key: [], iv: [0; 12], seq: 0, gcm: bignum::aes_gcm_init(key), v12: true, mac_key: [] };
     k.key.append(key);
     k.mac_key.append(mac_key);
     for i in iv.len { k.iv[i] = iv[i]; }
@@ -102,7 +102,7 @@ fn seal_record12(k: RecordKeys&, ctype: u8, payload: const u8[:]) -> u8[>..] {
         }
         var body: u8[>..] = [];
         body.append(payload);
-        let tag = if k.suite.aead == AEAD_AES_GCM { bignum::gcm_encrypt(k.gcm, nonce, aad, body) }
+        let tag = if k.suite.aead == AEAD_AES_GCM { bignum::aes_gcm_encrypt(k.gcm, nonce, aad, body) }
                   else { bignum::chacha20_poly1305_encrypt(k.key, nonce, aad, body) };
         out.append(body);
         out.append(tag);
@@ -190,7 +190,7 @@ fn open_record12(k: RecordKeys&, rec: const u8[:]) -> u8, u8[>..], u8 {
             nonce = record_nonce(k);
         }
         let tag = rec[rec.len - 16..];
-        let ok = if k.suite.aead == AEAD_AES_GCM { bignum::gcm_decrypt(k.gcm, nonce, aad, out, tag) }
+        let ok = if k.suite.aead == AEAD_AES_GCM { bignum::aes_gcm_decrypt(k.gcm, nonce, aad, out, tag) }
                  else { bignum::chacha20_poly1305_decrypt(k.key, nonce, aad, out, tag) };
         if !ok { out.clear(); return 0, out, ALERT_BAD_RECORD_MAC; }
     }
@@ -253,7 +253,7 @@ fn seal_record(k: RecordKeys&, ctype: u8, payload: const u8[:], padding: i64 = 0
     let aad = out[..5];
     let body = out[5..];
     let tag = if k.suite.aead == AEAD_AES_GCM {
-        bignum::gcm_encrypt(k.gcm, nonce, aad, body)
+        bignum::aes_gcm_encrypt(k.gcm, nonce, aad, body)
     } else {
         bignum::chacha20_poly1305_encrypt(k.key, nonce, aad, body)
     };
@@ -295,7 +295,7 @@ fn open_record(k: RecordKeys&, rec: const u8[:]) -> u8, u8[>..], u8 {
     let nonce = record_nonce(k);
     let tag = rec[rec.len - 16..];
     let ok = if k.suite.aead == AEAD_AES_GCM {
-        bignum::gcm_decrypt(k.gcm, nonce, rec[..5], out, tag)
+        bignum::aes_gcm_decrypt(k.gcm, nonce, rec[..5], out, tag)
     } else {
         bignum::chacha20_poly1305_decrypt(k.key, nonce, rec[..5], out, tag)
     };

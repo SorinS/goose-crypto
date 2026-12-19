@@ -225,7 +225,7 @@ fn main() {
 
     // The RSA private-key operation, 1024 bits: one ciphertext against
     // random ones.
-    let key = bignum::rsa_generate(1024);
+    let key = bignum::rsa_keygen(1024);
     block {
         let k = bignum::rsa_size(key);
         var fixed: u8[>..] = [];
@@ -267,7 +267,7 @@ fn main() {
             other[0] = 0;
             if c == 0 { for j in k { x[j] = fixed[j]; } } else { for j in k { x[j] = other[j]; } }
             let t0 = clock_ns();
-            let y, ok = bignum::rsa_public_op_ct(key, x);
+            let y, ok = bignum::rsa_public_op(key, x);
             sample(s, c, clock_ns() - t0);
         }
         report("rsa_public_op_ct, 1024 bits, one input or random", s, false);
@@ -276,7 +276,7 @@ fn main() {
     // Loading an RSA key: one key against seven others, 1024 bits each.
     block {
         var keys: bignum::RsaPrivateKey[8] = [key; 8];
-        for i in 1..8 { keys[i] = bignum::rsa_generate(1024); }
+        for i in 1..8 { keys[i] = bignum::rsa_keygen(1024); }
         var s: i64[>..] = [];
         for i in 1000 * scale {
             let c = (r.rand_u64() & 1) as! u8;
@@ -309,7 +309,7 @@ fn main() {
     // ECDSA on P-256: one private key against random ones, one message.
     block {
         let curve = bignum::p256();
-        let fixed, fpub = bignum::ec_keypair(curve);
+        let fixed, fpub = bignum::ec_keygen(curve);
         var sk: u8[>..] = [];
         sk.append(fixed);
         var s: i64[>..] = [];
@@ -327,8 +327,8 @@ fn main() {
     // against random ones, one peer.
     block {
         let curve = bignum::p256();
-        let fixed, fpub = bignum::ec_keypair(curve);
-        let other, peer = bignum::ec_keypair(curve);
+        let fixed, fpub = bignum::ec_keygen(curve);
+        let other, peer = bignum::ec_keygen(curve);
         var sk: u8[>..] = [];
         sk.append(fixed);
         var s: i64[>..] = [];
@@ -347,11 +347,11 @@ fn main() {
     // random keys below n need.
     block {
         let curve = bignum::p521();
-        let kp, kpub = bignum::ec_keypair(curve);
+        let kp, kpub = bignum::ec_keygen(curve);
         var fixed: u8[>..] = [];
         fixed.append(kp);
         fixed[0] = 0;
-        let other, peer = bignum::ec_keypair(curve);
+        let other, peer = bignum::ec_keygen(curve);
         var sk: u8[>..] = [];
         sk.append(fixed);
         var s: i64[>..] = [];
@@ -514,7 +514,7 @@ fn main() {
         block {
             var key: u8[16] = [0; 16];
             random_bytes_into(r, key);
-            let g = bignum::gcm_init(key);
+            let g = bignum::aes_gcm_init(key);
             let nonce: u8[12] = [7; 12];
             var fixed: u8[256] = [0; 256];
             random_bytes_into(r, fixed);
@@ -525,7 +525,7 @@ fn main() {
                 let c = (r.rand_u64() & 1) as! u8;
                 if c == 0 { msg = fixed; } else { random_bytes_into(r, msg); }
                 let t0 = clock_ns();
-                let tag = bignum::gcm_encrypt(g, nonce, "", msg);
+                let tag = bignum::aes_gcm_encrypt(g, nonce, "", msg);
                 sample(s, c, clock_ns() - t0);
                 acc ^= tag[0];
             }
@@ -553,8 +553,8 @@ fn main() {
                 random_bytes_into(r, other);
                 if c == 0 { key = fixed; } else { key = other; }
                 let t0 = clock_ns();
-                let g = bignum::gcm_init(key);
-                let tag = bignum::gcm_encrypt(g, nonce, "", msg);
+                let g = bignum::aes_gcm_init(key);
+                let tag = bignum::aes_gcm_encrypt(g, nonce, "", msg);
                 sample(s, c, clock_ns() - t0);
                 acc ^= tag[0];
             }
@@ -615,7 +615,7 @@ fn main() {
     block {
         var seed: u8[64] = [0; 64];
         random_bytes_into(r, seed);
-        let ek, dk = bignum::mlkem_keys_from_seed(3, seed);
+        let dk, ek = bignum::mlkem_key_from_seed(3, seed);
         var m: u8[32] = [0; 32];
         random_bytes_into(r, m);
         let ss, valid, oke = bignum::mlkem_encaps_with(3, ek, m);

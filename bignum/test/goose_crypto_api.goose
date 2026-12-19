@@ -69,7 +69,7 @@ fn test_sha_hmac_hkdf() {
 }
 
 fn test_rsa_public_from_bytes() {
-    let priv_k = bignum::rsa_generate(1024);
+    let priv_k = bignum::rsa_keygen(1024);
     let pub_ref = bignum::rsa_public(priv_k);
     let n_bytes = bignum::to_bytes_be(bignum::big_of(pub_ref.n), 128);
     let e_bytes = bignum::to_bytes_be(bignum::big_of(pub_ref.e), 3);
@@ -136,13 +136,13 @@ fn test_into() {
 
     var seed: u8[64] = [3; 64];
     for k in [2, 3, 4] {
-        let ek, dk = bignum::mlkem_keys_from_seed(k, seed);
+        let dk, ek = bignum::mlkem_key_from_seed(k, seed);
         var ek2: u8[>..] = [];
         ek2.resize(bignum::mlkem_ek_len(k), 0);
         var dk2: u8[>..] = [];
         dk2.resize(bignum::mlkem_dk_len(k), 0);
-        check("mlkem_keys_from_seed_into", bignum::mlkem_keys_from_seed_into(k, seed, ek2, dk2) && ek2 == ek && dk2 == dk);
-        check("mlkem_keys_from_seed_into, short", !bignum::mlkem_keys_from_seed_into(k, seed, ek2[1..], dk2));
+        check("mlkem_keys_from_seed_into", bignum::mlkem_key_from_seed_into(k, seed, dk2, ek2) && ek2 == ek && dk2 == dk);
+        check("mlkem_keys_from_seed_into, short", !bignum::mlkem_key_from_seed_into(k, seed, dk2, ek2[1..]));
         let m: u8[32] = [5; 32];
         let key, ct, ok = bignum::mlkem_encaps_with(k, ek, m);
         var key2: u8[32] = [0; 32];

@@ -29,12 +29,12 @@ fn main() {
     let none, ok2 = bignum::aes_gcm_open(key, nonce, header, tampered);
     print("tampered copy accepted: ", ok2);
 
-    let g = bignum::gcm_init(key);
+    let g = bignum::aes_gcm_init(key);
     var data: u8[>..] = [];
     data.resize(1 << 20, 0);
     let reps = 8;
     let t0 = clock();
-    for i in reps { let tag = bignum::gcm_encrypt(g, nonce, header, data); }
+    for i in reps { let tag = bignum::aes_gcm_encrypt(g, nonce, header, data); }
     let mbs = reps / (clock() - t0);
     print("AES-256-GCM: ", (mbs * 10.0) as! i64 / 10.0, " MB/s");
 }

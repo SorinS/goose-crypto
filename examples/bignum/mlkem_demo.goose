@@ -39,7 +39,7 @@ fn main() {
     }
 
     // Keeping the expanded key instead saves rebuilding it on every decaps.
-    let ek2, dk = bignum::mlkem_keys_from_seed(k, seed);
+    let dk, ek2 = bignum::mlkem_key_from_seed(k, seed);
     let ss2, ok2 = bignum::mlkem_decaps_dk(k, dk, ct);
     guard ok2 && ek2 == ek && ss2 == ss_receiver else { print("mlkem_demo: expanded key disagrees"); exit(1); }
 

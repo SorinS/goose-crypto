@@ -20,8 +20,8 @@ fn hex(b: const u8[:]) -> u8[>..] {
 fn us(t: f64, reps: i64) -> i64 { (t / reps * 1000000.0) as! i64 }
 
 fn curve_demo(name: const u8[:], c: const bignum::Curve&) {
-    let a, apk = bignum::ec_keypair(c);
-    let b, bpk = bignum::ec_keypair(c);
+    let a, apk = bignum::ec_keygen(c);
+    let b, bpk = bignum::ec_keygen(c);
     let s1, ok1 = bignum::ecdh_shared(c, a, bpk);
     let s2, ok2 = bignum::ecdh_shared(c, b, apk);
     print(name, " ECDH agree: ", ok1 && ok2 && s1 == s2);
@@ -49,7 +49,7 @@ fn main() {
     let p521 = bignum::p521();
     curve_demo("P-521", p521);
 
-    let seed, pk = bignum::ed25519_keypair();
+    let seed, pk = bignum::ed25519_keygen();
     let sig = bignum::ed25519_sign(seed, "hello");
     print("Ed25519: ", bignum::ed25519_verify(pk, "hello", sig),
           ", on another message: ", bignum::ed25519_verify(pk, "hellO", sig));
@@ -69,15 +69,15 @@ fn main() {
     for i in reps { let v = bignum::ed25519_verify(pk, "hello", sig); }
     let tv = us(clock() - t0, reps);
     // A public key decoded once verifies without decoding A each time.
-    let vk = bignum::ed25519_public_key(pk);
+    let vk = bignum::ed25519_verifying_key(pk);
     t0 = clock();
     for i in reps { let v = bignum::ed25519_verify_key(vk, "hello", sig); }
     print("Ed25519: sign ", ts, " us, with a key ", tk, " us, verify ", tv, " us, with a decoded key ",
           us(clock() - t0, reps), " us, same answer ", bignum::ed25519_verify_key(vk, "hello", sig));
 
     // From a shared secret to traffic keys, the TLS 1.3 way (simplified).
-    let a, apk = bignum::ec_keypair(p256);
-    let b, bpk = bignum::ec_keypair(p256);
+    let a, apk = bignum::ec_keygen(p256);
+    let b, bpk = bignum::ec_keygen(p256);
     let shared, ok = bignum::ecdh_shared(p256, a, bpk);
     let prk = bignum::hkdf_extract(256, "", shared);
     let key = bignum::hkdf_expand(256, prk, "demo key", 16);

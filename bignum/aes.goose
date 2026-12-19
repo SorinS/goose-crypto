@@ -407,7 +407,7 @@ fn aes_zeroize(k: Aes&) {
     ct_zeroize(k.lk[..]);
 }
 
-// Set to make aes_init (and gcm_init) take the bitsliced code whatever the
+// Set to make aes_init (and aes_gcm_init) take the bitsliced code whatever the
 // CPU has: for tests and comparisons.
 var bignum_detail::aes_soft_only = false;
 
@@ -436,11 +436,15 @@ fn bignum_detail::aes_sub_word(x: u32) -> u32 {
 // The key schedule for a 16-, 24- or 32-byte key, for the CPU's AES
 // instructions where it has them. The branches depend on the position in
 // the schedule only.
-fn aes_init(key: const u8[:]) -> Aes { aes_init_with(key, bignum_detail::aes_use_hw()) }
+fn aes_init(key: const u8[:]) -> Aes { bignum_detail::aes_init_with(key, bignum_detail::aes_use_hw()) }
 
 // The key schedule for the instructions (hw, which must then be there) or
 // the bitsliced code.
-fn aes_init_with(key: const u8[:], hw: bool) -> Aes {
+// The software AES whatever the CPU has (the bitsliced, fixsliced
+// implementation): for tests, and to compare with the CPU's instructions.
+fn aes_init_soft(key: const u8[:]) -> Aes { bignum_detail::aes_init_with(key, false) }
+
+fn bignum_detail::aes_init_with(key: const u8[:], hw: bool) -> bignum::Aes {
     assert(key.len == 16 || key.len == 24 || key.len == 32);
     assert(!hw || cpu::hardware_aes());
     let nk = key.len / 4;
@@ -461,7 +465,7 @@ fn aes_init_with(key: const u8[:], hw: bool) -> Aes {
         j++;
         if j == nk { j = 0; k++; }
     }
-    var r = Aes { rounds: rounds, sk: [0; 120], hw: hw, ek: [[0, 0]; 15], dk: [[0, 0]; 15], lk: [0, 0] };
+    var r = bignum::Aes { rounds: rounds, sk: [0; 120], hw: hw, ek: [[0, 0]; 15], dk: [[0, 0]; 15], lk: [0, 0] };
     if hw {
         for u in rounds + 1 {
             r.ek[u] = [w[4 * u] | (w[4 * u + 1] as u64) << 32, w[4 * u + 2] | (w[4 * u + 3] as u64) << 32];

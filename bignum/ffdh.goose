@@ -83,7 +83,7 @@ fn ffdh_keygen(p: const u8[:], xlen: i64) -> u8[>..], u8[>..] {
 }
 
 // The shared secret peer^x mod p, and false for a peer value out of range.
-fn ffdh_shared(x: const u8[:], peer: const u8[:], p: const u8[:]) -> u8[>..], bool {
+fn ffdh_shared(p: const u8[:], x: const u8[:], peer: const u8[:]) -> u8[>..], bool {
     if peer.len > p.len || !ffdh_value_ok(peer, p) {
         var none: u8[>..] = [];
         return none, false;

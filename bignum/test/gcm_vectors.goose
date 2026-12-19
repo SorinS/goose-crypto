@@ -47,11 +47,11 @@ fn vectors() {
         check(line, ok && opened == pt);
 
         // The in-place form with a reused context.
-        let g = bignum::gcm_init(key);
+        let g = bignum::aes_gcm_init(key);
         var data = copy(pt);
-        let t = bignum::gcm_encrypt(g, nonce, aad, data);
+        let t = bignum::aes_gcm_encrypt(g, nonce, aad, data);
         check(line, data == ct && t == tag);
-        check(line, bignum::gcm_decrypt(g, nonce, aad, data, t) && data == pt);
+        check(line, bignum::aes_gcm_decrypt(g, nonce, aad, data, t) && data == pt);
 
         // Tampering anywhere fails, and the plaintext is not released.
         var bad_tag = copy(sealed);
@@ -64,7 +64,7 @@ fn vectors() {
             let o2, ok2 = bignum::aes_gcm_open(key, nonce, aad, bad_ct);
             check("ciphertext", !ok2 && o2.len == 0);
             var buf = copy(ct);
-            check("in place", !bignum::gcm_decrypt(g, nonce, aad, buf, bad_tag[ct.len..]));
+            check("in place", !bignum::aes_gcm_decrypt(g, nonce, aad, buf, bad_tag[ct.len..]));
             var zeroed = true;
             for x in buf { if x != 0 { zeroed = false; } }
             check("zeroed", zeroed);
@@ -84,11 +84,11 @@ fn vectors() {
     // A tag of the wrong length fails (and zeroes the data) rather than
     // aborting.
     let k16: u8[16] = [0; 16];
-    let g5 = bignum::gcm_init(k16);
+    let g5 = bignum::aes_gcm_init(k16);
     var d5: u8[>..] = [];
     d5.resize(8, 1);
-    check("short tag", !bignum::gcm_decrypt(g5, short[..12], "", d5, short[..15]) && d5[0] == 0);
-    check("empty tag", !bignum::gcm_decrypt(g5, short[..12], "", d5, short[..0]));
+    check("short tag", !bignum::aes_gcm_decrypt(g5, short[..12], "", d5, short[..15]) && d5[0] == 0);
+    check("empty tag", !bignum::aes_gcm_decrypt(g5, short[..12], "", d5, short[..0]));
     // A key of the wrong length or an empty nonce fails rather than
     // aborting.
     var sealed32: u8[32] = [0; 32];
@@ -96,7 +96,7 @@ fn vectors() {
     let o7, ok7 = bignum::aes_gcm_open(k16, "", "", sealed32);
     check("bad key or nonce length", !ok6 && o6.len == 0 && !ok7 && o7.len == 0);
     d5.resize(8, 1);
-    check("empty nonce in place", !bignum::gcm_decrypt(g5, "", "", d5, short[..15]) && d5[7] == 0);
+    check("empty nonce in place", !bignum::aes_gcm_decrypt(g5, "", "", d5, short[..15]) && d5[7] == 0);
     // The size limit every entry point checks, at its boundary.
     check("gcm_fits", bignum::gcm_fits(0) && bignum::gcm_fits(bignum::GCM_MAX) && !bignum::gcm_fits(bignum::GCM_MAX + 1)
           && !bignum::gcm_fits(-1) && bignum::GCM_MAX == (4294967296 - 2) * 16);
@@ -109,8 +109,8 @@ fn main() {
         bignum_detail::aes_soft_only = soft;
         vectors();
     }
-    var g = bignum::gcm_init("0123456789abcdef");
-    bignum::gcm_zeroize(g);
+    var g = bignum::aes_gcm_init("0123456789abcdef");
+    bignum::aes_gcm_zeroize(g);
     check("gcm_zeroize", g.hp.all() { it == 0 } && g.aes.sk.all() { it == 0 });
     print("gcm vectors: ", checks, " checks, ", failures, " failed");
     assert(failures == 0);

@@ -87,12 +87,12 @@ fn ciphers(buf: u8[:]) {
     let iv = bytes_of(16, 4);
     let nonce = bytes_of(12, 5);
     if wanted("aes-128-gcm") {
-        let g = bignum::gcm_init(k16);
-        var t = timer(); while more(t) { let tag = bignum::gcm_encrypt(g, nonce, "", buf); } mbps("aes-128-gcm", t);
+        let g = bignum::aes_gcm_init(k16);
+        var t = timer(); while more(t) { let tag = bignum::aes_gcm_encrypt(g, nonce, "", buf); } mbps("aes-128-gcm", t);
     }
     if wanted("aes-256-gcm") {
-        let g = bignum::gcm_init(k32);
-        var t = timer(); while more(t) { let tag = bignum::gcm_encrypt(g, nonce, "", buf); } mbps("aes-256-gcm", t);
+        let g = bignum::aes_gcm_init(k32);
+        var t = timer(); while more(t) { let tag = bignum::aes_gcm_encrypt(g, nonce, "", buf); } mbps("aes-256-gcm", t);
     }
     if wanted("chacha20-poly1305") {
         var t = timer(); while more(t) { let tag = bignum::chacha20_poly1305_encrypt(k32, nonce, "", buf); } mbps("chacha20-poly1305", t);
@@ -133,7 +133,7 @@ fn curves() {
         var t = timer(); while more(t) { let s = bignum::ed25519_sign_key(key, msg); } ops("ed25519-sign", t);
         t = timer(); while more(t) { let s = bignum::ed25519_sign(sk, msg); } ops("ed25519-sign-seed", t);
         t = timer(); while more(t) { assert(bignum::ed25519_verify(pk, msg, sig)); } ops("ed25519-verify", t);
-        let vk = bignum::ed25519_public_key(pk);       // decoded once, as Rust's VerifyingKey
+        let vk = bignum::ed25519_verifying_key(pk);       // decoded once, as Rust's VerifyingKey
         t = timer(); while more(t) { assert(bignum::ed25519_verify_key(vk, msg, sig)); } ops("ed25519-verify-key", t);
     }
     let names: const u8[:][4] = ["p224", "p256", "p384", "p521"];
@@ -170,7 +170,7 @@ fn rsa() {
         nm.append("rsa");
         format_int(nm, bits, 10, 0, 32);
         if !wanted(nm) { continue; }
-        let key = bignum::rsa_generate(bits);
+        let key = bignum::rsa_keygen(bits);
         let pub = bignum::rsa_public(key);
         let sig, ok_sig = bignum::rsa_sign_pkcs1(key, msg);
         var t = timer(); while more(t) { let s, ok_s = bignum::rsa_sign_pkcs1(key, msg); }
@@ -188,9 +188,9 @@ fn kems() {
         format_int(nm, 256 * k, 10, 0, 32);
         if !wanted(nm) { continue; }
         let seed = bytes_of(64, 14 + k);
-        var t = timer(); while more(t) { let ek, dk = bignum::mlkem_keys_from_seed(k, seed); }
+        var t = timer(); while more(t) { let dk, ek = bignum::mlkem_key_from_seed(k, seed); }
         var a: u8[>..] = []; a.append(nm); a.append("-keygen"); ops(a, t);
-        let ek, dk = bignum::mlkem_keys_from_seed(k, seed);
+        let dk, ek = bignum::mlkem_key_from_seed(k, seed);
         t = timer(); while more(t) { let ss, c, ok = bignum::mlkem_encaps(k, ek); }
         a = []; a.append(nm); a.append("-encaps"); ops(a, t);
         let ss, c, ok = bignum::mlkem_encaps(k, ek);

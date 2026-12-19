@@ -107,10 +107,10 @@ fn main() {
     for ksize in [16, 24, 32] {
         let key = rnd_bytes(ksize);
         let key2 = rnd_bytes(ksize);
-        let a = bignum::aes_init_with(key, hw);
-        let b = bignum::aes_init_with(key, false);
-        let a2 = bignum::aes_init_with(key2, hw);
-        let b2 = bignum::aes_init_with(key2, false);
+        let a = bignum_detail::aes_init_with(key, hw);
+        let b = bignum::aes_init_soft(key);
+        let a2 = bignum_detail::aes_init_with(key2, hw);
+        let b2 = bignum::aes_init_soft(key2);
         for n in lengths() {
             let pt = rnd_bytes(n);
             for m in 9 {

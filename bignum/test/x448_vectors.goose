@@ -46,14 +46,14 @@ fn main() {
     for i in 28 { p[i] = 0; }
     p[28] = 0xff;                                        // p + 1
     low.push(p);
-    let sk, pk = bignum::x448_keypair();
+    let sk, pk = bignum::x448_keygen();
     for l in low {
         n++;
         let s, ok = bignum::x448_shared(sk, l);
         let zero: u8[56] = [0; 56];
         if ok || s != zero { failures++; print("FAIL: low-order point accepted"); }
     }
-    let sk2, pk2 = bignum::x448_keypair();
+    let sk2, pk2 = bignum::x448_keygen();
     let s1, ok1 = bignum::x448_shared(sk, pk2);
     let s2, ok2 = bignum::x448_shared(sk2, pk);
     n++;

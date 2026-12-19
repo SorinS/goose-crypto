@@ -21,7 +21,7 @@ fn hex(s: const u8[:]) -> bignum::BigInt {
 }
 
 fn main() {
-    let key = bignum::rsa_generate(1024);
+    let key = bignum::rsa_keygen(1024);
     let pub = bignum::rsa_public(key);
     check("bits", bignum::rsa_bits(key) == 1024 && bignum::rsa_size(pub) == 128);
     let n = bignum::big_of(key.n);
@@ -89,21 +89,21 @@ fn main() {
     var em2: u8[>..] = [];
     em2.resize(128, 7);
     em2[0] = 0;
-    let c1, okc1 = bignum::rsa_public_op(pub, em2);
-    let c2, okc2 = bignum::rsa_public_op_ct(pub, em2);
+    let c1, okc1 = bignum::rsa_public_op_vartime(pub, em2);
+    let c2, okc2 = bignum::rsa_public_op(pub, em2);
     check("public op ct", okc1 && okc2 && c1 == c2);
-    let c3, okc3 = bignum::rsa_public_op_ct(pub, bignum::to_bytes_be(n, 128));
+    let c3, okc3 = bignum::rsa_public_op(pub, bignum::to_bytes_be(n, 128));
     check("public op ct: n", !okc3);
 
     // Raw operations: k bytes below n, and they invert each other.
     var m: u8[>..] = [];
     m.resize(128, 0);
     m[127] = 42;
-    let c, okc = bignum::rsa_public_op(pub, m);
+    let c, okc = bignum::rsa_public_op_vartime(pub, m);
     let m2, okm = bignum::rsa_private_op(key, c);
     check("raw round trip", okc && okm && m2 == m);
     let nb = bignum::to_bytes_be(n, 128);
-    let r1, okr1 = bignum::rsa_public_op(pub, nb);
+    let r1, okr1 = bignum::rsa_public_op_vartime(pub, nb);
     check("public op x = n", !okr1);
     let r2, okr2 = bignum::rsa_private_op(key, nb);
     check("private op x = n", !okr2);
@@ -115,14 +115,14 @@ fn main() {
     check("private op 0", okr4 && r4 == zero);
 
     // Signatures and ciphertexts are bound to their key.
-    let other = bignum::rsa_generate(1024);
+    let other = bignum::rsa_keygen(1024);
     let s1, ok_s1 = bignum::rsa_sign_pkcs1(key, "message");
     let s2, ok_s2 = bignum::rsa_sign_pss(key, "message");
     check("pkcs1", ok_s1 && bignum::rsa_verify_pkcs1(pub, "message", s1));
     check("pss", ok_s2 && bignum::rsa_verify_pss(key, "message", s2));
     // Signing fails, as Go's does, for a key too small for the hash and
     // salt, and for a hash with no DigestInfo.
-    let s4, ok_s4 = bignum::rsa_sign_pss(key, "message", -1, 512);
+    let s4, ok_s4 = bignum::rsa_sign_pss(key, "message", 512, -1);
     check("pss sha512 on 1024 bits", !ok_s4 && s4.len == 0);
     let s5, ok_s5 = bignum::rsa_sign_pkcs1(key, "message", bignum::HASH_BLAKE2B_512);
     check("pkcs1 blake2b", !ok_s5 && s5.len == 0);
@@ -143,8 +143,8 @@ fn main() {
     check("pkcs1 verify digest length", !bignum::rsa_verify_pkcs1_digest(pub, d384, s1));
     check("pss digest verifies", bignum::rsa_verify_pss_digest(pub, d256, s2));
     check("pss digest other", !bignum::rsa_verify_pss_digest(pub, bignum::hash_bits(256, "messagf"), s2));
-    let s9, ok_s9 = bignum::rsa_sign_pss_digest(key, d384, -1, 384);
-    check("pss digest sha384", ok_s9 && bignum::rsa_verify_pss(pub, "message", s9, -1, 384));
+    let s9, ok_s9 = bignum::rsa_sign_pss_digest(key, d384, 384, -1);
+    check("pss digest sha384", ok_s9 && bignum::rsa_verify_pss(pub, "message", s9, 384, -1));
     let s10, ok_s10 = bignum::rsa_sign_pss_digest(key, d384);
     check("pss digest length", !ok_s10 && s10.len == 0);
     check("pss verify digest length", !bignum::rsa_verify_pss_digest(pub, d384, s2));
@@ -152,13 +152,13 @@ fn main() {
     check("oaep max", biggest == 62);
     var long: u8[>..] = [];
     long.resize(biggest, 7);
-    let ct = bignum::rsa_encrypt_oaep(pub, long, "label");
-    let back, okb = bignum::rsa_decrypt_oaep(key, ct, "label");
+    let ct = bignum::rsa_encrypt_oaep(pub, long, 256, "label");
+    let back, okb = bignum::rsa_decrypt_oaep(key, ct, 256, "label");
     check("oaep longest", okb && back == long);
-    let none, okn = bignum::rsa_decrypt_oaep(other, ct, "label");
+    let none, okn = bignum::rsa_decrypt_oaep(other, ct, 256, "label");
     check("oaep other key", !okn && none.len == 0);
     // A valid RSA input that is not an OAEP block.
-    let s3, oks3 = bignum::rsa_public_op(pub, m);
+    let s3, oks3 = bignum::rsa_public_op_vartime(pub, m);
     let junk, okj = bignum::rsa_decrypt_oaep(key, s3);
     check("oaep junk", oks3 && !okj);
 

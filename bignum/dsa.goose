@@ -140,7 +140,7 @@ fn bignum_detail::dsa_probably_prime(v, primes: const u32[:]) -> bool {
 }
 
 // A fresh key for the parameters: x uniform in [1, q - 1], y = g^x mod p.
-fn dsa_generate_key(p: const u8[:], q: const u8[:], g: const u8[:]) -> DsaKey, bool {
+fn dsa_keygen(p: const u8[:], q: const u8[:], g: const u8[:]) -> DsaKey, bool {
     let xs = bignum_detail::dsa_random_scalar(q);
     let y = bignum_detail::dsa_powmod(g, xs, p);
     return dsa_key_from(p, q, g, y, xs);
@@ -237,7 +237,7 @@ fn dsa_sign_with(k: const DsaKey&, z: const u8[:], nonce: const u8[:]) -> u8[>..
 }
 
 // A signature r || s (each as wide as q) of a digest, with a random nonce.
-fn dsa_sign(k: const DsaKey&, digest: const u8[:]) -> u8[>..] {
+fn dsa_sign_digest(k: const DsaKey&, digest: const u8[:]) -> u8[>..] {
     assert(k.x.len > 0);
     let z = bignum_detail::dsa_bits2int(k.q, digest);
     loop {
@@ -295,7 +295,7 @@ fn dsa_sign_deterministic(k: const DsaKey&, digest: const u8[:], hash_id: i64) -
 
 // Whether r || s signs the digest: 0 < r, s < q, and
 // ((g^(z/s) y^(r/s)) mod p) mod q == r.
-fn dsa_verify(k: const DsaKey&, digest: const u8[:], sig: const u8[:]) -> bool {
+fn dsa_verify_digest(k: const DsaKey&, digest: const u8[:], sig: const u8[:]) -> bool {
     let w = k.q.len;
     if sig.len != 2 * w || w == 0 { return false; }
     let q = from_bytes_be(k.q);

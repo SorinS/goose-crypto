@@ -579,8 +579,9 @@ fn bignum_detail::kpke_decrypt(dk: const u8[:], c: const u8[:], k: i64) -> u8[>.
 }
 
 // The keys of a 64-byte seed d || z (ML-KEM.KeyGen_internal, Algorithm
-// 16): the encapsulation key, and the expanded decapsulation key.
-fn mlkem_keys_from_seed(k: i64, seed: const u8[:]) -> u8[>..], u8[>..] {
+// 16): the expanded decapsulation key, and the encapsulation key (private
+// first, as mlkem_keygen's seed and key).
+fn mlkem_key_from_seed(k: i64, seed: const u8[:]) -> u8[>..], u8[>..] {
     assert((k == 2 || k == 3 || k == 4) && seed.len == 64);
     let ek, dkp = bignum_detail::kpke_keygen(seed[..32], k);
     var dk: u8[>..] = [];
@@ -588,7 +589,7 @@ fn mlkem_keys_from_seed(k: i64, seed: const u8[:]) -> u8[>..], u8[>..] {
     dk.append(ek);
     dk.append(sha3(256, ek));
     dk.append(seed[32..]);
-    return ek, dk;
+    return dk, ek;
 }
 
 // A fresh key pair from the OS's entropy: the seed (the private key) and
@@ -597,7 +598,7 @@ fn mlkem_keygen(k: i64) -> u8[>..], u8[>..] {
     var seed: u8[>..] = [];
     seed.resize(64, 0);
     assert(::random_bytes(seed));
-    let ek, dk = mlkem_keys_from_seed(k, seed);
+    let dk, ek = mlkem_key_from_seed(k, seed);
     return seed, ek;
 }
 
@@ -641,11 +642,11 @@ fn mlkem_encaps(k: i64, ek: const u8[:]) -> u8[>..], u8[>..], bool {
 // (mlkem_dk_len); the key (32 bytes) and the ciphertext (mlkem_ct_len);
 // the key. False, with nothing written, for buffers of other lengths or
 // where the functions above refuse.
-fn mlkem_keys_from_seed_into(k: i64, seed: const u8[:], ek_out: u8[:], dk_out: u8[:]) -> bool {
+fn mlkem_key_from_seed_into(k: i64, seed: const u8[:], dk_out: u8[:], ek_out: u8[:]) -> bool {
     if (k != 2 && k != 3 && k != 4) || seed.len != 64 || ek_out.len != mlkem_ek_len(k) || dk_out.len != mlkem_dk_len(k) {
         return false;
     }
-    var ek, dk = mlkem_keys_from_seed(k, seed);
+    var dk, ek = mlkem_key_from_seed(k, seed);
     for i in ek.len { ek_out[i] = ek[i]; }
     for i in dk.len { dk_out[i] = dk[i]; }
     ct_zeroize(dk[..]);
@@ -702,6 +703,6 @@ fn mlkem_decaps(k: i64, seed: const u8[:], c: const u8[:]) -> u8[>..], bool {
         var none: u8[>..] = [];
         return none, false;
     }
-    let ek, dk = mlkem_keys_from_seed(k, seed);
+    let dk, ek = mlkem_key_from_seed(k, seed);
     return mlkem_decaps_dk(k, dk, c);
 }

@@ -22,10 +22,10 @@
 // checks on them branch.
 //
 //   var parts: u8[>..] = [];
-//   let ok = bignum::split_gf8(secret, 5, 3, parts);     // 5 parts of secret.len
+//   let ok = bignum::shamir_split_gf8(secret, 5, 3, parts);     // 5 parts of secret.len
 //   let xs: i64[3] = [1, 3, 5];
 //   var back: u8[>..] = [];
-//   let ok2 = bignum::join_gf8(xs, picked, secret.len, back);
+//   let ok2 = bignum::shamir_join_gf8(xs, picked, secret.len, back);
 
 namespace bignum;
 
@@ -112,7 +112,7 @@ fn bignum_detail::coefficients(len: i64) -> u8[>..] {
 
 // n parts that all XOR to the secret: n - 1 of them rand ((n - 1) *
 // secret.len bytes), the last the secret with them taken off.
-fn split_xor_with(secret: const u8[:], n: i64, rand: const u8[:], out: u8[>..]&) -> bool {
+fn shamir_split_xor_with(secret: const u8[:], n: i64, rand: const u8[:], out: u8[>..]&) -> bool {
     let len = secret.len;
     if n < 1 || rand.len != (n - 1) * len { return false; }
     out.clear();
@@ -124,14 +124,14 @@ fn split_xor_with(secret: const u8[:], n: i64, rand: const u8[:], out: u8[>..]&)
     return true;
 }
 
-fn split_xor(secret: const u8[:], n: i64, out: u8[>..]&) -> bool {
+fn shamir_split_xor(secret: const u8[:], n: i64, out: u8[>..]&) -> bool {
     if n < 1 { return false; }
     let r = bignum_detail::coefficients((n - 1) * secret.len);
-    return split_xor_with(secret, n, r, out);
+    return shamir_split_xor_with(secret, n, r, out);
 }
 
 // The secret from all the parts, len bytes each, one after another.
-fn join_xor(parts: const u8[:], len: i64, out: u8[>..]&) -> bool {
+fn shamir_join_xor(parts: const u8[:], len: i64, out: u8[>..]&) -> bool {
     if len <= 0 || parts.len % len != 0 { return false; }
     out.clear();
     out.resize(len, 0);
@@ -149,7 +149,7 @@ fn join_xor(parts: const u8[:], len: i64, out: u8[>..]&) -> bool {
 // secret.len; any t give the secret. rand holds the t - 1 higher
 // coefficients of each byte's polynomial: (t - 1) * secret.len bytes, the
 // coefficient of x^j for byte k at (j - 1) * secret.len + k.
-fn split_gf8_with(secret: const u8[:], n: i64, t: i64, rand: const u8[:], out: u8[>..]&) -> bool {
+fn shamir_split_gf8_with(secret: const u8[:], n: i64, t: i64, rand: const u8[:], out: u8[>..]&) -> bool {
     let len = secret.len;
     if !bignum_detail::shares_ok(n, t, 256) || rand.len != (t - 1) * len { return false; }
     out.clear();
@@ -167,16 +167,16 @@ fn split_gf8_with(secret: const u8[:], n: i64, t: i64, rand: const u8[:], out: u
     return true;
 }
 
-fn split_gf8(secret: const u8[:], n: i64, t: i64, out: u8[>..]&) -> bool {
+fn shamir_split_gf8(secret: const u8[:], n: i64, t: i64, out: u8[>..]&) -> bool {
     if !bignum_detail::shares_ok(n, t, 256) { return false; }
     let r = bignum_detail::coefficients((t - 1) * secret.len);
-    return split_gf8_with(secret, n, t, r, out);
+    return shamir_split_gf8_with(secret, n, t, r, out);
 }
 
 // The secret (len bytes) from the parts numbered xs, len bytes each in the
 // same order. As many parts as were needed or more; with fewer, what comes
 // out is not the secret (nothing here can tell).
-fn join_gf8(xs: const i64[:], parts: const u8[:], len: i64, out: u8[>..]&) -> bool {
+fn shamir_join_gf8(xs: const i64[:], parts: const u8[:], len: i64, out: u8[>..]&) -> bool {
     if !bignum_detail::xs_ok(xs, 256) || len <= 0 || parts.len != xs.len * len { return false; }
     out.clear();
     out.resize(len, 0);
@@ -206,9 +206,9 @@ fn bignum_detail::put16(b: u8[:], at: i64, v: u16) {
     b[at + 1] = (v & 0xff) as! u8;
 }
 
-// As split_gf8_with, two bytes (one element (u, v)) at a time: the secret
+// As shamir_split_gf8_with, two bytes (one element (u, v)) at a time: the secret
 // is of an even length, and so is each part.
-fn split_gf16_with(secret: const u8[:], n: i64, t: i64, rand: const u8[:], out: u8[>..]&) -> bool {
+fn shamir_split_gf16_with(secret: const u8[:], n: i64, t: i64, rand: const u8[:], out: u8[>..]&) -> bool {
     let len = secret.len;
     if !bignum_detail::shares_ok(n, t, 65536) || len % 2 != 0 || rand.len != (t - 1) * len { return false; }
     out.clear();
@@ -227,13 +227,13 @@ fn split_gf16_with(secret: const u8[:], n: i64, t: i64, rand: const u8[:], out: 
     return true;
 }
 
-fn split_gf16(secret: const u8[:], n: i64, t: i64, out: u8[>..]&) -> bool {
+fn shamir_split_gf16(secret: const u8[:], n: i64, t: i64, out: u8[>..]&) -> bool {
     if !bignum_detail::shares_ok(n, t, 65536) || secret.len % 2 != 0 { return false; }
     let r = bignum_detail::coefficients((t - 1) * secret.len);
-    return split_gf16_with(secret, n, t, r, out);
+    return shamir_split_gf16_with(secret, n, t, r, out);
 }
 
-fn join_gf16(xs: const i64[:], parts: const u8[:], len: i64, out: u8[>..]&) -> bool {
+fn shamir_join_gf16(xs: const i64[:], parts: const u8[:], len: i64, out: u8[>..]&) -> bool {
     if !bignum_detail::xs_ok(xs, 65536) || len <= 0 || len % 2 != 0 || parts.len != xs.len * len { return false; }
     out.clear();
     out.resize(len, 0);
@@ -294,7 +294,7 @@ fn bignum_detail::small_limbs(n: i64, v: i64) -> u32[>..] {
 // n parts of prime.len bytes each; the secret (an integer, big-endian)
 // is below the prime (prime_field_ok). rand gives each higher coefficient
 // prime.len + 8 bytes, reduced mod the prime: (t - 1) * (prime.len + 8).
-fn split_prime_with(secret: const u8[:], prime: const u8[:], n: i64, t: i64, rand: const u8[:], out: u8[>..]&) -> bool {
+fn shamir_split_prime_with(secret: const u8[:], prime: const u8[:], n: i64, t: i64, rand: const u8[:], out: u8[>..]&) -> bool {
     let w = prime.len;
     if !bignum_detail::shares_ok(n, t, 1 << 31) || secret.len > w || rand.len != (t - 1) * (w + 8) { return false; }
     if cmp_i64(from_bytes_be(prime), n) <= 0 { return false; }
@@ -336,16 +336,16 @@ fn split_prime_with(secret: const u8[:], prime: const u8[:], n: i64, t: i64, ran
     return true;
 }
 
-fn split_prime(secret: const u8[:], prime: const u8[:], n: i64, t: i64, out: u8[>..]&) -> bool {
+fn shamir_split_prime(secret: const u8[:], prime: const u8[:], n: i64, t: i64, out: u8[>..]&) -> bool {
     if !bignum_detail::shares_ok(n, t, 1 << 31) { return false; }
     let r = bignum_detail::coefficients((t - 1) * (prime.len + 8));
-    return split_prime_with(secret, prime, n, t, r, out);
+    return shamir_split_prime_with(secret, prime, n, t, r, out);
 }
 
 // The secret, len bytes, from the parts numbered xs (prime.len bytes
 // each, below the prime). False when the result does not fit len bytes,
 // which parts that are not the secret's (too few, or others) mostly give.
-fn join_prime(xs: const i64[:], parts: const u8[:], prime: const u8[:], len: i64, out: u8[>..]&) -> bool {
+fn shamir_join_prime(xs: const i64[:], parts: const u8[:], prime: const u8[:], len: i64, out: u8[>..]&) -> bool {
     let w = prime.len;
     if !bignum_detail::xs_ok(xs, 1 << 31) || len <= 0 || len > w || parts.len != xs.len * w { return false; }
     let pb = from_bytes_be(prime);
