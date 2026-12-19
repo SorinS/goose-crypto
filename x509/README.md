@@ -543,6 +543,151 @@ against openssl 4.1 by mail's `scripts/interop_smime.py`.
 
 SLH-DSA (RFC 9814) is not in CMS yet.
 
+## Reference
+
+What the sections above use but do not spell out: the constants, the
+limits, and the helpers the other modules (and gslib) build on.
+
+### Result codes
+
+Calls that can fail return one of these (`error_text(e)` gives the text
+shown):
+
+| Code | Text | Code | Text |
+|---|---|---|---|
+| `OK` | ok | `ERR_UNKNOWN_CRITICAL_EXTENSION` | unknown critical extension |
+| `ERR_MALFORMED` | malformed | `ERR_CHAIN_TOO_LONG` | chain too long |
+| `ERR_UNSUPPORTED_ALGORITHM` | unsupported algorithm | `ERR_NAME_CONSTRAINTS` | name not allowed by a name constraint |
+| `ERR_BAD_SIGNATURE` | bad signature | `ERR_POLICY` | no acceptable certificate policy |
+| `ERR_EXPIRED` | expired | `ERR_REVOKED` | revoked |
+| `ERR_NOT_YET_VALID` | not yet valid | `ERR_REVOCATION_UNKNOWN` | revocation status unknown |
+| `ERR_UNKNOWN_ISSUER` | unknown issuer | `ERR_SIGNING` | signing failed |
+| `ERR_NOT_CA` | issuer is not a CA | `ERR_TOO_MANY_SIGNATURES` | too many signature checks building the chain |
+| `ERR_PATH_LENGTH` | path length constraint exceeded | `ERR_CMS_NOT_RECIPIENT` | not a recipient of the message |
+| `ERR_KEY_USAGE` | key usage does not allow this | `ERR_CMS_DECRYPT` | does not decrypt |
+| `ERR_EXTENDED_KEY_USAGE` | extended key usage does not allow this | `ERR_TOO_MANY_CANDIDATES` | too many candidate issuers building the chain |
+| `ERR_HOSTNAME` | host name does not match | `ERR_BAD_PASSWORD` | wrong password (PKCS #12) |
+| | | `ERR_KEY_MISMATCH` | the key is not the certificate's |
+
+### Algorithms, keys and usages
+
+- **Signature algorithms** (`Cert.sig_alg`, `SignRequest.alg`):
+  `SIG_RSA_PKCS1`, `SIG_RSA_PSS` and `SIG_ECDSA` with a hash;
+  `SIG_ED25519`; `SIG_ED448`; `SIG_DSA` with a hash (224, 256, 384, 512);
+  `SIG_MLDSA` (the hash is the parameter set: 44, 65 or 87); `SIG_SLHDSA`
+  (bignum's SLH-DSA set, 1 to 12); `SIG_UNKNOWN` for anything else.
+  `sig_fits_key(kind, alg, h)` says whether a key can sign that way.
+- **Key types** (`PrivateKey.kind`, `Cert.key_type`): `KEY_RSA`;
+  `KEY_EC_P224`, `KEY_EC_P256`, `KEY_EC_P384`, `KEY_EC_P521`,
+  `KEY_EC_BP256`, `KEY_EC_BP384`, `KEY_EC_BP512` and `KEY_EC_SECP256K1`;
+  `KEY_ED25519`, `KEY_ED448`, and `KEY_X448` (key agreement only);
+  `KEY_DSA`; `KEY_MLDSA44`, `KEY_MLDSA65`, `KEY_MLDSA87`; the twelve
+  SLH-DSA sets `KEY_SLHDSA_SHA2_128S` … `KEY_SLHDSA_SHAKE_256F` (`S` small,
+  `F` fast: `KEY_SLHDSA_SHA2_128F`, `KEY_SLHDSA_SHA2_192S`,
+  `KEY_SLHDSA_SHA2_192F`, `KEY_SLHDSA_SHA2_256S`, `KEY_SLHDSA_SHA2_256F`,
+  `KEY_SLHDSA_SHAKE_128S`, `KEY_SLHDSA_SHAKE_128F`,
+  `KEY_SLHDSA_SHAKE_192S`, `KEY_SLHDSA_SHAKE_192F`,
+  `KEY_SLHDSA_SHAKE_256S`); `KEY_MLKEM512`, `KEY_MLKEM768`,
+  `KEY_MLKEM1024` (encryption only); `KEY_UNKNOWN`. `is_mldsa(kind)`,
+  `mldsa_set(kind)` and `mldsa_kind(set)` map ML-DSA types and sets;
+  `curve_of_key(kind)` gives bignum's curve of an EC type and
+  `curve_oid(kind)` its named-curve OID; `mldsa_oid(set)` and
+  `hash_oid(h)` give those algorithms' OIDs.
+- **Key usage** (masks): `KU_DIGITAL_SIGNATURE`, `KU_NON_REPUDIATION`,
+  `KU_KEY_ENCIPHERMENT`, `KU_DATA_ENCIPHERMENT`, `KU_KEY_AGREEMENT`,
+  `KU_KEY_CERT_SIGN`, `KU_CRL_SIGN`. **Extended key usage** (masks):
+  `EKU_ANY`, `EKU_SERVER_AUTH`, `EKU_CLIENT_AUTH`, `EKU_CODE_SIGNING`,
+  `EKU_EMAIL_PROTECTION`, `EKU_TIME_STAMPING`, `EKU_OCSP_SIGNING`, and
+  `EKU_OTHER` for a purpose without a bit.
+- **TLS SignatureSchemes** (RFC 8446's numbers, which tls and
+  `verify_scheme` speak): `SCHEME_RSA_PKCS1_SHA256`, `SCHEME_RSA_PKCS1_SHA384`,
+  `SCHEME_RSA_PKCS1_SHA512`, `SCHEME_RSA_PSS_RSAE_SHA256`,
+  `SCHEME_RSA_PSS_RSAE_SHA384`, `SCHEME_RSA_PSS_RSAE_SHA512`,
+  `SCHEME_ECDSA_SECP256R1_SHA256`, `SCHEME_ECDSA_SECP384R1_SHA384`,
+  `SCHEME_ECDSA_SECP521R1_SHA512`, `SCHEME_ECDSA_BRAINPOOLP256R1TLS13_SHA256`,
+  `SCHEME_ECDSA_BRAINPOOLP384R1TLS13_SHA384`,
+  `SCHEME_ECDSA_BRAINPOOLP512R1TLS13_SHA512`, `SCHEME_ED25519`,
+  `SCHEME_ED448`, `SCHEME_MLDSA44`, `SCHEME_MLDSA65`, `SCHEME_MLDSA87`
+  (`mldsa_scheme(set)` picks one).
+- **Name types** (GeneralName tags, as name constraints compare them):
+  `GN_OTHER`, `GN_EMAIL`, `GN_DNS`, `GN_DIRECTORY`, `GN_URI`, `GN_IP`.
+
+### Revocation and OCSP
+
+- **CRL reasons** (RFC 5280's CRLReason): `REASON_UNSPECIFIED`,
+  `REASON_KEY_COMPROMISE`, `REASON_CA_COMPROMISE`,
+  `REASON_AFFILIATION_CHANGED`, `REASON_SUPERSEDED`,
+  `REASON_CESSATION_OF_OPERATION`, `REASON_CERTIFICATE_HOLD`,
+  `REASON_REMOVE_FROM_CRL`, `REASON_PRIVILEGE_WITHDRAWN`,
+  `REASON_AA_COMPROMISE`. A `Revoked` (serial magnitude, time, reason, -1
+  for none) is one entry for `create_crl`; `crl_covers(crl, c)` says
+  whether a CRL's scope covers a certificate.
+- **OCSP**: a certificate's status is `OCSP_STATUS_GOOD`,
+  `OCSP_STATUS_REVOKED` or `OCSP_STATUS_UNKNOWN`; a response's status is
+  `OCSP_RESP_SUCCESS`, `OCSP_RESP_MALFORMED_REQUEST`,
+  `OCSP_RESP_INTERNAL_ERROR`, `OCSP_RESP_TRY_LATER`,
+  `OCSP_RESP_SIG_REQUIRED` or `OCSP_RESP_UNAUTHORIZED`. `OcspCertId` is a
+  CertID (hash, issuer name and key hashes, serial magnitude),
+  `OcspResponse` a parsed response, and `OcspTemplate` what
+  `ocsp_create_response` writes (`ocsp_template(status, serial,
+  this_update)` fills one, every field defaulted). Below
+  `ocsp_check_response`: `ocsp_responder_cert(r)` parses the responder
+  certificate a response carries, `ocsp_signed_by(r, cert)` checks the
+  response's signature with cert's key, and `ocsp_names(r, cert)` whether
+  its ResponderID names cert.
+
+### CMS pieces
+
+`CMS_CIPHER_AES128_CBC`, `CMS_CIPHER_AES256_CBC`, `CMS_CIPHER_AES128_GCM`
+and `CMS_CIPHER_AES256_GCM` encrypt; `CMS_CIPHER_AES192_CBC`,
+`CMS_CIPHER_AES192_GCM` and `CMS_CIPHER_DES_CBC` are read only, and
+`CMS_CIPHER_DES3_CBC` is for SCEP servers without AES (`cms_cipher_gcm(c)`
+says which are GCM). The SHAKE digests are `CMS_SHAKE128`, `CMS_SHAKE256`
+and `CMS_SHAKE256_LEN` (id-shake256-len, Ed448's); `cms_digest_of(der, t)`
+reads a digest AlgorithmIdentifier as one of the hash numbers. For callers
+that build their own structures: `cms_set_of(out, elems)` sorts elements
+into a DER SET OF, `cms_attr(out, oid, value)` writes an Attribute, and
+`put_ext(out, oid, critical, value)` an Extension (each false, writing
+nothing, on input that is not what it says).
+
+### OIDs
+
+As dotted text: `OID_ANY_POLICY`; CMS's `OID_CMS_DATA`,
+`OID_CMS_SIGNED_DATA`, `OID_CMS_ENVELOPED_DATA`,
+`OID_CMS_AUTH_ENVELOPED_DATA`, `OID_CMS_CONTENT_TYPE`,
+`OID_CMS_MESSAGE_DIGEST`, `OID_CMS_SIGNING_TIME`, `OID_SMIME_CAPABILITIES`
+and `OID_ORI_KEM`; algorithms `OID_RSA_ENCRYPTION`, `OID_RSAES_OAEP`,
+`OID_MGF1`, `OID_P_SPECIFIED`, `OID_EC_PUBLIC_KEY`, `OID_ED25519`,
+`OID_ED448`, `OID_X448`, `OID_SHAKE128`, `OID_SHAKE256`,
+`OID_SHAKE256_LEN`, `OID_HKDF_SHA256`, `OID_HKDF_SHA384`,
+`OID_HKDF_SHA512`, and the ECDH KDFs `OID_ECDH_SHA1KDF`,
+`OID_ECDH_SHA256KDF`, `OID_ECDH_SHA384KDF`, `OID_ECDH_SHA512KDF`,
+`OID_ECDH_HKDF_SHA256`, `OID_ECDH_HKDF_SHA384`, `OID_ECDH_HKDF_SHA512`;
+`OID_OCSP_BASIC`; PKCS #12's `OID_PKCS7_DATA`, `OID_PKCS7_ENCRYPTED`,
+`OID_KEY_BAG`, `OID_SHROUDED_KEY_BAG`, `OID_CERT_BAG` and `OID_X509_CERT`.
+
+### Limits
+
+What a peer's certificates may make path validation do before it gives
+up: `MAX_DEPTH` (8 intermediates between a leaf and its root), `MAX_SIGNATURE_CHECKS`
+(100, as Go's), `MAX_ISSUERS_PER_NAME` (32 intermediates of one name) and
+`MAX_CANDIDATE_VISITS` (1,000 candidates in all), `MAX_POLICIES` (64 per
+certificate) and `MAX_POLICY_NODES` (1,000 in the policy tree).
+
+### Helpers
+
+- `empty_cert()`, `empty_key()`, `empty_crl()` and
+  `ocsp_empty_response()`: the empty values failed calls hand back.
+- `spki_of(der, t)` reads a SubjectPublicKeyInfo's key type and key,
+  `key_bytes(der, t)` a BIT STRING's bytes, `public_key_bytes(k)` a key's
+  subjectPublicKey contents, `rsa_key_of(kb)` an RSAPublicKey as bignum's,
+  `rsa_public_key(c)` a certificate's RSA key (for TLS 1.2's RSA key
+  exchange), and `dsa_private(k, p, q, g, x, y)` makes a DSA key.
+- `self_issued(c)`, `check_common(c, now)` (dates and extensions, as any
+  certificate on a path is checked), `check_name_constraints(ca, c)`,
+  `cert_policies(c)`, `check_policies(certs, n, opts)` and `pool_of(list)`
+  are the steps `verify` is made of. `Csr` is what `parse_csr` reads.
+
 ## Examples
 
 In `examples/x509/`, run from the repository's top as `goose examples/x509/<name>.goose`
@@ -745,3 +890,25 @@ its arguments.
   and every subject must read exactly as openssl prints it. Every
   self-signature in a supported algorithm must verify (87 of them); the
   SHA-1 ones must be refused.
+
+<!-- api-index -->
+
+## API index
+
+Every public name of `x509`, by module: what this README describes and 1.0
+keeps. (Generated from the sources by `scripts/api_index.py`.)
+
+- **`crypto.x509`**: types `Cert` `Options`; constants `OK` `ERR_MALFORMED` `ERR_UNSUPPORTED_ALGORITHM` `ERR_BAD_SIGNATURE` `ERR_EXPIRED` `ERR_NOT_YET_VALID` `ERR_UNKNOWN_ISSUER` `ERR_NOT_CA` `ERR_PATH_LENGTH` `ERR_KEY_USAGE` `ERR_EXTENDED_KEY_USAGE` `ERR_HOSTNAME` `ERR_UNKNOWN_CRITICAL_EXTENSION` `ERR_CHAIN_TOO_LONG` `ERR_NAME_CONSTRAINTS` `ERR_POLICY` `ERR_REVOKED` `ERR_REVOCATION_UNKNOWN` `ERR_SIGNING` `ERR_TOO_MANY_SIGNATURES` `ERR_CMS_NOT_RECIPIENT` `ERR_CMS_DECRYPT` `ERR_TOO_MANY_CANDIDATES` `ERR_BAD_PASSWORD` `ERR_KEY_MISMATCH` `SIG_UNKNOWN` `SIG_RSA_PKCS1` `SIG_RSA_PSS` `SIG_ECDSA` `SIG_ED25519` `SIG_MLDSA` `SIG_DSA` `SIG_SLHDSA` `SIG_ED448` `KEY_UNKNOWN` `KEY_RSA` `KEY_EC_P256` `KEY_EC_P384` `KEY_ED25519` `KEY_EC_P521` `KEY_EC_P224` `KEY_MLDSA44` `KEY_MLDSA65` `KEY_MLDSA87` `KEY_DSA` `KEY_SLHDSA_SHA2_128S` `KEY_SLHDSA_SHA2_128F` `KEY_SLHDSA_SHA2_192S` `KEY_SLHDSA_SHA2_192F` `KEY_SLHDSA_SHA2_256S` `KEY_SLHDSA_SHA2_256F` `KEY_SLHDSA_SHAKE_128S` `KEY_SLHDSA_SHAKE_128F` `KEY_SLHDSA_SHAKE_192S` `KEY_SLHDSA_SHAKE_192F` `KEY_SLHDSA_SHAKE_256S` `KEY_SLHDSA_SHAKE_256F` `KEY_MLKEM512` `KEY_MLKEM768` `KEY_MLKEM1024` `KEY_EC_BP256` `KEY_EC_BP384` `KEY_EC_BP512` `KEY_ED448` `KEY_X448` `KEY_EC_SECP256K1` `KU_DIGITAL_SIGNATURE` `KU_NON_REPUDIATION` `KU_KEY_ENCIPHERMENT` `KU_DATA_ENCIPHERMENT` `KU_KEY_AGREEMENT` `KU_KEY_CERT_SIGN` `KU_CRL_SIGN` `EKU_ANY` `EKU_SERVER_AUTH` `EKU_CLIENT_AUTH` `EKU_CODE_SIGNING` `EKU_EMAIL_PROTECTION` `EKU_TIME_STAMPING` `EKU_OCSP_SIGNING` `EKU_OTHER` `OID_ANY_POLICY` `MAX_POLICIES` `SCHEME_RSA_PKCS1_SHA256` `SCHEME_RSA_PKCS1_SHA384` `SCHEME_RSA_PKCS1_SHA512` `SCHEME_ECDSA_SECP256R1_SHA256` `SCHEME_ECDSA_SECP384R1_SHA384` `SCHEME_ECDSA_SECP521R1_SHA512` `SCHEME_RSA_PSS_RSAE_SHA256` `SCHEME_RSA_PSS_RSAE_SHA384` `SCHEME_RSA_PSS_RSAE_SHA512` `SCHEME_ED25519` `SCHEME_ED448` `SCHEME_ECDSA_BRAINPOOLP256R1TLS13_SHA256` `SCHEME_ECDSA_BRAINPOOLP384R1TLS13_SHA384` `SCHEME_ECDSA_BRAINPOOLP512R1TLS13_SHA512` `SCHEME_MLDSA44` `SCHEME_MLDSA65` `SCHEME_MLDSA87` `CRL_NONE` `CRL_LEAF` `CRL_ALL`; `error_text` `empty_cert` `is_mldsa` `mldsa_set` `mldsa_kind` `is_slhdsa` `slhdsa_set` `slhdsa_kind` `is_ec` `is_brainpool` `curve_of_key` `spki_of` `key_bytes` `crl_urls` `parse` `parse_pem` `name_text` `name_values` `subject_text` `issuer_text` `serial_hex` `serial_bytes` `self_issued` `dns_names` `ip_addresses` `matches_host` `rsa_key_of` `rsa_public_key` `verify` `verify_digest` `check_signature` `mldsa_scheme` `verify_scheme` `options`
+- **`crypto.x509.cms`**: types `CmsSignOptions` `SignedData`; constants `OID_CMS_DATA` `OID_CMS_SIGNED_DATA` `OID_CMS_CONTENT_TYPE` `OID_CMS_MESSAGE_DIGEST` `OID_RSA_ENCRYPTION` `OID_CMS_SIGNING_TIME` `OID_SMIME_CAPABILITIES` `OID_ED25519` `OID_SHAKE128` `OID_SHAKE256` `OID_SHAKE256_LEN` `OID_ED448` `CMS_SHAKE128` `CMS_SHAKE256` `CMS_SHAKE256_LEN`; `cms_set_of` `cms_digest_of` `cms_attr` `cms_sign` `cms_unsigned` `cms_parse_signed` `cms_certs` `cms_content` `cms_signed` `cms_verify` `cms_verify_with_certs` `cms_verify_detached` `cms_signing_time` `cms_parse_signed_ber` `cms_der` `cms_signed_attr` `cms_certs_only` `cms_crls`
+- **`crypto.x509.cms_env`**: types `CmsEncryptOptions`; constants `OID_CMS_ENVELOPED_DATA` `OID_CMS_AUTH_ENVELOPED_DATA` `OID_RSAES_OAEP` `OID_MGF1` `OID_P_SPECIFIED` `OID_EC_PUBLIC_KEY` `OID_ECDH_SHA1KDF` `OID_ECDH_SHA256KDF` `OID_ECDH_SHA384KDF` `OID_ECDH_SHA512KDF` `OID_ORI_KEM` `OID_HKDF_SHA256` `OID_HKDF_SHA384` `OID_HKDF_SHA512` `OID_X448` `OID_ECDH_HKDF_SHA256` `OID_ECDH_HKDF_SHA384` `OID_ECDH_HKDF_SHA512` `CMS_CIPHER_AES128_CBC` `CMS_CIPHER_AES192_CBC` `CMS_CIPHER_AES256_CBC` `CMS_CIPHER_AES128_GCM` `CMS_CIPHER_AES192_GCM` `CMS_CIPHER_AES256_GCM` `CMS_CIPHER_DES3_CBC` `CMS_CIPHER_DES_CBC`; `cms_cipher_gcm` `cms_content_type` `cms_encrypt` `cms_decrypt` `cms_decrypt_legacy`
+- **`crypto.x509.constraints`**: constants `GN_OTHER` `GN_EMAIL` `GN_DNS` `GN_DIRECTORY` `GN_URI` `GN_IP`; `check_name_constraints`
+- **`crypto.x509.create`**: types `Template` `Csr` `Revoked`; `name_der` `add_dns` `add_email` `add_uri` `add_ip` `add_dirname` `template` `put_ext` `create_certificate` `create_csr` `parse_csr` `csr_attribute` `check_csr` `csr_dns_names` `create_crl`
+- **`crypto.x509.crl`**: types `Crl`; constants `REASON_UNSPECIFIED` `REASON_KEY_COMPROMISE` `REASON_CA_COMPROMISE` `REASON_AFFILIATION_CHANGED` `REASON_SUPERSEDED` `REASON_CESSATION_OF_OPERATION` `REASON_CERTIFICATE_HOLD` `REASON_REMOVE_FROM_CRL` `REASON_PRIVILEGE_WITHDRAWN` `REASON_AA_COMPROMISE`; `empty_crl` `parse_crl` `crl_covers` `check_crl` `crl_lookup` `revocation_status`
+- **`crypto.x509.keys`**: types `PrivateKey` `SignRequest`; `empty_key` `curve_oid` `generate_key` `dsa_private` `parse_private_key` `parse_private_key_pem` `public_key_bytes` `mldsa_oid` `marshal_public_key` `marshal_pkcs1` `marshal_sec1` `marshal_pkcs8` `default_sig` `hash_oid` `sig_alg_id` `sig_fits_key` `sign` `sign_digest` `signs_message` `data_to_sign` `sign_data` `is_external` `external_key`
+- **`crypto.x509.ocsp`**: types `OcspCertId` `OcspResponse` `OcspTemplate`; constants `OCSP_STATUS_GOOD` `OCSP_STATUS_REVOKED` `OCSP_STATUS_UNKNOWN` `OCSP_RESP_SUCCESS` `OCSP_RESP_MALFORMED_REQUEST` `OCSP_RESP_INTERNAL_ERROR` `OCSP_RESP_TRY_LATER` `OCSP_RESP_SIG_REQUIRED` `OCSP_RESP_UNAUTHORIZED` `OID_OCSP_BASIC`; `ocsp_create_request` `ocsp_parse_request` `ocsp_empty_response` `ocsp_parse_response` `ocsp_responder_cert` `ocsp_signed_by` `ocsp_names` `ocsp_check_response` `ocsp_template` `ocsp_create_response` `ocsp_error_response`
+- **`crypto.x509.pkcs12`**: constants `OID_PKCS7_DATA` `OID_PKCS7_ENCRYPTED` `OID_KEY_BAG` `OID_SHROUDED_KEY_BAG` `OID_CERT_BAG` `OID_X509_CERT`; `pkcs12_decode` `pkcs12_encode`
+- **`crypto.x509.policy`**: constants `MAX_POLICY_NODES`; `cert_policies` `check_policies`
+- **`crypto.x509.pool`**: types `CertPool`; `new_pool` `pool_len` `pool_der` `pool_cert` `pool_contains` `pool_add_cert` `pool_add` `pool_add_concatenated` `pool_of` `pool_concatenated` `pool_add_pem` `pool_add_file` `pool_add_dir` `pool_issuers` `load_system_roots` `system_roots`
+- **`crypto.x509.verify`**: constants `MAX_DEPTH` `MAX_SIGNATURE_CHECKS` `MAX_ISSUERS_PER_NAME` `MAX_CANDIDATE_VISITS`; `check_common` `verify_chain` `verify_chain_with` `verify_with_roots` `verify_with_system_roots` `verify_client_with_roots` `verify_client_with_system_roots` `verify_pools`
+
+<!-- /api-index -->
