@@ -107,7 +107,7 @@ fn main() {
         save(dir, str(names[i], ".key"), "PRIVATE KEY", x509::marshal_pkcs8(lk));
         if i == 0 {
             let c, e = x509::parse(leaf);
-            revoked_serial.append(c.der[c.serial.off..c.serial.end]);
+            revoked_serial.append(x509::serial_bytes(c));
         }
     }
     // A P-224 intermediate, and a leaf it signs.

@@ -431,7 +431,7 @@ fn made_here() {
 // An OCSP response for c signed by its issuer's key, which must check,
 // and changed must not.
 fn ocsp_checks(label: const u8[:], c: const x509::Cert&, issuer: const x509::Cert&, key: const x509::PrivateKey&) {
-    let serial = c.der[c.serial.off..c.serial.end];
+    let serial = x509::serial_bytes(c);
     let t = x509::ocsp_template(x509::OCSP_STATUS_GOOD, serial, NOW - 60);
     let der, e = x509::ocsp_create_response(issuer, issuer, key, t, NOW, false);
     check(str(label, " made"), e == x509::OK);

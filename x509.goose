@@ -833,6 +833,18 @@ fn serial_hex(c: const Cert&) -> u8[>..] {
     return out;
 }
 
+// The serial number's big-endian magnitude, the INTEGER's content without
+// its sign octet: the form Template.serial, Revoked.serial and OCSP's
+// serials take.
+fn serial_bytes(c: const Cert&) -> u8[>..] {
+    var out: u8[>..] = [];
+    let d = c.der[..];
+    var from = c.serial.off;
+    if c.serial.end - from > 1 && d[from] == 0 { from++; }
+    out.append(d[from..c.serial.end]);
+    return out;
+}
+
 // Whether c was issued by a certificate with this subject (DER equality,
 // which is what CAs produce and what most validators compare).
 fn x509_detail::issued_by(c: const x509::Cert&, issuer: const x509::Cert&) -> bool {

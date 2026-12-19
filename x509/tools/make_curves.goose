@@ -62,7 +62,7 @@ fn serial_of(der: const u8[:]) -> u8[>..] {
     let c, e = x509::parse(der);
     assert(e == x509::OK);
     var s: u8[>..] = [];
-    s.append(c.der[c.serial.off..c.serial.end]);
+    s.append(x509::serial_bytes(c));
     return s;
 }
 

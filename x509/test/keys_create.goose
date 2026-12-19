@@ -421,7 +421,7 @@ fn main() {
     let rl, erl = x509::parse(lf);
     var entries: x509::Revoked[>..] = [];
     var serial:  u8[..20]           = [];
-    serial.append(rl.der[rl.serial.off..rl.serial.end]);
+    serial.append(x509::serial_bytes(rl));
     entries.push(x509::Revoked { serial: serial, time: NOW - 100, reason: x509::REASON_KEY_COMPROMISE });
     let issuer_c13, issuer_c13_e = x509::parse(inter);
     let crl, ecrl = x509::create_crl(issuer_c13, int_key, entries, NOW - 3600, NOW + 86400, 7);
@@ -453,7 +453,7 @@ fn main() {
     let pcert, epc2 = x509::parse(pleaf);
     var pentries: x509::Revoked[>..] = [];
     var pserial:  u8[..20]           = [];
-    pserial.append(pcert.der[pcert.serial.off..pcert.serial.end]);
+    pserial.append(x509::serial_bytes(pcert));
     pentries.push(x509::Revoked { serial: pserial, time: NOW - 100, reason: -1 });
     let issuer_c16, issuer_c16_e = x509::parse(inter);
     let base_b, eb1 = x509::create_crl(issuer_c16, int_key, pentries, NOW - 3600, NOW + 86400, 8);

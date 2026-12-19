@@ -35,7 +35,7 @@ let OID_OCSP_BASIC: const u8[:] = "1.3.6.1.5.5.7.48.1.1";
 
 // One certificate's CertID: the hash (a bignum.hmac id: SHA-1, -256,
 // -384 or -512), the hashes of its issuer's name and key, its serial
-// number (INTEGER content).
+// number (the magnitude, as serial_bytes gives it).
 struct OcspCertId { hash: i64, name_hash: u8[..64], key_hash: u8[..64], serial: u8[..64] }
 
 // A parsed response. Times are seconds since 1970; next_update and
@@ -71,7 +71,7 @@ fn x509_detail::ocsp_cert_id(c: const x509::Cert&, issuer: const x509::Cert&, h:
     id.name_hash.append(bignum::hash_bits(h, d[issuer.subject.start..issuer.subject.end]));
     let kb, ok = x509::key_bytes(d, issuer.key);
     id.key_hash.append(bignum::hash_bits(h, kb));
-    id.serial.append(c.der[c.serial.off..c.serial.end]);
+    id.serial.append(x509::serial_bytes(c));
     return id;
 }
 
@@ -83,7 +83,7 @@ fn x509_detail::ocsp_put_cert_id(out: u8[>..]&, id: const x509::OcspCertId&) {
     asn1::put(body, asn1::SEQUENCE, alg);
     asn1::put_octets(body, id.name_hash);
     asn1::put_octets(body, id.key_hash);
-    asn1::put(body, asn1::INTEGER, id.serial);
+    asn1::put_uint(body, id.serial);
     asn1::put(out, asn1::SEQUENCE, body);
 }
 
@@ -97,7 +97,9 @@ fn x509_detail::ocsp_read_cert_id(d: const u8[:], t: asn1::Tlv) -> x509::OcspCer
     id.hash = ocsp_hash_of(d, fs[0]);
     let n = d[fs[1].off..fs[1].end];
     let k = d[fs[2].off..fs[2].end];
-    let s = d[fs[3].off..fs[3].end];
+    var so = fs[3].off;
+    if fs[3].end - so > 1 && d[so] == 0 { so++; }       // the sign octet: a serial is its magnitude
+    let s = d[so..fs[3].end];
     if id.hash == 0 || n.len > 64 || k.len > 64 || s.len > 64 { return id, false; }
     id.name_hash.append(n);
     id.key_hash.append(k);
@@ -241,8 +243,8 @@ fn x509_detail::ocsp_read_single(r: x509::OcspResponse&, d: const u8[:], t: asn1
 }
 
 // ParseResponse: the response's structure, and its answer for the
-// certificate with the serial number (INTEGER content) given, or with no
-// serial its only answer. No signature or time is checked here (see
+// certificate with the serial number given (its magnitude, as serial_bytes
+// gives it; leading zeros are ignored), or with no serial its only answer. No signature or time is checked here (see
 // ocsp_check_response). OK and the response, or ERR_MALFORMED, or
 // ERR_UNKNOWN_CRITICAL_EXTENSION for a critical response or single
 // extension (none is implemented); an unsuccessful status parses with OK
@@ -312,10 +314,13 @@ fn ocsp_parse_response(der: const u8[:], serial: const u8[:] = "") -> OcspRespon
     }
     if i != fs.len { return r, ERR_MALFORMED; }
     if serial.len == 0 && singles.len != 1 { return r, ERR_MALFORMED; }
+    var z = 0;
+    while z < serial.len - 1 && serial[z] == 0 { z++; }
+    let want = serial[z..];
     for s in singles {
         let e = x509_detail::ocsp_read_single(r, d, s);
         if e != OK { return r, e; }
-        if serial.len == 0 || r.id.serial == serial { return r, OK; }
+        if serial.len == 0 || r.id.serial == want { return r, OK; }
     }
     return r, ERR_REVOCATION_UNKNOWN;                       // no answer for that certificate
 }
@@ -389,7 +394,7 @@ fn ocsp_check_response(r: const OcspResponse&, c: const Cert&, issuer: const Cer
 }
 
 // What a response says, for ocsp_create_response: status, the
-// certificate's serial (INTEGER content), times (next_update -1: none),
+// certificate's serial (its magnitude, as serial_bytes gives it), times (next_update -1: none),
 // the revocation time and reason (-1: none), the CertID hash, and the
 // signature algorithm and hash (0: the key's default).
 struct OcspTemplate {

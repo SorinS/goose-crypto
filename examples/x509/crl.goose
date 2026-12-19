@@ -50,7 +50,7 @@ fn main() {
     // in CRL number 1, valid for a week.
     var entries: x509::Revoked[>..] = [];
     var serial:  u8[..20]           = [];
-    serial.append(lc.der[lc.serial.off..lc.serial.end]);
+    serial.append(x509::serial_bytes(lc));
     entries.push(x509::Revoked { serial: serial, time: now - 3600, reason: x509::REASON_KEY_COMPROMISE });
     let crl, ec = x509::create_crl(cac, ca_key, entries, now - 60, now + 7 * DAY, 1);
     guard ec == x509::OK else { fail("create_crl", ec); }

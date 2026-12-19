@@ -78,7 +78,7 @@ fn responder_cert(ca: const x509::Cert&, ca_key: const x509::PrivateKey&, not_be
 // that responder, fresh at `now`.
 fn delegated_result(ca: const x509::Cert&, leaf: const x509::Cert&, rc: const x509::Cert&,
                     rk: const x509::PrivateKey&, now: i64) -> i64 {
-    var t = x509::ocsp_template(x509::OCSP_STATUS_GOOD, leaf.der[leaf.serial.off..leaf.serial.end], now);
+    var t = x509::ocsp_template(x509::OCSP_STATUS_GOOD, x509::serial_bytes(leaf), now);
     t.next_update = now + 86400;
     let der, e = x509::ocsp_create_response(ca, rc, rk, t, now, true);
     assert(e == x509::OK);
@@ -103,7 +103,7 @@ fn delegated_validity(ca: const x509::Cert&, now: i64) {
     let ru, ruk = responder_cert(ca, ca_key, now - 86400, now + 86400, x509::KU_KEY_ENCIPHERMENT);
     check("responder without digitalSignature", delegated_result(ca, leaf, ru, ruk, now) == x509::ERR_KEY_USAGE);
     // Signed by the CA itself, but naming another responder: refused.
-    var t = x509::ocsp_template(x509::OCSP_STATUS_GOOD, leaf.der[leaf.serial.off..leaf.serial.end], now);
+    var t = x509::ocsp_template(x509::OCSP_STATUS_GOOD, x509::serial_bytes(leaf), now);
     t.next_update = now + 86400;
     let der, e = x509::ocsp_create_response(ca, rc, ca_key, t, now, false);
     let r, er = x509::ocsp_parse_response(der);
@@ -181,7 +181,7 @@ fn critical_extensions(ca: const x509::Cert&, now: i64) {
     let ca_key, okk_e = x509::parse_private_key(field("key", "ca"));
     let okk = okk_e == x509::OK;
     let leaf = load("leaf");
-    var t = x509::ocsp_template(x509::OCSP_STATUS_GOOD, leaf.der[leaf.serial.off..leaf.serial.end], now);
+    var t = x509::ocsp_template(x509::OCSP_STATUS_GOOD, x509::serial_bytes(leaf), now);
     let der, e = x509::ocsp_create_response(ca, ca, ca_key, t, now, false);
     check("response for extensions", okk && e == x509::OK);
     for single in [false, true] {
@@ -221,7 +221,7 @@ fn main() {
                   r.revoked_at == num(w[8]) && r.reason == num(w[9]) && r.has_cert == (w[10] == "true") &&
                   r.produced_at == num(w[11]));
             // By serial: this certificate's answer, and none for another.
-            let rs, es = x509::ocsp_parse_response(der, about.der[about.serial.off..about.serial.end]);
+            let rs, es = x509::ocsp_parse_response(der, x509::serial_bytes(about));
             check("by serial", es == x509::OK && rs.status == status);
             let rn, en = x509::ocsp_parse_response(der, "\x01");
             check("other serial", en == x509::ERR_REVOCATION_UNKNOWN);
@@ -253,7 +253,7 @@ fn main() {
                 let responder = load(signer);
                 let key, okk_e = x509::parse_private_key(field("key", signer));
                 let okk = okk_e == x509::OK;
-                var t = x509::ocsp_template(status, about.der[about.serial.off..about.serial.end], num(w[6]));
+                var t = x509::ocsp_template(status, x509::serial_bytes(about), num(w[6]));
                 t.hash = num(w[5]);
                 t.next_update = num(w[7]);
                 t.revoked_at = num(w[8]);

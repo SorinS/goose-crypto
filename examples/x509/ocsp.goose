@@ -76,7 +76,7 @@ fn main() {
     let ca, e0 = x509::parse(ca_der);
     let good, e1 = x509::parse(issue("CN=good.example.com", x509::EKU_SERVER_AUTH, ca, ca_key, now));
     let lost, e2 = x509::parse(issue("CN=lost.example.com", x509::EKU_SERVER_AUTH, ca, ca_key, now));
-    let lost_serial = lost.der[lost.serial.off..lost.serial.end];
+    let lost_serial = x509::serial_bytes(lost);
 
     // The client: a request per certificate (SHA-1 CertID, as most
     // responders expect), sent by HTTP POST in real life.

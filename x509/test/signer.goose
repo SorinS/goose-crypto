@@ -80,7 +80,7 @@ fn ca_held_elsewhere(kind: i64) {
     // A CRL revoking it.
     var entries: x509::Revoked[>..] = [];
     var serial: u8[..20] = [];
-    serial.append(lc.der[lc.serial.off..lc.serial.end]);
+    serial.append(x509::serial_bytes(lc));
     entries.push(x509::Revoked { serial: serial, time: NOW - 100, reason: x509::REASON_KEY_COMPROMISE });
     let issuer_c2, issuer_c2_e = x509::parse(root);
     let crl, ecrl = x509::create_crl(issuer_c2, ext, entries, NOW - 3600, NOW + 86400, 3, tpm);
@@ -90,7 +90,7 @@ fn ca_held_elsewhere(kind: i64) {
           && x509::check_crl(pc, rc, NOW) == x509::OK && calls == 3);
 
     // An OCSP response by the CA itself.
-    var t = x509::ocsp_template(x509::OCSP_STATUS_GOOD, lc.der[lc.serial.off..lc.serial.end], NOW);
+    var t = x509::ocsp_template(x509::OCSP_STATUS_GOOD, x509::serial_bytes(lc), NOW);
     t.next_update = NOW + 86400;
     let ocsp, eo = x509::ocsp_create_response(rc, rc, ext, t, NOW, false, tpm);
     let resp, ero = x509::ocsp_parse_response(ocsp);

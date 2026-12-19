@@ -17,7 +17,7 @@ CertificateVerify signatures.
 | `x509.keys` | `PrivateKey`, key generation, PKCS #8 / SEC 1 / PKCS #1 / SPKI parsing and marshalling (brainpool, Ed448, X448, ML-DSA, SLH-DSA, ML-KEM and DSA included), signing |
 | `x509.ocsp` | OCSP (RFC 6960): `ocsp_create_request`, `ocsp_parse_request`, `ocsp_parse_response`, `ocsp_check_response`, `ocsp_create_response`, `ocsp_error_response` |
 | `x509.pkcs12` | `pkcs12_decode`: PKCS #12 files to their key and certificates; `pkcs12_encode`: a key and certificates to one |
-| `x509.cms` | CMS SignedData (RFC 5652) with one signer: `cms_sign`, `cms_sign_with` (id-data, detached, signingTime, smimeCapabilities, key identifier, Ed25519, Ed448), `cms_unsigned`, `cms_parse_signed`, `cms_parse_signed_ber`, `cms_verify`, `cms_verify_detached`, `cms_signing_time`, `cms_content`, `cms_certs`, `cms_der` (BER to DER); ML-DSA signers (RFC 9882) and SHAKE digests; PKINIT's carrier and S/MIME's |
+| `x509.cms` | CMS SignedData (RFC 5652) with one signer: `cms_sign` (options: id-data, detached, signingTime, smimeCapabilities, key identifier; Ed25519, Ed448), `cms_unsigned`, `cms_parse_signed`, `cms_parse_signed_ber`, `cms_verify`, `cms_verify_detached`, `cms_signing_time`, `cms_content`, `cms_certs`, `cms_der` (BER to DER); ML-DSA signers (RFC 9882) and SHAKE digests; PKINIT's carrier and S/MIME's |
 | `x509.cms_env` | CMS EnvelopedData and AuthEnvelopedData (RFC 5652 §6, RFC 5083/5084): `cms_encrypt`, `cms_decrypt`, `cms_content_type`; RSA-OAEP and PKCS #1 v1.5 key transport, ECDH key agreement (RFC 5753; NIST and brainpool curves), X448 key agreement (RFC 8418), ML-KEM recipients (KEMRecipientInfo, RFC 9629 and RFC 9936), AES-CBC and AES-GCM |
 | `x509.create` | `Template`, `create_certificate`, `name_der`, SAN and name-constraint builders, `create_csr`, `parse_csr`, `check_csr`, `create_crl` | It builds on
 [asn1](../asn1) for DER and [bignum](../bignum) for the
@@ -356,11 +356,11 @@ var t, ok = x509::template("CN=www.example.com,O=Example", now, now + 90 * 86400
 t.key_usage = x509::KU_DIGITAL_SIGNATURE;
 t.ext_key_usage = x509::EKU_SERVER_AUTH;
 x509::add_dns(t.san, "www.example.com");
-let der, err = x509::create_certificate(t, x509::marshal_public_key(key), ca_der, ca_key);
+let der, err = x509::create_certificate(t, x509::marshal_public_key(key), ca, ca_key);   // ca: the issuer's Cert
 ```
 
 - **Fields.** A `Template` holds:
-  - serial (random when empty), validity, and the subject as Name DER;
+  - serial (its magnitude; random when empty), validity, and the subject as Name DER;
   - basic constraints with path length, and key usage and extended key
     usage masks;
   - SAN, permitted and excluded subtrees, policies, CRL URLs;
@@ -390,8 +390,9 @@ let der, err = x509::create_certificate(t, x509::marshal_public_key(key), ca_der
 `ocsp.CreateRequest` makes (one CertID, SHA-1 by default, or SHA-256, -384,
 -512), and `ocsp_parse_request` reads its first CertID back.
 `ocsp_parse_response(der, serial = "")` reads a response's structure and
-its answer for that serial (or its only answer), without checking it;
-`ocsp_check_response(r, cert, issuer, now = 0)` then requires a
+its answer for that serial (its magnitude, as `serial_bytes(cert)` gives
+it; or its only answer), without checking it;
+`ocsp_check_response(r, cert, issuer, now)` then requires a
 successful response whose CertID names the certificate and its issuer,
 signed by the issuer or by a responder certificate the issuer signed with
 id-kp-OCSPSigning, and current, and gives OK (good), ERR_REVOKED, or
@@ -430,12 +431,12 @@ the KDF cannot take, is ERR_MALFORMED.
 
 ## CMS SignedData
 
-`cms_sign(content_type, content, key, signer, others, alg, h)` makes a
-ContentInfo holding a SignedData (version 3) with the content
-encapsulated, the signer's certificate and `others` in `certificates`,
-and one SignerInfo (issuer and serial number) with the signed attributes
-contentType and messageDigest, by PKCS #1 v1.5, PSS or ECDSA over
-SHA-256, -384 or -512. `cms_unsigned` makes one with no certificates and
+`cms_sign(content_type, content, signer, key, others, alg, h)` makes a
+ContentInfo holding a SignedData with the content encapsulated, the
+signer's certificate and `others` in `certificates`, and one SignerInfo
+(issuer and serial number) with the signed attributes contentType and
+messageDigest, by PKCS #1 v1.5, PSS or ECDSA over SHA-256, -384 or -512
+(more below), and returns it with an x509 code. `cms_unsigned` makes one with no certificates and
 no signer (anonymous PKINIT). `cms_parse_signed(der) -> SignedData, err`
 reads strict DER with at most one signer; `cms_verify(sd, allow_sha1)`
 finds the signer's certificate among those sent (by issuer and serial or
@@ -448,7 +449,7 @@ certificate path and usages are the caller's to check.
 
 ## CMS for S/MIME
 
-`cms_sign_with(..., o: CmsSignOptions)` is `cms_sign` with options:
+`cms_sign(..., o: CmsSignOptions)` takes options:
 `detached` (eContent left out), `signing_time` (the signingTime
 attribute, UTCTime through 2049), `capabilities` (smimeCapabilities) and
 `by_key_id` (the signer by subject key identifier, SignerInfo version 3);
@@ -475,7 +476,7 @@ sent.
 For SCEP (gslib's `scep`) and EST (`est`): `cms_signed_attr(sd, oid)`
 gives one signed attribute's value (refusing one there twice or with
 other than one value), `cms_certs_only(certs, crls)` makes a certs-only
-SignedData and `cms_crls(sd)` reads its CRLs; `cms_sign_with` signs by
+SignedData and `cms_crls(sd)` reads its CRLs; `cms_sign` signs by
 SHA-1 with an RSA key when h is 160 (signature algorithm rsaEncryption),
 for SCEP servers that know nothing newer; `cms_encrypt` makes
 DES-EDE3-CBC (`CMS_CIPHER_DES3_CBC`) and with `any_usage` encrypts to an RSA
@@ -493,8 +494,8 @@ and AES key wrap of the content key's size; X448 by RFC 8418 (the
 originator's key under id-X448, the X9.63 KDF over SHA-512, or
 HKDF-SHA512 with `x448_hkdf`, then AES key wrap; openssl's cms has no X448
 key agreement, so it is checked against openssl's primitives); the content by AES-128/256-CBC (EnvelopedData) or
-AES-128/256-GCM (AuthEnvelopedData, 16-byte tags). `cms_decrypt(der, key,
-cert)` finds the certificate's RecipientInfo (issuer and serial, or key
+AES-128/256-GCM (AuthEnvelopedData, 16-byte tags). `cms_decrypt(der, cert,
+key)` finds the certificate's RecipientInfo (issuer and serial, or key
 identifier) and reads what openssl writes: OAEP with SHA-1 or SHA-2,
 PKCS #1 v1.5 by implicit rejection (a malformed block decrypts the
 content under a random key, so the error is the content's, not the
@@ -504,7 +505,7 @@ errors are ERR_CMS_NOT_RECIPIENT and ERR_CMS_DECRYPT.
 
 ### Post-quantum
 
-ML-DSA signs (RFC 9882): `cms_sign_with(..., SIG_MLDSA, h, o)` with an
+ML-DSA signs (RFC 9882): `cms_sign(..., SIG_MLDSA, h)` with an
 ML-DSA-44, -65 or -87 key signs the signed attributes by pure ML-DSA with
 the empty context; the digest is SHA-512 (`h` 0 or 512; 256, 384 or
 `CMS_SHAKE256` when asked), the signature algorithm id-ml-dsa-NN with no
