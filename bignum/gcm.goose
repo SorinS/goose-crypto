@@ -361,8 +361,10 @@ fn aes_gcm_encrypt(g: const AesGcm&, nonce: const u8[:], aad: const u8[:], data:
 }
 
 // Checks the tag, then decrypts data in place; returns false, with data
-// zeroed, when the tag does not match (a tag of another length never
-// does), data is longer than GCM_MAX or the nonce is empty. The
+// zeroed, when the tag does not match, data is longer than GCM_MAX or the
+// nonce is empty. The tag may be cut to 12 to 16 bytes (NIST SP 800-38D's
+// lengths; it is the full tag's first bytes); another length never
+// matches. The
 // comparison is constant time. With the one-pass kernel the bulk is
 // decrypted as it is hashed, before the check: a mismatch zeroes it then
 // as well, so unchecked plaintext never reaches the caller.
@@ -382,7 +384,7 @@ fn aes_gcm_decrypt(g: const AesGcm&, nonce: const u8[:], aad: const u8[:], data:
         let done = bignum_detail::gcm_bulk(g, cb, y1, y0, data, true);
         bignum_detail::gcm_ghash(g, y1, y0, data[done..]);
         let want = bignum_detail::gcm_finish(g, j0, y1, y0, aad.len, data.len);
-        if tag.len != 16 || ct_eq_bytes(want, tag) == 0 {
+        if tag.len < 12 || tag.len > 16 || ct_eq_bytes(want[..tag.len], tag) == 0 {
             for &x in data { x = 0; }
             return false;
         }
@@ -390,7 +392,7 @@ fn aes_gcm_decrypt(g: const AesGcm&, nonce: const u8[:], aad: const u8[:], data:
         return true;
     }
     let want = bignum_detail::gcm_tag(g, j0, aad, data);
-    if tag.len != 16 || ct_eq_bytes(want, tag) == 0 {
+    if tag.len < 12 || tag.len > 16 || ct_eq_bytes(want[..tag.len], tag) == 0 {
         for &x in data { x = 0; }
         return false;
     }

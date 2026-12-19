@@ -112,6 +112,23 @@ fn main() {
     var g = bignum::aes_gcm_init("0123456789abcdef");
     bignum::aes_gcm_zeroize(g);
     check("gcm_zeroize", g.hp.all() { it == 0 } && g.aes.sk.all() { it == 0 });
+    // A tag cut to 12 to 16 bytes checks as its full tag's first bytes;
+    // shorter, or changed, never.
+    let g = bignum::aes_gcm_init("0123456789abcdef");
+    var msg: u8[>..] = [];
+    msg.append("a message under a short tag");
+    let tag = bignum::aes_gcm_encrypt(g, "nonce-twelve", "aad", msg);
+    var cut_ok = true;
+    for n in 12..17 {
+        var ct = copy(msg);
+        if !bignum::aes_gcm_decrypt(g, "nonce-twelve", "aad", ct, tag[..n]) || ct != "a message under a short tag" { cut_ok = false; }
+    }
+    var ct11 = copy(msg);
+    var bad = tag;
+    bad[3] ^= 1;
+    var ctb = copy(msg);
+    check("tags of 12 to 16 bytes", cut_ok && !bignum::aes_gcm_decrypt(g, "nonce-twelve", "aad", ct11, tag[..11]) &&
+          !bignum::aes_gcm_decrypt(g, "nonce-twelve", "aad", ctb, bad[..12]));
     print("gcm vectors: ", checks, " checks, ", failures, " failed");
     assert(failures == 0);
 }

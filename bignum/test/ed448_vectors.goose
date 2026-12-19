@@ -115,6 +115,10 @@ fn main() {
     check("context of 255 bytes", bignum::ed448_verify(pk, "fresh", bignum::ed448_sign(seed, "fresh", long_ctx[..255]), long_ctx[..255]));
     let d = bignum::ed448_prehash("fresh");
     check("digest of 63 bytes", !bignum::ed448_verify_ph(pk, d[..63], bignum::ed448_sign_ph(seed, d), ""));
+    // Public keys: one of ours decodes, a short one or one off the curve does not.
+    let seed, pk = bignum::ed448_keygen();
+    var off: u8[57] = [0xff; 57];
+    check("ed448_public_ok", bignum::ed448_public_ok(pk) && !bignum::ed448_public_ok(pk[..56]) && !bignum::ed448_public_ok(off));
     print("ed448 vectors: ", checks, " checks, ", failures, " failed");
     assert(failures == 0);
 }

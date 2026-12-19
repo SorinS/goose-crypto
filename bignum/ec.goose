@@ -534,6 +534,10 @@ fn bignum_detail::ec_build_p256() -> bignum::Curve {
          "b48e26b484f7a21c0a4a46fb6aaf363a66b0de3225c4744b9615b5110d1d78e5fac015404d4d3dab64131bcdfed6f668c004e4048b7b0f9806ebb0f621a01b2d"])
 }
 let bignum_detail::EC_P256: bignum::Curve = ec_build_p256();
+// A curve's group order n, as limbs, least significant first (as ct_reduce,
+// ct_lt and the other ct_* functions take numbers).
+fn curve_order(c: const Curve&) -> const u32[:] { c.n[..] }
+
 fn p256() -> Curve { bignum_detail::EC_P256 }
 
 // secp384r1 (FIPS 186-4 D.1.2.4), signing with SHA-384.

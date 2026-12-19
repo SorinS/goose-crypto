@@ -184,6 +184,14 @@ fn bignum_detail::e448_expand(seed: const u8[:]) -> u8[57], u8[57] {
     return a, prefix;
 }
 
+// Whether pk is an Ed448 public key: 57 bytes that decode to a point on
+// the curve (RFC 8032 §5.2.3), as a verifier takes it.
+fn ed448_public_ok(pk: const u8[:]) -> bool {
+    if pk.len != 57 { return false; }
+    let p, ok = bignum_detail::e448_decode(pk);
+    return ok;
+}
+
 // The public key of a 57-byte private key (the seed).
 fn ed448_public(seed: const u8[:]) -> u8[57] {
     let a, prefix = bignum_detail::e448_expand(seed);

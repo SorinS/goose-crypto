@@ -393,7 +393,9 @@ bignum::aes_ctr(k, iv16, data);                  // CTR in place, eight blocks a
 `aes_gcm_seal(key, nonce, aad, pt)` returns ciphertext and tag, and
 `aes_gcm_open` returns the plaintext and whether the tag matched. On a
 mismatch it returns nothing, and the in-place `aes_gcm_decrypt` zeroes its
-buffer. `aes_gcm_init` / `aes_gcm_encrypt` / `aes_gcm_decrypt` keep the expanded key
+buffer; it also takes a tag cut to 12 to 16 bytes (NIST SP 800-38D's
+lengths, the full tag's first bytes), as KMIP's TagLength asks.
+`aes_gcm_init` / `aes_gcm_encrypt` / `aes_gcm_decrypt` keep the expanded key
 for many messages. Where the CPU has the AES instructions and a
 carry-less multiply (PMULL, PCLMULQDQ), `cpu::gcm_blocks` encrypts and
 hashes the bulk of a message in one pass, so that the AES unit and the
@@ -527,7 +529,9 @@ implementation. `p224()`, `p256()`, `p384()`, `p521()`, `secp256k1()`,
 holding the field prime, the group
 order, their Montgomery constants, the coefficients, the generator and
 three multiples of it for the comb below; build one and pass it to every
-call. Field elements are limbs of the curve's width in Montgomery form.
+call (its fields are not API: `curve_order(c)` gives the order as limbs,
+for the `ct_*` functions). Field elements are limbs of the curve's width
+in Montgomery form.
 Points are projective and added and doubled with the complete formulas of
 Renes, Costello and Batina: their algorithms 4 and 6 for a = −3 (the NIST
 curves), 1 and 3 for any a (Brainpool's and secp256k1's). Those have no
@@ -601,7 +605,9 @@ peer) take and give 56 bytes. Ed448 uses projective coordinates with the
 RFC's complete addition and doubling on the untwisted curve, and SHAKE256
 throughout. Its keys are 57 bytes and its signatures 114:
 `ed448_keygen() -> seed, pk`, `ed448_public(seed)`, `ed448_sign(seed,
-msg, ctx = "")`, `ed448_verify(pk, msg, sig, ctx = "")`. Every Ed448
+msg, ctx = "")`, `ed448_verify(pk, msg, sig, ctx = "")`, and
+`ed448_public_ok(pk)`, whether 57 bytes decode to a point (as COSE checks
+a key). Every Ed448
 signature carries dom4, so a context of 0 to 255 bytes goes with plain
 Ed448 too. `ed448_sign_ph(seed, digest, ctx = "")` / `ed448_verify_ph`
 are Ed448ph, taking the 64-byte SHAKE256 digest from
@@ -1524,9 +1530,9 @@ keeps. (Generated from the sources by `scripts/api_index.py`.)
 - **`crypto.bignum.ct`**: `ct_barrier_u32` `ct_barrier_u64` `ct_mask` `ct_is_zero_u32` `ct_eq_u32` `ct_lt_u32` `ct_select_u32` `ct_select` `ct_cswap` `ct_is_zero` `ct_eq` `ct_eq_bytes` `ct_add` `ct_sub` `ct_lt` `ct_cond_sub` `ct_mod_add` `ct_mod_sub` `ct_is_one` `ct_shr1` `ct_mod_small` `ct_div_exact` `ct_zeroize` `ct_scrub_stack`
 - **`crypto.bignum.des`**: types `Des` `Des3`; `des_init` `des_encrypt_block` `des_decrypt_block` `des3_init` `des3_encrypt_block` `des3_decrypt_block`
 - **`crypto.bignum.dsa`**: types `DsaKey`; `dsa_p` `dsa_q` `dsa_g` `dsa_y` `dsa_x` `dsa_key_from` `dsa_public` `dsa_generate_parameters` `dsa_keygen` `dsa_sign_with` `dsa_sign_digest` `dsa_sign_deterministic` `dsa_verify_digest` `dsa_sig_to_der` `dsa_sig_from_der`
-- **`crypto.bignum.ec`**: types `Curve` `EcPoint`; `ec_zero` `p224` `p256` `p384` `p521` `bp256` `bp384` `bp512` `secp256k1` `ec_infinity` `ec_generator` `ec_add` `ec_mul_base` `ec_mul` `ec_affine` `ec_encode` `ec_decode` `ec_neg` `ec_encode_compressed` `ec_decode_compressed` `ec_scalar` `ec_public_key` `ec_public_key_into` `ec_keygen` `ecdh_shared` `ecdh_shared_into` `ecdsa_sign` `ecdsa_sign_into` `ecdsa_sign_digest` `ecdsa_sign_digest_into` `ecdsa_verify_digest` `ecdsa_verify` `ecdsa_sig_to_der_into` `ecdsa_sig_to_der` `ecdsa_sig_from_der` `ecdsa_sig_from_der_into`
+- **`crypto.bignum.ec`**: types `Curve` `EcPoint`; `ec_zero` `p224` `curve_order` `p256` `p384` `p521` `bp256` `bp384` `bp512` `secp256k1` `ec_infinity` `ec_generator` `ec_add` `ec_mul_base` `ec_mul` `ec_affine` `ec_encode` `ec_decode` `ec_neg` `ec_encode_compressed` `ec_decode_compressed` `ec_scalar` `ec_public_key` `ec_public_key_into` `ec_keygen` `ecdh_shared` `ecdh_shared_into` `ecdsa_sign` `ecdsa_sign_into` `ecdsa_sign_digest` `ecdsa_sign_digest_into` `ecdsa_verify_digest` `ecdsa_verify` `ecdsa_sig_to_der_into` `ecdsa_sig_to_der` `ecdsa_sig_from_der` `ecdsa_sig_from_der_into`
 - **`crypto.bignum.ed25519`**: types `EdPoint` `Ed25519Key` `Ed25519PublicKey`; `ed_identity` `ed_add` `ed_mul_base` `ed_neg` `ed_mul` `ed_encode` `ed_decode` `ed_base` `ed_reduce` `ed25519_public` `ed25519_key` `ed25519_keygen` `ed25519_sign` `ed25519_sign_key` `ed25519_sign_ctx` `ed25519_sign_ph` `ed25519_verifying_key` `ed25519_small_order` `ed25519_verify` `ed25519_verify_key` `ed25519_verify_strict` `ed25519_verify_key_strict` `ed25519_verify_ctx` `ed25519_verify_ph`
-- **`crypto.bignum.ed448`**: `ed448_public` `ed448_keygen` `ed448_sign` `ed448_prehash` `ed448_sign_ph` `ed448_verify` `ed448_verify_ph`
+- **`crypto.bignum.ed448`**: `ed448_public_ok` `ed448_public` `ed448_keygen` `ed448_sign` `ed448_prehash` `ed448_sign_ph` `ed448_verify` `ed448_verify_ph`
 - **`crypto.bignum.ffdh`**: `ffdh_prime` `ffdh_modexp` `ffdh_value_ok` `ffdh_keygen` `ffdh_shared`
 - **`crypto.bignum.gcm`**: types `AesGcm`; constants `GCM_MAX`; `aes_gcm_zeroize` `aes_gcm_init` `gcm_fits` `aes_gcm_encrypt` `aes_gcm_decrypt` `aes_gcm_seal` `aes_gcm_open`
 - **`crypto.bignum.hmac`**: constants `HASH_MD5` `HASH_SHA1` `HASH_SHA224` `HASH_SHA256` `HASH_SHA384` `HASH_SHA512` `HASH_SHA512_224` `HASH_SHA512_256` `HASH_SHA3_224` `HASH_SHA3_256` `HASH_SHA3_384` `HASH_SHA3_512` `HASH_BLAKE2B_256` `HASH_BLAKE2B_384` `HASH_BLAKE2B_512` `HASH_BLAKE2S_256` `HMAC_PREFIX_CT_MAX`; `hash_len` `hash_ok` `hash_block` `hash2` `hash_bits` `hmac` `hmac_prefix_ct_fits` `hmac_prefix_ct` `hmac_sha256` `hmac_sha384` `hmac_sha512` `hkdf_extract_into` `hkdf_expand_into` `hkdf_extract` `hkdf_expand` `hkdf` `mgf1`

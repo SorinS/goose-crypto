@@ -223,6 +223,10 @@ fn main() {
         check("fresh sign", bignum::ecdsa_verify(c, apk, "hello", sig));
         check("fresh other key", !bignum::ecdsa_verify(c, bpk, "hello", sig));
     }
+    // P-256's order: n = ...bce6faada7179e84f3b9cac2fc632551, as 8 limbs.
+    let p256 = bignum::p256();
+    let order = bignum::curve_order(p256);
+    check("curve_order", order.len == 8 && order[0] == 0xfc632551 && order[7] == 0xffffffff);
     print("ec vectors: ", checks, " checks, ", failures, " failed");
     assert(failures == 0);
 }
