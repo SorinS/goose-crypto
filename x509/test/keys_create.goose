@@ -57,7 +57,7 @@ fn ca_cert(name: const u8[:], serial: i64, key: const x509::PrivateKey&) -> u8[>
     t.key_usage = x509::KU_KEY_CERT_SIGN;
     t.serial.push((serial >> 8) as! u8);
     t.serial.push(serial as! u8);
-    let c, e = x509::create_certificate(t, x509::marshal_public_key(key), "", key);
+    let c, e = x509::create_certificate(t, x509::marshal_public_key(key), key);
     assert(ok && e == x509::OK);
     return c;
 }
@@ -67,7 +67,8 @@ fn leaf_under(ca: const u8[:], ca_key: const x509::PrivateKey&) -> u8[>..] {
     var lt, ok = x509::template("CN=www.example.com", NOW - 10, NOW + YEAR);
     lt.key_usage = x509::KU_DIGITAL_SIGNATURE;
     x509::add_dns(lt.san, "www.example.com");
-    let leaf, e = x509::create_certificate(lt, x509::marshal_public_key(lk), ca, ca_key);
+    let issuer_c1, issuer_c1_e = x509::parse(ca);
+    let leaf, e = x509::create_certificate(lt, x509::marshal_public_key(lk), issuer_c1, ca_key);
     assert(ok && e == x509::OK);
     return leaf;
 }
@@ -211,7 +212,7 @@ fn main() {
     var rt, okr = x509::template("CN=Goose Made Root,O=Goose,C=US", NOW - YEAR, NOW + 10 * YEAR);
     rt.is_ca = true;
     rt.key_usage = x509::KU_KEY_CERT_SIGN | x509::KU_CRL_SIGN;
-    let root, er = x509::create_certificate(rt, x509::marshal_public_key(root_key), "", root_key);
+    let root, er = x509::create_certificate(rt, x509::marshal_public_key(root_key), root_key);
     check("root", okr && er == x509::OK);
     let rc, erc = x509::parse(root);
     check("root fields", erc == x509::OK && x509::subject_text(rc) == "CN=Goose Made Root,O=Goose,C=US"
@@ -229,7 +230,8 @@ fn main() {
     x509::add_dns(it.excluded, "bad.example.com");
     it.policies.append("1.3.6.1.4.1.55555.1");
     it.crl_urls.append("http://crl.example.com/issuing.crl");
-    let inter, ei = x509::create_certificate(it, x509::marshal_public_key(int_key), root, root_key);
+    let issuer_c2, issuer_c2_e = x509::parse(root);
+    let inter, ei = x509::create_certificate(it, x509::marshal_public_key(int_key), issuer_c2, root_key);
     check("intermediate", ei == x509::OK);
     let ic, eic = x509::parse(inter);
     check("intermediate fields", eic == x509::OK && ic.path_len == 0 && ic.has_name_constraints && ic.has_policies
@@ -254,7 +256,8 @@ fn main() {
         lt.policies.append("1.3.6.1.4.1.55555.1");
         if i == 2 { lt.sig_alg = x509::SIG_RSA_PSS; lt.sig_hash = 512; }
         if i == 1 { lt.sig_alg = x509::SIG_RSA_PKCS1; lt.sig_hash = 384; }
-        let leaf, el = x509::create_certificate(lt, x509::marshal_public_key(lk), inter, int_key);
+        let issuer_c3, issuer_c3_e = x509::parse(inter);
+        let leaf, el = x509::create_certificate(lt, x509::marshal_public_key(lk), issuer_c3, int_key);
         check("leaf", el == x509::OK);
         let lc, elc = x509::parse(leaf);
         var names: u8[>..] = [];
@@ -285,11 +288,13 @@ fn main() {
     var t224, ok224 = x509::template("CN=Goose P-224 Issuing", NOW - YEAR, NOW + 5 * YEAR);
     t224.is_ca = true;
     t224.key_usage = x509::KU_KEY_CERT_SIGN;
-    let int224, e224 = x509::create_certificate(t224, x509::marshal_public_key(k224), root, root_key);
+    let issuer_c4, issuer_c4_e = x509::parse(root);
+    let int224, e224 = x509::create_certificate(t224, x509::marshal_public_key(k224), issuer_c4, root_key);
     let lk224 = x509::generate_key(x509::KEY_EC_P256);
     var lt224, oklt224 = x509::template("CN=p224.example.com", NOW - 10, NOW + YEAR);
     x509::add_dns(lt224.san, "p224.example.com");
-    let leaf224, el224 = x509::create_certificate(lt224, x509::marshal_public_key(lk224), int224, k224);
+    let issuer_c5, issuer_c5_e = x509::parse(int224);
+    let leaf224, el224 = x509::create_certificate(lt224, x509::marshal_public_key(lk224), issuer_c5, k224);
     let c224, ec224 = x509::parse(leaf224);
     check("p224 issuer", e224 == x509::OK && el224 == x509::OK && ec224 == x509::OK
           && c224.sig_alg == x509::SIG_ECDSA && c224.sig_hash == 256
@@ -302,7 +307,8 @@ fn main() {
     let bk = x509::generate_key(x509::KEY_EC_P256);
     var bt, okbt = x509::template("CN=x.bad.example.com", NOW - 10, NOW + YEAR);
     x509::add_dns(bt.san, "x.bad.example.com");
-    let bleaf, eb = x509::create_certificate(bt, x509::marshal_public_key(bk), inter, int_key);
+    let issuer_c6, issuer_c6_e = x509::parse(inter);
+    let bleaf, eb = x509::create_certificate(bt, x509::marshal_public_key(bk), issuer_c6, int_key);
     check("excluded name", eb == x509::OK && x509::verify_chain(bleaf, inter, root, NOW, "") == x509::ERR_NAME_CONSTRAINTS);
     // A decoy of the intermediate's name and another key, sent before or
     // after it: the path through the intermediate came closer, so its
@@ -320,11 +326,13 @@ fn main() {
     // A wildcard reaches into the excluded subtree under it.
     var wt, okwt = x509::template("", NOW - 10, NOW + YEAR);
     x509::add_dns(wt.san, "*.example.com");
-    let wleaf, ewl = x509::create_certificate(wt, x509::marshal_public_key(bk), inter, int_key);
+    let issuer_c7, issuer_c7_e = x509::parse(inter);
+    let wleaf, ewl = x509::create_certificate(wt, x509::marshal_public_key(bk), issuer_c7, int_key);
     check("wildcard over excluded", ewl == x509::OK && x509::verify_chain(wleaf, inter, root, NOW, "") == x509::ERR_NAME_CONSTRAINTS);
     var wt2, okwt2 = x509::template("", NOW - 10, NOW + YEAR);
     x509::add_dns(wt2.san, "*.good.example.com");
-    let wleaf2, ewl2 = x509::create_certificate(wt2, x509::marshal_public_key(bk), inter, int_key);
+    let issuer_c8, issuer_c8_e = x509::parse(inter);
+    let wleaf2, ewl2 = x509::create_certificate(wt2, x509::marshal_public_key(bk), issuer_c8, int_key);
     check("wildcard beside excluded", ewl2 == x509::OK && x509::verify_chain(wleaf2, inter, root, NOW, "") == x509::OK);
     // SAN entries that are not context-class GeneralNames, patched into a
     // made certificate in place (parse does not check the signature): a
@@ -332,7 +340,8 @@ fn main() {
     // constructed [2].
     var pt0, okpt0 = x509::template("", NOW - 10, NOW + YEAR);
     x509::add_dns(pt0.san, "xxevil.com");
-    let good_leaf, egl = x509::create_certificate(pt0, x509::marshal_public_key(bk), inter, int_key);
+    let issuer_c9, issuer_c9_e = x509::parse(inter);
+    let good_leaf, egl = x509::create_certificate(pt0, x509::marshal_public_key(bk), issuer_c9, int_key);
     var at = -1;
     for k in good_leaf.len - 12 {
         if good_leaf[k] == 0x82 && good_leaf[k + 1] == 0x0a && good_leaf[k + 2] == 'x' && good_leaf[k + 3] == 'x' { at = k; }
@@ -353,10 +362,12 @@ fn main() {
     var lf: u8[>..] = [];
     for l in leaves { if lf.len == 0 { lf = copy(l); } }
     let nk = x509::generate_key(x509::KEY_EC_P256);
-    let ok_wrong, ew = x509::create_certificate(bt, x509::marshal_public_key(nk), lf, nk);
+    let issuer_c10, issuer_c10_e = x509::parse(lf);
+    let ok_wrong, ew = x509::create_certificate(bt, x509::marshal_public_key(nk), issuer_c10, nk);
     check("leaf as issuer", ew == x509::ERR_NOT_CA);
     // The wrong key for the issuer.
-    let mismatch, em = x509::create_certificate(bt, x509::marshal_public_key(nk), inter, root_key);
+    let issuer_c11, issuer_c11_e = x509::parse(inter);
+    let mismatch, em = x509::create_certificate(bt, x509::marshal_public_key(nk), issuer_c11, root_key);
     check("issuer key mismatch", em == x509::ERR_KEY_MISMATCH);
 
     // A CSR, made, parsed, checked, and turned into a certificate.
@@ -400,7 +411,8 @@ fn main() {
     ct.subject.clear();
     ct.subject.append(cr.der[cr.subject.start..cr.subject.end]);
     ct.san.append(cr.der[cr.san.off..cr.san.end]);
-    let from_csr, efc = x509::create_certificate(ct, cr.der[cr.spki.start..cr.spki.end], inter, int_key);
+    let issuer_c12, issuer_c12_e = x509::parse(inter);
+    let from_csr, efc = x509::create_certificate(ct, cr.der[cr.spki.start..cr.spki.end], issuer_c12, int_key);
     let fc, efcp = x509::parse(from_csr);
     check("from csr", efc == x509::OK && x509::subject_text(fc) == "CN=csr.example.com,O=Requester\\, Inc.,C=US"
           && x509::verify_chain(from_csr, inter, root, NOW, "csr.example.com") == x509::OK);
@@ -411,9 +423,11 @@ fn main() {
     var serial:  u8[..20]           = [];
     serial.append(rl.der[rl.serial.off..rl.serial.end]);
     entries.push(x509::Revoked { serial: serial, time: NOW - 100, reason: x509::REASON_KEY_COMPROMISE });
-    let crl, ecrl = x509::create_crl(inter, int_key, entries, NOW - 3600, NOW + 86400, 7);
+    let issuer_c13, issuer_c13_e = x509::parse(inter);
+    let crl, ecrl = x509::create_crl(issuer_c13, int_key, entries, NOW - 3600, NOW + 86400, 7);
     let empty: x509::Revoked[0] = [];
-    let root_crl, ercrl = x509::create_crl(root, root_key, empty, NOW - 3600, NOW + 86400, 1);
+    let issuer_c14, issuer_c14_e = x509::parse(root);
+    let root_crl, ercrl = x509::create_crl(issuer_c14, root_key, empty, NOW - 3600, NOW + 86400, 1);
     check("crl made", ecrl == x509::OK && ercrl == x509::OK);
     let pc, epc = x509::parse_crl(crl);
     let listed, reason = x509::crl_lookup(pc, rl);
@@ -434,14 +448,17 @@ fn main() {
     x509::add_dns(pt.san, "part.example.com");
     pt.crl_urls.append("http://crl.example.com/b.crl");
     let pk = x509::generate_key(x509::KEY_EC_P256);
-    let pleaf, epl = x509::create_certificate(pt, x509::marshal_public_key(pk), inter, int_key);
+    let issuer_c15, issuer_c15_e = x509::parse(inter);
+    let pleaf, epl = x509::create_certificate(pt, x509::marshal_public_key(pk), issuer_c15, int_key);
     let pcert, epc2 = x509::parse(pleaf);
     var pentries: x509::Revoked[>..] = [];
     var pserial:  u8[..20]           = [];
     pserial.append(pcert.der[pcert.serial.off..pcert.serial.end]);
     pentries.push(x509::Revoked { serial: pserial, time: NOW - 100, reason: -1 });
-    let base_b, eb1 = x509::create_crl(inter, int_key, pentries, NOW - 3600, NOW + 86400, 8);
-    let base_a, eb2 = x509::create_crl(inter, int_key, empty, NOW - 3600, NOW + 86400, 9);
+    let issuer_c16, issuer_c16_e = x509::parse(inter);
+    let base_b, eb1 = x509::create_crl(issuer_c16, int_key, pentries, NOW - 3600, NOW + 86400, 8);
+    let issuer_c17, issuer_c17_e = x509::parse(inter);
+    let base_a, eb2 = x509::create_crl(issuer_c17, int_key, empty, NOW - 3600, NOW + 86400, 9);
     let crl_b = crl_with_idp(base_b, int_key, "http://crl.example.com/b.crl");
     let crl_a = crl_with_idp(base_a, int_key, "http://crl.example.com/a.crl");
     let pa, epa = x509::parse_crl(crl_a);

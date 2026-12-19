@@ -20,7 +20,7 @@ let DAY: i64 = 86400;
 
 fn fail(what: const u8[:], e: i64) { print("crl: ", what, ": ", x509::error_text(e)); exit(1); }
 
-fn issue(host: const u8[:], ca: const u8[:], ca_key: const x509::PrivateKey&, now: i64) -> u8[>..] {
+fn issue(host: const u8[:], ca: const x509::Cert&, ca_key: const x509::PrivateKey&, now: i64) -> u8[>..] {
     let k = x509::generate_key(x509::KEY_EC_P256);
     var t, ok = x509::template(str("CN=", host), now - DAY, now + 90 * DAY);
     t.key_usage = x509::KU_DIGITAL_SIGNATURE;
@@ -37,11 +37,11 @@ fn main() {
     var t, okt = x509::template("CN=Example CA,O=Example", now - 2 * DAY, now + 365 * DAY);
     t.is_ca = true;
     t.key_usage = x509::KU_KEY_CERT_SIGN | x509::KU_CRL_SIGN;
-    let ca, eca = x509::create_certificate(t, x509::marshal_public_key(ca_key), "", ca_key);
-    guard okt && eca == x509::OK else { fail("CA", eca); }
-    let good = issue("good.example.com", ca, ca_key, now);
-    let lost = issue("lost.example.com", ca, ca_key, now);
+    let ca, eca = x509::create_certificate(t, x509::marshal_public_key(ca_key), ca_key);
     let cac, e1 = x509::parse(ca);
+    guard okt && eca == x509::OK && e1 == x509::OK else { fail("CA", eca); }
+    let good = issue("good.example.com", cac, ca_key, now);
+    let lost = issue("lost.example.com", cac, ca_key, now);
     let gc, e2 = x509::parse(good);
     let lc, e3 = x509::parse(lost);
     for u in x509::crl_urls(lc) { print("lost.example.com names its CRL at ", u); }
@@ -52,7 +52,7 @@ fn main() {
     var serial:  u8[..20]           = [];
     serial.append(lc.der[lc.serial.off..lc.serial.end]);
     entries.push(x509::Revoked { serial: serial, time: now - 3600, reason: x509::REASON_KEY_COMPROMISE });
-    let crl, ec = x509::create_crl(ca, ca_key, entries, now - 60, now + 7 * DAY, 1);
+    let crl, ec = x509::create_crl(cac, ca_key, entries, now - 60, now + 7 * DAY, 1);
     guard ec == x509::OK else { fail("create_crl", ec); }
     var pem: u8[>..] = [];
     asn1::pem_encode(pem, "X509 CRL", crl);

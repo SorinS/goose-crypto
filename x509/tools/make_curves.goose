@@ -50,7 +50,8 @@ fn leaf(dir: const u8[:], name: const u8[:], k: const x509::PrivateKey&, usage: 
     t.key_usage = usage;
     t.ext_key_usage = x509::EKU_SERVER_AUTH | x509::EKU_EMAIL_PROTECTION;
     x509::add_dns(t.san, "www.example.com");
-    let der, e = x509::create_certificate(t, x509::marshal_public_key(k), issuer, issuer_key);
+    let issuer_c1, issuer_c1_e = x509::parse(issuer);
+    let der, e = x509::create_certificate(t, x509::marshal_public_key(k), issuer_c1, issuer_key);
     assert(e == x509::OK);
     save(dir, str(name, ".pem"), "CERTIFICATE", der);
     save(dir, str(name, ".key"), "PRIVATE KEY", x509::marshal_pkcs8(k));
@@ -86,12 +87,13 @@ fn main() {
 
     let root_key = x509::generate_key(x509::KEY_EC_BP512);
     let rt = ca_template("CN=Goose Made Brainpool Root,O=Goose", now);
-    let root, er = x509::create_certificate(rt, x509::marshal_public_key(root_key), "", root_key);
+    let root, er = x509::create_certificate(rt, x509::marshal_public_key(root_key), root_key);
     assert(er == x509::OK);
     save(dir, "bp_root.pem", "CERTIFICATE", root);
     let int_key = x509::generate_key(x509::KEY_EC_BP384);
     let it = ca_template("CN=Goose Made Brainpool Issuing,O=Goose", now);
-    let inter, ei = x509::create_certificate(it, x509::marshal_public_key(int_key), root, root_key);
+    let issuer_c2, issuer_c2_e = x509::parse(root);
+    let inter, ei = x509::create_certificate(it, x509::marshal_public_key(int_key), issuer_c2, root_key);
     assert(ei == x509::OK);
     save(dir, "bp_int.pem", "CERTIFICATE", inter);
 
@@ -109,7 +111,7 @@ fn main() {
 
     let edroot_key = x509::generate_key(x509::KEY_ED448);
     let et = ca_template("CN=Goose Made Ed448 Root,O=Goose", now);
-    let edroot, eer = x509::create_certificate(et, x509::marshal_public_key(edroot_key), "", edroot_key);
+    let edroot, eer = x509::create_certificate(et, x509::marshal_public_key(edroot_key), edroot_key);
     assert(eer == x509::OK);
     save(dir, "ed_root.pem", "CERTIFICATE", edroot);
     let by_ed_key = x509::generate_key(x509::KEY_EC_BP384);
@@ -127,12 +129,14 @@ fn main() {
 
     var entries: x509::Revoked[>..] = [];
     entries.push(x509::Revoked { serial: serial_of(leaf_bp), time: now - 600, reason: 1 });
-    let crl, ec = x509::create_crl(inter, int_key, entries, now - 600, now + 86400, 1);
+    let issuer_c3, issuer_c3_e = x509::parse(inter);
+    let crl, ec = x509::create_crl(issuer_c3, int_key, entries, now - 600, now + 86400, 1);
     assert(ec == x509::OK);
     save(dir, "crl_bp.pem", "X509 CRL", crl);
     var ed_entries: x509::Revoked[>..] = [];
     ed_entries.push(x509::Revoked { serial: serial_of(leaf_by_ed), time: now - 600, reason: 4 });
-    let edcrl, eec = x509::create_crl(edroot, edroot_key, ed_entries, now - 600, now + 86400, 7);
+    let issuer_c4, issuer_c4_e = x509::parse(edroot);
+    let edcrl, eec = x509::create_crl(issuer_c4, edroot_key, ed_entries, now - 600, now + 86400, 7);
     assert(eec == x509::OK);
     save(dir, "crl_ed.pem", "X509 CRL", edcrl);
 

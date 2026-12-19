@@ -102,7 +102,7 @@ fn sign_checks(label: const u8[:], k: const x509::PrivateKey&) {
     var t, okt = x509::template("CN=Goose Curves Self,O=Goose", NOW - 3600, NOW + 86400);
     t.is_ca = true;
     t.key_usage = x509::KU_KEY_CERT_SIGN | x509::KU_DIGITAL_SIGNATURE;
-    let der, e = x509::create_certificate(t, x509::marshal_public_key(k), "", k);
+    let der, e = x509::create_certificate(t, x509::marshal_public_key(k), k);
     check(str(label, " self-signed made"), e == x509::OK);
     let c, ep = x509::parse(der);
     check(str(label, " self-signed parses"), ep == x509::OK && c.key_type == k.kind);
@@ -300,7 +300,7 @@ fn made_here() {
     var rt, okr = x509::template("CN=Goose Curves Root,O=Goose", NOW - 3600, NOW + 86400);
     rt.is_ca = true;
     rt.key_usage = x509::KU_KEY_CERT_SIGN | x509::KU_CRL_SIGN;
-    let root, er = x509::create_certificate(rt, x509::marshal_public_key(ca), "", ca);
+    let root, er = x509::create_certificate(rt, x509::marshal_public_key(ca), ca);
     check("brainpool root made", er == x509::OK);
     let kinds: i64[5] = [x509::KEY_EC_BP256, x509::KEY_EC_BP384, x509::KEY_EC_BP512, x509::KEY_ED448, x509::KEY_X448];
     var keys:  x509::PrivateKey[>..] = [];
@@ -317,7 +317,8 @@ fn made_here() {
                       else { x509::KU_DIGITAL_SIGNATURE | x509::KU_KEY_AGREEMENT };
         t.ext_key_usage = x509::EKU_SERVER_AUTH;
         x509::add_dns(t.san, "www.example.com");
-        let leaf, el = x509::create_certificate(t, x509::marshal_public_key(k), root, ca);
+        let issuer_c1, issuer_c1_e = x509::parse(root);
+        let leaf, el = x509::create_certificate(t, x509::marshal_public_key(k), issuer_c1, ca);
         check("leaf made", el == x509::OK);
         check("leaf verifies", x509::verify_chain(leaf, "", root, NOW, "www.example.com") == x509::OK);
         if kind == x509::KEY_X448 {
@@ -326,7 +327,7 @@ fn made_here() {
             let csr, ecsr = x509::create_csr(subj, "", k);
             check("X448 request refused", ecsr == x509::ERR_UNSUPPORTED_ALGORITHM);
             var st, okst = x509::template("CN=X448", NOW - 3600, NOW + 86400);
-            let selfsigned, es = x509::create_certificate(st, x509::marshal_public_key(k), "", k);
+            let selfsigned, es = x509::create_certificate(st, x509::marshal_public_key(k), k);
             check("X448 self-signed refused", es == x509::ERR_UNSUPPORTED_ALGORITHM);
         } else {
             sign_checks("generated", k);
@@ -340,16 +341,18 @@ fn made_here() {
             var ct, okct = x509::template("CN=Goose Ed448 CA", NOW - 3600, NOW + 86400);
             ct.is_ca = true;
             ct.key_usage = x509::KU_KEY_CERT_SIGN | x509::KU_CRL_SIGN;
-            let edca, eca = x509::create_certificate(ct, x509::marshal_public_key(k), "", k);
+            let edca, eca = x509::create_certificate(ct, x509::marshal_public_key(k), k);
             let empty: x509::Revoked[0] = [];
-            let crl, ecrl = x509::create_crl(edca, k, empty, NOW - 60, NOW + 86400, 1);
+            let issuer_c2, issuer_c2_e = x509::parse(edca);
+            let crl, ecrl = x509::create_crl(issuer_c2, k, empty, NOW - 60, NOW + 86400, 1);
             let pc, epc = x509::parse_crl(crl);
             let edcert = cert_of_der(edca);
             check("Ed448 CRL", eca == x509::OK && ecrl == x509::OK && epc == x509::OK && pc.sig_alg == x509::SIG_ED448 &&
                   x509::check_crl(pc, edcert, NOW) == x509::OK);
             // And its OCSP response for a certificate it issued.
             var lt, oklt = x509::template("CN=ocsp.example.com", NOW - 3600, NOW + 86400);
-            let ol, eol = x509::create_certificate(lt, x509::marshal_public_key(ca), edca, k);
+            let issuer_c3, issuer_c3_e = x509::parse(edca);
+            let ol, eol = x509::create_certificate(lt, x509::marshal_public_key(ca), issuer_c3, k);
             let olc = cert_of_der(ol);
             ocsp_checks("Ed448 OCSP", olc, edcert, k);
         }

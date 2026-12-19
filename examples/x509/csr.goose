@@ -59,8 +59,9 @@ fn main() {
     var ct, okc = x509::template("CN=Example Issuing CA,O=Example", now - DAY, now + 365 * DAY);
     ct.is_ca = true;
     ct.key_usage = x509::KU_KEY_CERT_SIGN;
-    let ca, eca = x509::create_certificate(ct, x509::marshal_public_key(ca_key), "", ca_key);
-    guard okc && eca == x509::OK else { fail("CA", eca); }
+    let ca, eca = x509::create_certificate(ct, x509::marshal_public_key(ca_key), ca_key);
+    let ca_cert, ecc = x509::parse(ca);
+    guard okc && eca == x509::OK && ecc == x509::OK else { fail("CA", eca); }
 
     // Issue: the subject, key and SAN straight from the request; the
     // validity and usages from the CA.
@@ -70,7 +71,7 @@ fn main() {
     t.san.append(r.der[r.san.off..r.san.end]);
     t.key_usage = x509::KU_DIGITAL_SIGNATURE;
     t.ext_key_usage = x509::EKU_SERVER_AUTH;
-    let cert, ei = x509::create_certificate(t, r.der[r.spki.start..r.spki.end], ca, ca_key);
+    let cert, ei = x509::create_certificate(t, r.der[r.spki.start..r.spki.end], ca_cert, ca_key);
     guard okt && ei == x509::OK else { fail("issue", ei); }
     let c, epc = x509::parse(cert);
     print("issued ", x509::subject_text(c), " serial ", x509::serial_hex(c));

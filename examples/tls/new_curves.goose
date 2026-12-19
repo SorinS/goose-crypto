@@ -29,16 +29,20 @@ fn issue(subject: const u8[:], key: const x509::PrivateKey&, ca: const u8[:], ca
          eku: u32) -> u8[>..] {
     let now = time_ns() / 1000000000;
     var t, ok = x509::template(subject, now - 3600, now + 86400);
-    if ca.len == 0 {
+    let spki = x509::marshal_public_key(key);
+    if ca.len == 0 {                    // the CA: it signs itself
         t.is_ca = true;
         t.key_usage = x509::KU_KEY_CERT_SIGN;
-    } else {
-        t.key_usage = x509::KU_DIGITAL_SIGNATURE;
-        t.ext_key_usage = eku;
-        if eku == x509::EKU_SERVER_AUTH { x509::add_dns(t.san, "example.com"); }
+        let der, e = x509::create_certificate(t, spki, key);
+        guard ok && e == x509::OK else { fail("cannot make the CA"); }
+        return der;
     }
-    let der, e = x509::create_certificate(t, x509::marshal_public_key(key), ca, if ca.len == 0 { key } else { ca_key });
-    guard ok && e == x509::OK else { fail("cannot make a certificate"); }
+    t.key_usage = x509::KU_DIGITAL_SIGNATURE;
+    t.ext_key_usage = eku;
+    if eku == x509::EKU_SERVER_AUTH { x509::add_dns(t.san, "example.com"); }
+    let issuer, ep = x509::parse(ca);
+    let der, e = x509::create_certificate(t, spki, issuer, ca_key);
+    guard ok && ep == x509::OK && e == x509::OK else { fail("cannot make a certificate"); }
     return der;
 }
 

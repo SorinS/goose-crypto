@@ -28,12 +28,13 @@ fn main() {
     var rt, okr = x509::template("CN=Example Private Root,O=Example", now - DAY, now + 365 * DAY);
     rt.is_ca = true;
     rt.key_usage = x509::KU_KEY_CERT_SIGN;
-    let root, er = x509::create_certificate(rt, x509::marshal_public_key(rk), "", rk);
+    let root, er = x509::create_certificate(rt, x509::marshal_public_key(rk), rk);
+    let root_cert, erc = x509::parse(root);
     let lk = x509::generate_key(x509::KEY_EC_P256);
     var lt, okl = x509::template("CN=intranet.example.com", now - 60, now + 30 * DAY);
     x509::add_dns(lt.san, "intranet.example.com");
-    let leaf, el = x509::create_certificate(lt, x509::marshal_public_key(lk), root, rk);
-    guard okr && okl && er == x509::OK && el == x509::OK else { print("system_roots: making the test PKI"); exit(1); }
+    let leaf, el = x509::create_certificate(lt, x509::marshal_public_key(lk), root_cert, rk);
+    guard okr && okl && er == x509::OK && erc == x509::OK && el == x509::OK else { print("system_roots: making the test PKI"); exit(1); }
 
     // The system's store: loaded once per process, a copy each call.
     var sys, ok = x509::system_roots();

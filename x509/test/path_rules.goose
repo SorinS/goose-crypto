@@ -39,8 +39,15 @@ fn ca(subject: const u8[:], key: const x509::PrivateKey&, issuer: const u8[:], i
     t.path_len = path_len;
     t.key_usage = x509::KU_KEY_CERT_SIGN | x509::KU_CRL_SIGN;
     t.ext_key_usage = eku;
-    let der, e = x509::create_certificate(t, x509::marshal_public_key(key), issuer, issuer_key);
-    assert(ok && e == x509::OK);
+    let spki = x509::marshal_public_key(key);
+    if issuer.len == 0 {
+        let der, e = x509::create_certificate(t, spki, key);
+        assert(ok && e == x509::OK);
+        return der;
+    }
+    let ic, ep = x509::parse(issuer);
+    let der, e = x509::create_certificate(t, spki, ic, issuer_key);
+    assert(ok && ep == x509::OK && e == x509::OK);
     return der;
 }
 
@@ -49,7 +56,8 @@ fn leaf(key: const x509::PrivateKey&, issuer: const u8[:], issuer_key: const x50
     t.key_usage = x509::KU_DIGITAL_SIGNATURE;
     t.ext_key_usage = eku;
     x509::add_dns(t.san, "www.example.com");
-    let der, e = x509::create_certificate(t, x509::marshal_public_key(key), issuer, issuer_key);
+    let issuer_c2, issuer_c2_e = x509::parse(issuer);
+    let der, e = x509::create_certificate(t, x509::marshal_public_key(key), issuer_c2, issuer_key);
     assert(ok && e == x509::OK);
     return der;
 }

@@ -20,7 +20,7 @@ fn fail(what: const u8[:]) { print("keys: ", what); exit(1); }
 fn self_signed(k: const x509::PrivateKey&) -> x509::Cert {
     let now = time_ns() / 1000000000;
     var t, ok = x509::template("CN=key holder", now, now + 86400);
-    let der, e = x509::create_certificate(t, x509::marshal_public_key(k), "", k);
+    let der, e = x509::create_certificate(t, x509::marshal_public_key(k), k);
     let c, ep = x509::parse(der);
     guard ok && e == x509::OK && ep == x509::OK else { fail("self-signed certificate"); }
     return c;
@@ -32,9 +32,8 @@ fn round_trip(name: const u8[:], k: const x509::PrivateKey&, ms: i64) {
     // PKCS #8 in PEM ("BEGIN PRIVATE KEY"), as openssl and Go write it.
     var pem: u8[>..] = [];
     asn1::pem_encode(pem, "PRIVATE KEY", x509::marshal_pkcs8(k));
-    let k2, ok_e = x509::parse_private_key_pem(pem);
-    let ok = ok_e == x509::OK;
-    guard ok && k2.kind == k.kind && x509::marshal_pkcs8(k2) == x509::marshal_pkcs8(k) else {
+    let k2, e = x509::parse_private_key_pem(pem);
+    guard e == x509::OK && k2.kind == k.kind && x509::marshal_pkcs8(k2) == x509::marshal_pkcs8(k) else {
         fail(str(name, ": PKCS #8 round trip"));
     }
     // The public half, SubjectPublicKeyInfo ("BEGIN PUBLIC KEY").
@@ -74,17 +73,14 @@ fn main() {
 
     // The older forms: SEC 1 for EC keys, PKCS #1 for RSA; parse_private_key
     // reads all three without being told which.
-    let ec2, ok1_e = x509::parse_private_key(x509::marshal_sec1(ec));
-    let ok1 = ok1_e == x509::OK;
-    let rsa2, ok2_e = x509::parse_private_key(x509::marshal_pkcs1(rsa));
-    let ok2 = ok2_e == x509::OK;
-    guard ok1 && ok2 && x509::marshal_public_key(ec2) == x509::marshal_public_key(ec) &&
+    let ec2, e1 = x509::parse_private_key(x509::marshal_sec1(ec));
+    let rsa2, e2 = x509::parse_private_key(x509::marshal_pkcs1(rsa));
+    guard e1 == x509::OK && e2 == x509::OK && x509::marshal_public_key(ec2) == x509::marshal_public_key(ec) &&
           x509::marshal_public_key(rsa2) == x509::marshal_public_key(rsa) else {
         fail("SEC 1 / PKCS #1");
     }
-    let junk, okj_e = x509::parse_private_key("not a key");
-    let okj = okj_e == x509::OK;
-    guard !okj else { fail("junk parsed as a key"); }
+    let junk, ej = x509::parse_private_key("not a key");
+    guard ej != x509::OK else { fail("junk parsed as a key"); }
     print("SEC 1 and PKCS #1 read back; junk refused");
 
     // Over a digest: RSA-PSS with SHA-256, the hash made by the caller.

@@ -32,9 +32,8 @@ fn main() {
     // The key comes out as PKCS #8 DER, the certificates as DER back to back.
     let key_der, certs, e = x509::pkcs12_decode(pfx, password);
     guard e == x509::OK else { print("pkcs12: ", x509::error_text(e)); exit(1); }
-    let key, okk_e = x509::parse_private_key(key_der);
-    let okk = okk_e == x509::OK;
-    guard okk else { print("pkcs12: the key does not parse"); exit(1); }
+    let key, ek = x509::parse_private_key(key_der);
+    guard ek == x509::OK else { print("pkcs12: the key does not parse"); exit(1); }
     print("private key: kind ", key.kind, ", ", key_der.len, " bytes of PKCS #8");
 
     // Walk the certificates; the leaf is the one whose public key is ours.

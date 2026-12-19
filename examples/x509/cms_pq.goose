@@ -21,7 +21,7 @@ let DAY: i64 = 86400;
 fn fail(what: const u8[:], e: i64) { print("cms_pq: ", what, ": ", x509::error_text(e)); exit(1); }
 
 // A certificate for key k, issued by the CA, with the key usage given.
-fn issue(subject: const u8[:], k: const x509::PrivateKey&, usage: u32, ca: const u8[:], ca_key: const x509::PrivateKey&,
+fn issue(subject: const u8[:], k: const x509::PrivateKey&, usage: u32, ca: const x509::Cert&, ca_key: const x509::PrivateKey&,
          now: i64) -> x509::Cert {
     var t, ok = x509::template(subject, now - DAY, now + 365 * DAY);
     t.key_usage = usage;
@@ -39,20 +39,20 @@ fn main() {
     var ct, okc = x509::template("CN=Example PQ CA,O=Example", now - DAY, now + 5 * 365 * DAY);
     ct.is_ca = true;
     ct.key_usage = x509::KU_KEY_CERT_SIGN;
-    let ca, eca = x509::create_certificate(ct, x509::marshal_public_key(ca_key), "", ca_key);
-    guard okc && eca == x509::OK else { fail("CA", eca); }
+    let ca, eca = x509::create_certificate(ct, x509::marshal_public_key(ca_key), ca_key);
+    let ca_cert, ecc = x509::parse(ca);
+    guard okc && eca == x509::OK && ecc == x509::OK else { fail("CA", eca); }
 
     let sign_key = x509::generate_key(x509::KEY_MLDSA65);
-    let signer = issue("CN=Records Office (signing),O=Example", sign_key, x509::KU_DIGITAL_SIGNATURE, ca, ca_key, now);
+    let signer = issue("CN=Records Office (signing),O=Example", sign_key, x509::KU_DIGITAL_SIGNATURE, ca_cert, ca_key, now);
     let kem_key = x509::generate_key(x509::KEY_MLKEM768);
-    let recipient = issue("CN=Records Office (encryption),O=Example", kem_key, x509::KU_KEY_ENCIPHERMENT, ca, ca_key, now);
+    let recipient = issue("CN=Records Office (encryption),O=Example", kem_key, x509::KU_KEY_ENCIPHERMENT, ca_cert, ca_key, now);
     let doc = "Minutes, 14 November: the archive moves to post-quantum keys.\n";
 
     // Signed: pure ML-DSA-65 over the signed attributes, the digest SHA-512.
     let so = x509::CmsSignOptions { signing_time: now, .. };
-    let signed, oks_e = x509::cms_sign(x509::OID_CMS_DATA, doc, signer, sign_key, ca, x509::SIG_MLDSA, 0, so);
-    let oks = oks_e == x509::OK;
-    guard oks else { print("cms_pq: ML-DSA signing failed"); exit(1); }
+    let signed, es = x509::cms_sign(x509::OID_CMS_DATA, doc, signer, sign_key, ca, x509::SIG_MLDSA, 0, so);
+    guard es == x509::OK else { fail("ML-DSA signing", es); }
     print("ML-DSA-65 SignedData: ", signed.len, " bytes");
     let sd, ep = x509::cms_parse_signed(signed);
     guard ep == x509::OK else { fail("parse", ep); }

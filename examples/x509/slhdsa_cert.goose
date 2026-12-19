@@ -49,8 +49,9 @@ fn main() {
     var ct, okc = x509::template("CN=Example SLH-DSA CA,O=Example", now - DAY, now + 10 * 365 * DAY);
     ct.is_ca = true;
     ct.key_usage = x509::KU_KEY_CERT_SIGN | x509::KU_CRL_SIGN;
-    let ca_der, ec = x509::create_certificate(ct, x509::marshal_public_key(ca_key), "", ca_key);
-    guard okc && ec == x509::OK else { fail("CA certificate"); }
+    let ca_der, ec = x509::create_certificate(ct, x509::marshal_public_key(ca_key), ca_key);
+    let ca, ecc = x509::parse(ca_der);
+    guard okc && ec == x509::OK && ecc == x509::OK else { fail("CA certificate"); }
     print("CA: SLH-DSA-SHA2-128f, certificate ", ca_der.len, " bytes, made in ", ms_since(t0), " ms");
 
     // The server's key, of another set, and its certificate from the CA.
@@ -60,7 +61,7 @@ fn main() {
     st.key_usage = x509::KU_DIGITAL_SIGNATURE;
     st.ext_key_usage = x509::EKU_SERVER_AUTH;
     x509::add_dns(st.san, "www.example.com");
-    let srv_der, es = x509::create_certificate(st, x509::marshal_public_key(srv_key), ca_der, ca_key);
+    let srv_der, es = x509::create_certificate(st, x509::marshal_public_key(srv_key), ca, ca_key);
     guard oks && es == x509::OK else { fail("server certificate"); }
     print("server: SLH-DSA-SHAKE-128f, certificate ", srv_der.len, " bytes, made in ", ms_since(t0), " ms");
 
@@ -76,9 +77,8 @@ fn main() {
             print("wrote ", a[1], "/", files[i]);
         }
     }
-    let k2, okk_e = x509::parse_private_key_pem(key_pem);
-    let okk = okk_e == x509::OK;
-    guard okk && k2.kind == x509::KEY_SLHDSA_SHAKE_128F && k2.slh == srv_key.slh else { fail("PKCS #8 read back"); }
+    let k2, ek = x509::parse_private_key_pem(key_pem);
+    guard ek == x509::OK && k2.kind == x509::KEY_SLHDSA_SHAKE_128F && k2.slh == srv_key.slh else { fail("PKCS #8 read back"); }
     let srv2 = cert_from_pem(srv_pem);
     let c, ep = x509::parse(srv2);
     guard ep == x509::OK && c.sig_alg == x509::SIG_SLHDSA && c.key_type == x509::KEY_SLHDSA_SHAKE_128F &&

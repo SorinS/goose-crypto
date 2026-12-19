@@ -82,7 +82,8 @@ fn loop_cas(n: i64, k: const x509::PrivateKey&, seed: const u8[:], policies: i64
         format(name, "n", i, ".x");
         x509::add_dns(t.san, name);
         if j == 0 && policies > 0 { t.extra = policies_ext(policies, true, STAND_IN); }
-        let der, e = x509::create_certificate(t, x509::marshal_public_key(k), seed, k);
+        let issuer_c1, issuer_c1_e = x509::parse(seed);
+        let der, e = x509::create_certificate(t, x509::marshal_public_key(k), issuer_c1, k);
         assert(ok && e == x509::OK);
         if j == 0 && policies > 0 { out.append(hostile(der)); } else { out.append(der); }
     }
@@ -94,7 +95,8 @@ fn leaf_with(extra: const u8[:], issuer: const u8[:], issuer_key: const x509::Pr
     x509::add_dns(t.san, "www.example.com");
     t.extra.append(extra);
     let k = x509::generate_key(x509::KEY_ED25519);
-    let der, e = x509::create_certificate(t, x509::marshal_public_key(k), issuer, issuer_key);
+    let issuer_c2, issuer_c2_e = x509::parse(issuer);
+    let der, e = x509::create_certificate(t, x509::marshal_public_key(k), issuer_c2, issuer_key);
     assert(ok && e == x509::OK);
     return der;
 }
@@ -112,14 +114,14 @@ fn main() {
     var rt, okr = x509::template("CN=Real Root", NOW - YEAR, NOW + YEAR);
     rt.is_ca = true;
     rt.key_usage = x509::KU_KEY_CERT_SIGN;
-    let root, er = x509::create_certificate(rt, x509::marshal_public_key(root_key), "", root_key);
+    let root, er = x509::create_certificate(rt, x509::marshal_public_key(root_key), root_key);
     check("root", okr && er == x509::OK);
 
     // The issuer argument for the "CN=Loop" CAs, and their leaf.
     let k = x509::generate_key(ed);
     var st, oks = x509::template("CN=Loop", NOW - YEAR, NOW + YEAR);
     st.is_ca = true;
-    let seed, es = x509::create_certificate(st, x509::marshal_public_key(k), "", k);
+    let seed, es = x509::create_certificate(st, x509::marshal_public_key(k), k);
     check("seed", oks && es == x509::OK);
     let leaf = leaf_with("", seed, k);
 

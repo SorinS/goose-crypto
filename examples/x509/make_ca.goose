@@ -35,7 +35,7 @@ fn main() {
     var rt, okr = x509::template("CN=Example Root CA,O=Example,C=US", now - DAY, now + 20 * 365 * DAY);
     rt.is_ca = true;
     rt.key_usage = x509::KU_KEY_CERT_SIGN | x509::KU_CRL_SIGN;
-    let root, er = x509::create_certificate(rt, x509::marshal_public_key(root_key), "", root_key);
+    let root, er = x509::create_certificate(rt, x509::marshal_public_key(root_key), root_key);
     guard okr && er == x509::OK else { fail("root", er); }
 
     // The intermediate: issues leaves, but no further CAs (path length 0).
@@ -44,8 +44,9 @@ fn main() {
     it.is_ca = true;
     it.path_len = 0;
     it.key_usage = x509::KU_KEY_CERT_SIGN | x509::KU_CRL_SIGN;
-    let inter, ei = x509::create_certificate(it, x509::marshal_public_key(int_key), root, root_key);
-    guard oki && ei == x509::OK else { fail("intermediate", ei); }
+    let root_cert, epr = x509::parse(root);
+    let inter, ei = x509::create_certificate(it, x509::marshal_public_key(int_key), root_cert, root_key);
+    guard oki && epr == x509::OK && ei == x509::OK else { fail("intermediate", ei); }
 
     // The server's certificate: 90 days, its names in the SAN, for TLS
     // server authentication only.
@@ -55,8 +56,9 @@ fn main() {
     lt.ext_key_usage = x509::EKU_SERVER_AUTH;
     x509::add_dns(lt.san, "www.example.com");
     x509::add_dns(lt.san, "example.com");
-    let leaf, el = x509::create_certificate(lt, x509::marshal_public_key(leaf_key), inter, int_key);
-    guard okl && el == x509::OK else { fail("leaf", el); }
+    let inter_cert, epi = x509::parse(inter);
+    let leaf, el = x509::create_certificate(lt, x509::marshal_public_key(leaf_key), inter_cert, int_key);
+    guard okl && epi == x509::OK && el == x509::OK else { fail("leaf", el); }
 
     let lc, ep = x509::parse(leaf);
     print("issued ", x509::subject_text(lc), " serial ", x509::serial_hex(lc));
@@ -79,7 +81,7 @@ fn main() {
     // A leaf cannot issue: the library refuses before signing.
     var bt, okb = x509::template("CN=evil.example.com", now, now + DAY);
     let other = x509::generate_key(x509::KEY_EC_P256);
-    let bogus, eb = x509::create_certificate(bt, x509::marshal_public_key(other), leaf, leaf_key);
+    let bogus, eb = x509::create_certificate(bt, x509::marshal_public_key(other), lc, leaf_key);
     guard eb == x509::ERR_NOT_CA else { fail("a leaf issued a certificate", eb); }
 
     // What a server loads: its chain (leaf first) and its key.

@@ -22,7 +22,7 @@ let DAY: i64 = 86400;
 
 fn fail(what: const u8[:], e: i64) { print("ocsp: ", what, ": ", x509::error_text(e)); exit(1); }
 
-fn issue(subject: const u8[:], eku: u32, ca: const u8[:], ca_key: const x509::PrivateKey&, now: i64) -> u8[>..] {
+fn issue(subject: const u8[:], eku: u32, ca: const x509::Cert&, ca_key: const x509::PrivateKey&, now: i64) -> u8[>..] {
     let k = x509::generate_key(x509::KEY_ED25519);
     var t, ok = x509::template(subject, now - DAY, now + 90 * DAY);
     t.key_usage = x509::KU_DIGITAL_SIGNATURE;
@@ -35,9 +35,8 @@ fn issue(subject: const u8[:], eku: u32, ca: const u8[:], ca_key: const x509::Pr
 // The responder's side: read the request, look the serial up, answer.
 fn respond(req: const u8[:], revoked_serial: const u8[:], ca: const x509::Cert&, signer: const x509::Cert&,
            key: const x509::PrivateKey&, now: i64) -> u8[>..] {
-    let id, ok_e = x509::ocsp_parse_request(req);
-    let ok = ok_e == x509::OK;
-    if !ok { return x509::ocsp_error_response(x509::OCSP_RESP_MALFORMED_REQUEST); }
+    let id, er = x509::ocsp_parse_request(req);
+    if er != x509::OK { return x509::ocsp_error_response(x509::OCSP_RESP_MALFORMED_REQUEST); }
     var t = x509::ocsp_template(x509::OCSP_STATUS_GOOD, id.serial, now - 60);
     t.next_update = now + DAY;
     if id.serial[..] == revoked_serial {
@@ -72,11 +71,11 @@ fn main() {
     var ct, okc = x509::template("CN=Example CA,O=Example", now - DAY, now + 365 * DAY);
     ct.is_ca = true;
     ct.key_usage = x509::KU_KEY_CERT_SIGN | x509::KU_CRL_SIGN;
-    let ca_der, eca = x509::create_certificate(ct, x509::marshal_public_key(ca_key), "", ca_key);
+    let ca_der, eca = x509::create_certificate(ct, x509::marshal_public_key(ca_key), ca_key);
     guard okc && eca == x509::OK else { fail("CA", eca); }
     let ca, e0 = x509::parse(ca_der);
-    let good, e1 = x509::parse(issue("CN=good.example.com", x509::EKU_SERVER_AUTH, ca_der, ca_key, now));
-    let lost, e2 = x509::parse(issue("CN=lost.example.com", x509::EKU_SERVER_AUTH, ca_der, ca_key, now));
+    let good, e1 = x509::parse(issue("CN=good.example.com", x509::EKU_SERVER_AUTH, ca, ca_key, now));
+    let lost, e2 = x509::parse(issue("CN=lost.example.com", x509::EKU_SERVER_AUTH, ca, ca_key, now));
     let lost_serial = lost.der[lost.serial.off..lost.serial.end];
 
     // The client: a request per certificate (SHA-1 CertID, as most
@@ -90,7 +89,7 @@ fn main() {
     var rt, okr = x509::template("CN=Example OCSP Responder", now - DAY, now + 30 * DAY);
     rt.key_usage = x509::KU_DIGITAL_SIGNATURE;
     rt.ext_key_usage = x509::EKU_OCSP_SIGNING;
-    let rder, erc = x509::create_certificate(rt, x509::marshal_public_key(rkey), ca_der, ca_key);
+    let rder, erc = x509::create_certificate(rt, x509::marshal_public_key(rkey), ca, ca_key);
     guard okr && erc == x509::OK else { fail("responder", erc); }
     let responder, e3 = x509::parse(rder);
     let der = respond(x509::ocsp_create_request(good, ca, 256), lost_serial, ca, responder, rkey, now);

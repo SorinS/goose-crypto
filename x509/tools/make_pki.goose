@@ -38,7 +38,8 @@ fn path_ca(subject: const u8[:], key: const x509::PrivateKey&, issuer: const u8[
     t.path_len = path_len;
     t.key_usage = x509::KU_KEY_CERT_SIGN | x509::KU_CRL_SIGN;
     t.ext_key_usage = eku;
-    let der, e = x509::create_certificate(t, x509::marshal_public_key(key), issuer, issuer_key);
+    let issuer_c1, issuer_c1_e = x509::parse(issuer);
+    let der, e = x509::create_certificate(t, x509::marshal_public_key(key), issuer_c1, issuer_key);
     assert(ok && e == x509::OK);
     return der;
 }
@@ -49,7 +50,8 @@ fn path_leaf(issuer: const u8[:], issuer_key: const x509::PrivateKey&, eku: u32,
     t.key_usage = x509::KU_DIGITAL_SIGNATURE;
     t.ext_key_usage = eku;
     x509::add_dns(t.san, "www.example.com");
-    let der, e = x509::create_certificate(t, x509::marshal_public_key(key), issuer, issuer_key);
+    let issuer_c2, issuer_c2_e = x509::parse(issuer);
+    let der, e = x509::create_certificate(t, x509::marshal_public_key(key), issuer_c2, issuer_key);
     assert(ok && e == x509::OK);
     return der;
 }
@@ -65,7 +67,7 @@ fn main() {
     var rt, okr = x509::template("CN=Goose Made Root,O=Goose,C=US", now - 3600, now + 10 * year);
     rt.is_ca = true;
     rt.key_usage = x509::KU_KEY_CERT_SIGN | x509::KU_CRL_SIGN;
-    let root, er = x509::create_certificate(rt, x509::marshal_public_key(root_key), "", root_key);
+    let root, er = x509::create_certificate(rt, x509::marshal_public_key(root_key), root_key);
     assert(er == x509::OK);
     save(dir, "root.pem", "CERTIFICATE", root);
     save(dir, "root.key", "PRIVATE KEY", x509::marshal_pkcs8(root_key));
@@ -80,7 +82,8 @@ fn main() {
     x509::add_dns(it.excluded, "bad.example.com");
     it.policies.append("1.3.6.1.4.1.55555.1");
     it.crl_urls.append("http://crl.example.com/issuing.crl");
-    let inter, ei = x509::create_certificate(it, x509::marshal_public_key(int_key), root, root_key);
+    let issuer_c3, issuer_c3_e = x509::parse(root);
+    let inter, ei = x509::create_certificate(it, x509::marshal_public_key(int_key), issuer_c3, root_key);
     assert(ei == x509::OK);
     save(dir, "int.pem", "CERTIFICATE", inter);
     let kinds: i64[4] = [x509::KEY_ED25519, x509::KEY_EC_P256, x509::KEY_EC_P521, x509::KEY_EC_P224];
@@ -97,7 +100,8 @@ fn main() {
         lt.policies.append("1.3.6.1.4.1.55555.1");
         if i == 1 { lt.sig_alg = x509::SIG_RSA_PKCS1; lt.sig_hash = 384; }
         if i == 2 { lt.sig_alg = x509::SIG_RSA_PSS; lt.sig_hash = 512; }
-        let leaf, el = x509::create_certificate(lt, x509::marshal_public_key(lk), inter, int_key);
+        let issuer_c4, issuer_c4_e = x509::parse(inter);
+        let leaf, el = x509::create_certificate(lt, x509::marshal_public_key(lk), issuer_c4, int_key);
         assert(el == x509::OK);
         save(dir, str(names[i], ".pem"), "CERTIFICATE", leaf);
         save(dir, str(names[i], ".key"), "PRIVATE KEY", x509::marshal_pkcs8(lk));
@@ -111,7 +115,8 @@ fn main() {
     var t224, ok224 = x509::template("CN=Goose P-224 Issuing,O=Goose", now - 3600, now + 5 * year);
     t224.is_ca = true;
     t224.key_usage = x509::KU_KEY_CERT_SIGN | x509::KU_CRL_SIGN;
-    let int224, e224 = x509::create_certificate(t224, x509::marshal_public_key(k224), root, root_key);
+    let issuer_c5, issuer_c5_e = x509::parse(root);
+    let int224, e224 = x509::create_certificate(t224, x509::marshal_public_key(k224), issuer_c5, root_key);
     assert(e224 == x509::OK);
     save(dir, "int_p224.pem", "CERTIFICATE", int224);
     let lk224 = x509::generate_key(x509::KEY_EC_P256);
@@ -119,14 +124,16 @@ fn main() {
     lt224.key_usage = x509::KU_DIGITAL_SIGNATURE;
     lt224.ext_key_usage = x509::EKU_SERVER_AUTH;
     x509::add_dns(lt224.san, "www.example.com");
-    let leaf224, el224 = x509::create_certificate(lt224, x509::marshal_public_key(lk224), int224, k224);
+    let issuer_c6, issuer_c6_e = x509::parse(int224);
+    let leaf224, el224 = x509::create_certificate(lt224, x509::marshal_public_key(lk224), issuer_c6, k224);
     assert(el224 == x509::OK);
     save(dir, "leaf_by_p224.pem", "CERTIFICATE", leaf224);
     let bk = x509::generate_key(x509::KEY_EC_P256);
     var bt, okbt = x509::template("CN=x.bad.example.com", now - 3600, now + year);
     bt.key_usage = x509::KU_DIGITAL_SIGNATURE;
     x509::add_dns(bt.san, "x.bad.example.com");
-    let bleaf, eb = x509::create_certificate(bt, x509::marshal_public_key(bk), inter, int_key);
+    let issuer_c7, issuer_c7_e = x509::parse(inter);
+    let bleaf, eb = x509::create_certificate(bt, x509::marshal_public_key(bk), issuer_c7, int_key);
     assert(eb == x509::OK);
     save(dir, "leaf_excluded.pem", "CERTIFICATE", bleaf);
     // Path length 0 and a rollover: the new key's certificate is
@@ -160,11 +167,13 @@ fn main() {
     save(dir, "csr.pem", "CERTIFICATE REQUEST", csr);
     var entries: x509::Revoked[>..] = [];
     entries.push(x509::Revoked { serial: revoked_serial, time: now - 600, reason: 1 });
-    let crl, ec = x509::create_crl(inter, int_key, entries, now - 600, now + 86400, 2);
+    let issuer_c8, issuer_c8_e = x509::parse(inter);
+    let crl, ec = x509::create_crl(issuer_c8, int_key, entries, now - 600, now + 86400, 2);
     assert(ec == x509::OK);
     save(dir, "crl_int.pem", "X509 CRL", crl);
     let empty: x509::Revoked[0] = [];
-    let rcrl, erc = x509::create_crl(root, root_key, empty, now - 600, now + 86400, 1);
+    let issuer_c9, issuer_c9_e = x509::parse(root);
+    let rcrl, erc = x509::create_crl(issuer_c9, root_key, empty, now - 600, now + 86400, 1);
     assert(erc == x509::OK);
     save(dir, "crl_root.pem", "X509 CRL", rcrl);
     // A post-quantum hierarchy: an ML-DSA-65 root, leaves on ML-DSA-44,
@@ -174,14 +183,14 @@ fn main() {
     var pt, okpt = x509::template("CN=Goose Made ML-DSA Root,O=Goose", now - 3600, now + 10 * year);
     pt.is_ca = true;
     pt.key_usage = x509::KU_KEY_CERT_SIGN | x509::KU_CRL_SIGN;
-    let pq_root, epq = x509::create_certificate(pt, x509::marshal_public_key(pq_key), "", pq_key);
+    let pq_root, epq = x509::create_certificate(pt, x509::marshal_public_key(pq_key), pq_key);
     assert(epq == x509::OK);
     save(dir, "pq_root.pem", "CERTIFICATE", pq_root);
     let dsa_key = x509::generate_key(x509::KEY_DSA);
     var dt, okdt = x509::template("CN=Goose Made DSA Root,O=Goose", now - 3600, now + 10 * year);
     dt.is_ca = true;
     dt.key_usage = x509::KU_KEY_CERT_SIGN | x509::KU_CRL_SIGN;
-    let dsa_root, edr = x509::create_certificate(dt, x509::marshal_public_key(dsa_key), "", dsa_key);
+    let dsa_root, edr = x509::create_certificate(dt, x509::marshal_public_key(dsa_key), dsa_key);
     assert(edr == x509::OK);
     save(dir, "dsa_root.pem", "CERTIFICATE", dsa_root);
     let pq_kinds: i64[4] = [x509::KEY_MLDSA44, x509::KEY_MLDSA87, x509::KEY_DSA, x509::KEY_EC_P256];
@@ -193,8 +202,8 @@ fn main() {
         lt.ext_key_usage = x509::EKU_SERVER_AUTH;
         x509::add_dns(lt.san, "www.example.com");
         let by_dsa = i == 3;
-        let leaf, el = x509::create_certificate(lt, x509::marshal_public_key(lk), if by_dsa { dsa_root } else { pq_root },
-                                                if by_dsa { dsa_key } else { pq_key });
+        let issuer_c10, issuer_c10_e = x509::parse(if by_dsa { dsa_root } else { pq_root });
+        let leaf, el = x509::create_certificate(lt, x509::marshal_public_key(lk), issuer_c10, if by_dsa { dsa_key } else { pq_key });
         assert(el == x509::OK);
         save(dir, str(pq_names[i], ".pem"), "CERTIFICATE", leaf);
         save(dir, str(pq_names[i], ".key"), "PRIVATE KEY", x509::marshal_pkcs8(lk));
@@ -203,7 +212,8 @@ fn main() {
     let csr_mldsa, ecsr_mldsa = x509::create_csr(subj, san, pq_csr_key);
     assert(ecsr_mldsa == x509::OK);
     save(dir, "csr_mldsa.pem", "CERTIFICATE REQUEST", csr_mldsa);
-    let pq_crl, epc = x509::create_crl(pq_root, pq_key, empty, now - 600, now + 86400, 1);
+    let issuer_c11, issuer_c11_e = x509::parse(pq_root);
+    let pq_crl, epc = x509::create_crl(issuer_c11, pq_key, empty, now - 600, now + 86400, 1);
     assert(epc == x509::OK);
     save(dir, "crl_pq.pem", "X509 CRL", pq_crl);
     // SLH-DSA: a SHAKE-128f root, a leaf on a SHA2-128f key, a CSR and a CRL.
@@ -211,7 +221,7 @@ fn main() {
     var st, okst = x509::template("CN=Goose Made SLH-DSA Root,O=Goose", now - 3600, now + 10 * year);
     st.is_ca = true;
     st.key_usage = x509::KU_KEY_CERT_SIGN | x509::KU_CRL_SIGN;
-    let slh_root, esr = x509::create_certificate(st, x509::marshal_public_key(slh_key), "", slh_key);
+    let slh_root, esr = x509::create_certificate(st, x509::marshal_public_key(slh_key), slh_key);
     assert(esr == x509::OK);
     save(dir, "slh_root.pem", "CERTIFICATE", slh_root);
     let slh_leaf_key = x509::generate_key(x509::KEY_SLHDSA_SHA2_128F);
@@ -219,14 +229,16 @@ fn main() {
     slt.key_usage = x509::KU_DIGITAL_SIGNATURE;
     slt.ext_key_usage = x509::EKU_SERVER_AUTH;
     x509::add_dns(slt.san, "www.example.com");
-    let slh_leaf, esl = x509::create_certificate(slt, x509::marshal_public_key(slh_leaf_key), slh_root, slh_key);
+    let issuer_c12, issuer_c12_e = x509::parse(slh_root);
+    let slh_leaf, esl = x509::create_certificate(slt, x509::marshal_public_key(slh_leaf_key), issuer_c12, slh_key);
     assert(esl == x509::OK);
     save(dir, "leaf_slhdsa.pem", "CERTIFICATE", slh_leaf);
     save(dir, "leaf_slhdsa.key", "PRIVATE KEY", x509::marshal_pkcs8(slh_leaf_key));
     let csr_slh, ecsr_slh = x509::create_csr(subj, san, slh_leaf_key);
     assert(ecsr_slh == x509::OK);
     save(dir, "csr_slhdsa.pem", "CERTIFICATE REQUEST", csr_slh);
-    let slh_crl, escrl = x509::create_crl(slh_root, slh_key, empty, now - 600, now + 86400, 1);
+    let issuer_c13, issuer_c13_e = x509::parse(slh_root);
+    let slh_crl, escrl = x509::create_crl(issuer_c13, slh_key, empty, now - 600, now + 86400, 1);
     assert(escrl == x509::OK);
     save(dir, "crl_slhdsa.pem", "X509 CRL", slh_crl);
     print("ok");

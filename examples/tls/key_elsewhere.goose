@@ -23,7 +23,7 @@ fn main() {
     t.is_ca = true;
     t.key_usage = x509::KU_DIGITAL_SIGNATURE | x509::KU_KEY_CERT_SIGN;
     x509::add_dns(t.san, "elsewhere.example.com");
-    let cert, e = x509::create_certificate(t, x509::marshal_public_key(held), "", held);
+    let cert, e = x509::create_certificate(t, x509::marshal_public_key(held), held);
     guard okt && e == x509::OK else { print("key_elsewhere: no certificate"); exit(1); }
 
     // The server knows the certificate only.

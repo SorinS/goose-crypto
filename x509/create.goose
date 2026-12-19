@@ -358,40 +358,57 @@ fn x509_detail::pick_alg(t_alg: i64, t_hash: i64, key: const x509::PrivateKey&) 
 }
 
 // A certificate for the public key `spki` (SubjectPublicKeyInfo DER),
-// issued by `issuer` (empty for self-signed) with `issuer_key`, which for
-// a self-signed certificate is the subject's own. OK, or why not:
+// issued by `issuer` with `issuer_key`, its key. OK, or why not:
 // ERR_NOT_CA or ERR_KEY_USAGE when the issuer may not sign certificates,
 // ERR_KEY_MISMATCH when issuer_key is not its key, ERR_MALFORMED
 // for a template or key that will not encode, ERR_UNSUPPORTED_ALGORITHM
 // when the key cannot sign with the algorithm asked for.
-fn create_certificate(t: const Template&, spki: const u8[:], issuer_der: const u8[:],
+fn create_certificate(t: const Template&, spki: const u8[:], issuer: const Cert&,
                       issuer_key: const PrivateKey&) -> u8[>..], i64 {
-    let r0, r1 = create_certificate(t, spki, issuer_der, issuer_key, sign_data);
+    let r0, r1 = x509_detail::create_certificate_impl(t, spki, issuer, false, issuer_key, sign_data);
     return r0, r1;
 }
 
-fn create_certificate<F>(t: const Template&, spki: const u8[:], issuer_der: const u8[:],
-                      issuer_key: const PrivateKey&) -> u8[>..], i64 {
+fn create_certificate<F>(t: const Template&, spki: const u8[:], issuer: const Cert&,
+                         issuer_key: const PrivateKey&) -> u8[>..], i64 {
+    let r0, r1 = x509_detail::create_certificate_impl(t, spki, issuer, false, issuer_key, F);
+    return r0, r1;
+}
+
+// A self-signed certificate: issued by its own subject with `key`, the
+// private key of spki.
+fn create_certificate(t: const Template&, spki: const u8[:], key: const PrivateKey&) -> u8[>..], i64 {
+    let none = empty_cert();
+    let r0, r1 = x509_detail::create_certificate_impl(t, spki, none, true, key, sign_data);
+    return r0, r1;
+}
+
+fn create_certificate<F>(t: const Template&, spki: const u8[:], key: const PrivateKey&) -> u8[>..], i64 {
+    let none = empty_cert();
+    let r0, r1 = x509_detail::create_certificate_impl(t, spki, none, true, key, F);
+    return r0, r1;
+}
+
+fn x509_detail::create_certificate_impl<F>(t: const x509::Template&, spki: const u8[:], issuer: const x509::Cert&, self_signed: bool,
+                              issuer_key: const x509::PrivateKey&) -> u8[>..], i64 {
     var none: u8[>..] = [];
     let alg, h = x509_detail::pick_alg(t.sig_alg, t.sig_hash, issuer_key);
-    if !sig_fits_key(issuer_key.kind, alg, h) { return none, ERR_UNSUPPORTED_ALGORITHM; }
+    if !x509::sig_fits_key(issuer_key.kind, alg, h) { return none, x509::ERR_UNSUPPORTED_ALGORITHM; }
     var issuer_name: u8[>..] = [];
     var issuer_kid: u8[>..] = [];
-    if issuer_der.len == 0 {
+    if self_signed {
         issuer_name.append(t.subject);
         let kid, okk = x509_detail::key_id(spki);
-        if !okk { return none, ERR_MALFORMED; }
+        if !okk { return none, x509::ERR_MALFORMED; }
         issuer_kid = copy(kid);
         // The key must be the subject's own.
-        if marshal_public_key(issuer_key) != spki { return none, ERR_KEY_MISMATCH; }
+        if x509::marshal_public_key(issuer_key) != spki { return none, x509::ERR_KEY_MISMATCH; }
     } else {
-        let ic, e = parse(issuer_der);
-        if e != OK { return none, e; }
-        if !ic.is_ca { return none, ERR_NOT_CA; }
-        if ic.has_key_usage && ic.key_usage & KU_KEY_CERT_SIGN == 0 { return none, ERR_KEY_USAGE; }
-        issuer_name.append(ic.der[ic.subject.start..ic.subject.end]);
-        if ic.ski.end > ic.ski.off { issuer_kid.append(ic.der[ic.ski.off..ic.ski.end]); }
-        if marshal_public_key(issuer_key) != ic.der[ic.spki.start..ic.spki.end] { return none, ERR_KEY_MISMATCH; }
+        if !issuer.is_ca { return none, x509::ERR_NOT_CA; }
+        if issuer.has_key_usage && issuer.key_usage & x509::KU_KEY_CERT_SIGN == 0 { return none, x509::ERR_KEY_USAGE; }
+        issuer_name.append(issuer.der[issuer.subject.start..issuer.subject.end]);
+        if issuer.ski.end > issuer.ski.off { issuer_kid.append(issuer.der[issuer.ski.off..issuer.ski.end]); }
+        if x509::marshal_public_key(issuer_key) != issuer.der[issuer.spki.start..issuer.spki.end] { return none, x509::ERR_KEY_MISMATCH; }
     }
     var serial: u8[>..] = [];
     serial.append(t.serial);
@@ -400,7 +417,7 @@ fn create_certificate<F>(t: const Template&, spki: const u8[:], issuer_der: cons
         assert(::random_bytes(serial));
         serial[0] = (serial[0] & 0x7f) | 0x01;               // positive, and 16 bytes long
     }
-    let alg_id = sig_alg_id(alg, h);
+    let alg_id = x509::sig_alg_id(alg, h);
     var tbs: u8[>..] = [];
     var v3: u8[>..] = [];
     asn1::put_i64(v3, 2);
@@ -414,21 +431,21 @@ fn create_certificate<F>(t: const Template&, spki: const u8[:], issuer_der: cons
     asn1::put(tbs, asn1::SEQUENCE, validity);
     if t.subject.len == 0 { asn1::put(tbs, asn1::SEQUENCE, ""); } else { tbs.append(t.subject); }
     tbs.append(spki);
-    if !x509_detail::put_extensions(tbs, t, spki, issuer_kid) { return none, ERR_MALFORMED; }
+    if !x509_detail::put_extensions(tbs, t, spki, issuer_kid) { return none, x509::ERR_MALFORMED; }
     var tbs_seq: u8[>..] = [];
     asn1::put(tbs_seq, asn1::SEQUENCE, tbs);
     var cert, oks = x509_detail::signed(tbs_seq, alg_id, issuer_key, alg, h, F);
-    if !oks { return none, ERR_SIGNING; }
+    if !oks { return none, x509::ERR_SIGNING; }
     // What was made must parse; and, signed by a signer (a key held
     // elsewhere), its signature must verify, as Go checks a crypto.Signer's.
-    let c, pe = parse(cert);
+    let c, pe = x509::parse(cert);
     var e2 = pe;
-    if e2 == OK && is_external(issuer_key) {
-        if issuer_der.len == 0 { e2 = check_signature(c, c); }
-        else { let ic, ei = parse(issuer_der); e2 = check_signature(c, ic); }
-        if e2 != OK { e2 = ERR_BAD_SIGNATURE; }
+    if e2 == x509::OK && x509::is_external(issuer_key) {
+        if self_signed { e2 = x509::check_signature(c, c); }
+        else { e2 = x509::check_signature(c, issuer); }
+        if e2 != x509::OK { e2 = x509::ERR_BAD_SIGNATURE; }
     }
-    if e2 != OK { cert.clear(); }
+    if e2 != x509::OK { cert.clear(); }
     return cert, e2;
 }
 
@@ -598,26 +615,24 @@ struct Revoked { serial: u8[..20], time: i64, reason: i64 }
 
 // A v2 CRL from `issuer` (DER) and its key, with an authority key
 // identifier and a CRL number.
-fn create_crl(issuer_der: const u8[:], key: const PrivateKey&, entries: const Revoked[:], this_update: i64,
+fn create_crl(issuer: const Cert&, key: const PrivateKey&, entries: const Revoked[:], this_update: i64,
               next_update: i64, number: i64) -> u8[>..], i64 {
-    let r0, r1 = create_crl(issuer_der, key, entries, this_update, next_update, number, sign_data);
+    let r0, r1 = create_crl(issuer, key, entries, this_update, next_update, number, sign_data);
     return r0, r1;
 }
 
-fn create_crl<F>(issuer_der: const u8[:], key: const PrivateKey&, entries: const Revoked[:], this_update: i64,
+fn create_crl<F>(issuer: const Cert&, key: const PrivateKey&, entries: const Revoked[:], this_update: i64,
               next_update: i64, number: i64) -> u8[>..], i64 {
     var none: u8[>..] = [];
-    let ic, e = parse(issuer_der);
-    if e != OK { return none, e; }
-    if ic.has_key_usage && ic.key_usage & KU_CRL_SIGN == 0 { return none, ERR_KEY_USAGE; }
-    if marshal_public_key(key) != ic.der[ic.spki.start..ic.spki.end] { return none, ERR_KEY_MISMATCH; }
+    if issuer.has_key_usage && issuer.key_usage & KU_CRL_SIGN == 0 { return none, ERR_KEY_USAGE; }
+    if marshal_public_key(key) != issuer.der[issuer.spki.start..issuer.spki.end] { return none, ERR_KEY_MISMATCH; }
     let alg, h = default_sig(key.kind);
     if !sig_fits_key(key.kind, alg, h) { return none, ERR_UNSUPPORTED_ALGORITHM; }
     let alg_id = sig_alg_id(alg, h);
     var tbs: u8[>..] = [];
     asn1::put_i64(tbs, 1);
     tbs.append(alg_id);
-    tbs.append(ic.der[ic.subject.start..ic.subject.end]);
+    tbs.append(issuer.der[issuer.subject.start..issuer.subject.end]);
     asn1::put_time(tbs, this_update);
     asn1::put_time(tbs, next_update);
     if entries.len > 0 {
@@ -638,9 +653,9 @@ fn create_crl<F>(issuer_der: const u8[:], key: const PrivateKey&, entries: const
         asn1::put(tbs, asn1::SEQUENCE, list);
     }
     var exts: u8[>..] = [];
-    if ic.ski.end > ic.ski.off {
+    if issuer.ski.end > issuer.ski.off {
         var aki: u8[>..] = [];
-        asn1::put(aki, asn1::ctx(0, false), ic.der[ic.ski.off..ic.ski.end]);
+        asn1::put(aki, asn1::ctx(0, false), issuer.der[issuer.ski.off..issuer.ski.end]);
         var v: u8[>..] = [];
         asn1::put(v, asn1::SEQUENCE, aki);
         put_ext(exts, "2.5.29.35", false, v);

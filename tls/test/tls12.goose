@@ -649,7 +649,8 @@ fn usage_leaf(root: const u8[:], root_key: const x509::PrivateKey&, key: const x
     t.key_usage = usage;
     t.ext_key_usage = x509::EKU_SERVER_AUTH;
     x509::add_dns(t.san, "example.com");
-    let der, e = x509::create_certificate(t, x509::marshal_public_key(key), root, root_key);
+    let issuer_c1, issuer_c1_e = x509::parse(root);
+    let der, e = x509::create_certificate(t, x509::marshal_public_key(key), issuer_c1, root_key);
     check("leaf made", ok && e == x509::OK);
     return der;
 }
@@ -659,7 +660,8 @@ fn client_leaf(root: const u8[:], root_key: const x509::PrivateKey&, key: const 
     var t, ok = x509::template("CN=goose client", NOW - 3600, NOW + 86400);
     t.key_usage = usage;
     t.ext_key_usage = x509::EKU_CLIENT_AUTH;
-    let der, e = x509::create_certificate(t, x509::marshal_public_key(key), root, root_key);
+    let issuer_c2, issuer_c2_e = x509::parse(root);
+    let der, e = x509::create_certificate(t, x509::marshal_public_key(key), issuer_c2, root_key);
     check("client leaf made", ok && e == x509::OK);
     return der;
 }
@@ -690,7 +692,7 @@ fn key_usage() {
     var rt, okr = x509::template("CN=Goose Usage Root", NOW - 3600, NOW + 86400);
     rt.is_ca = true;
     rt.key_usage = x509::KU_KEY_CERT_SIGN;
-    let root, er = x509::create_certificate(rt, x509::marshal_public_key(root_key), "", root_key);
+    let root, er = x509::create_certificate(rt, x509::marshal_public_key(root_key), root_key);
     check("root made", okr && er == x509::OK);
     var cc13 = tls::client_config("example.com", root);
     cc13.now = NOW;

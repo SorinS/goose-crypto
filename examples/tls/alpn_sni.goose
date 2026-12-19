@@ -23,15 +23,16 @@ fn make_pki() -> u8[>..], u8[>..], u8[>..] {
     var rt, ok1 = x509::template("CN=Example Root CA", now - 3600, now + 86400);
     rt.is_ca = true;
     rt.key_usage = x509::KU_KEY_CERT_SIGN;
-    let root, e1 = x509::create_certificate(rt, x509::marshal_public_key(root_key), "", root_key);
+    let root, e1 = x509::create_certificate(rt, x509::marshal_public_key(root_key), root_key);
     let key = x509::generate_key(x509::KEY_ED25519);
     var lt, ok2 = x509::template("CN=example.com", now - 3600, now + 86400);
     lt.key_usage = x509::KU_DIGITAL_SIGNATURE;
     lt.ext_key_usage = x509::EKU_SERVER_AUTH;
     x509::add_dns(lt.san, "example.com");
     x509::add_dns(lt.san, "www.example.com");
-    let leaf, e2 = x509::create_certificate(lt, x509::marshal_public_key(key), root, root_key);
-    guard ok1 && ok2 && e1 == x509::OK && e2 == x509::OK else { print("alpn_sni: cannot make the certificates"); exit(1); }
+    let root_cert, e3 = x509::parse(root);
+    let leaf, e2 = x509::create_certificate(lt, x509::marshal_public_key(key), root_cert, root_key);
+    guard ok1 && ok2 && e1 == x509::OK && e3 == x509::OK && e2 == x509::OK else { print("alpn_sni: cannot make the certificates"); exit(1); }
     return root, leaf, x509::marshal_pkcs8(key);
 }
 

@@ -39,8 +39,9 @@ fn main() {
     var ct, okc = x509::template("CN=Example Brainpool CA,O=Example", now - DAY, now + 10 * 365 * DAY);
     ct.is_ca = true;
     ct.key_usage = x509::KU_KEY_CERT_SIGN | x509::KU_CRL_SIGN;
-    let ca_der, ec = x509::create_certificate(ct, x509::marshal_public_key(ca_key), "", ca_key);
-    guard okc && ec == x509::OK else { fail("CA certificate"); }
+    let ca_der, ec = x509::create_certificate(ct, x509::marshal_public_key(ca_key), ca_key);
+    let ca, ecc = x509::parse(ca_der);
+    guard okc && ec == x509::OK && ecc == x509::OK else { fail("CA certificate"); }
     print("CA: brainpoolP384r1, certificate ", ca_der.len, " bytes");
 
     // An Ed448 server key and its certificate from the CA.
@@ -49,14 +50,14 @@ fn main() {
     st.key_usage = x509::KU_DIGITAL_SIGNATURE;
     st.ext_key_usage = x509::EKU_SERVER_AUTH | x509::EKU_EMAIL_PROTECTION;
     x509::add_dns(st.san, "www.example.com");
-    let srv_der, es = x509::create_certificate(st, x509::marshal_public_key(srv_key), ca_der, ca_key);
+    let srv_der, es = x509::create_certificate(st, x509::marshal_public_key(srv_key), ca, ca_key);
     guard oks && es == x509::OK else { fail("server certificate"); }
 
     // An X448 key, which only agrees keys, and its certificate.
     let mail_key = x509::generate_key(x509::KEY_X448);
     var mt, okm = x509::template("CN=Example Mail,O=Example", now - DAY, now + 90 * DAY);
     mt.key_usage = x509::KU_KEY_AGREEMENT;
-    let mail_der, em = x509::create_certificate(mt, x509::marshal_public_key(mail_key), ca_der, ca_key);
+    let mail_der, em = x509::create_certificate(mt, x509::marshal_public_key(mail_key), ca, ca_key);
     guard okm && em == x509::OK else { fail("X448 certificate"); }
     print("issued: an Ed448 server certificate (", srv_der.len, " bytes) and an X448 one (", mail_der.len, " bytes)");
 
@@ -70,9 +71,8 @@ fn main() {
             print("wrote ", a[1], "/", files[i]);
         }
     }
-    let k2, okk_e = x509::parse_private_key_pem(key_pem);
-    let okk = okk_e == x509::OK;
-    guard okk && k2.kind == x509::KEY_ED448 && k2.key448 == srv_key.key448 else { fail("PKCS #8 read back"); }
+    let k2, ek = x509::parse_private_key_pem(key_pem);
+    guard ek == x509::OK && k2.kind == x509::KEY_ED448 && k2.key448 == srv_key.key448 else { fail("PKCS #8 read back"); }
     let srv, ep = x509::parse(srv_der);
     guard ep == x509::OK && srv.sig_alg == x509::SIG_ECDSA && srv.sig_hash == 384 && srv.key_type == x509::KEY_ED448 else {
         fail("certificate read back");
@@ -91,9 +91,8 @@ fn main() {
     // CMS: signed by the Ed448 key, and checked.
     let content = "Signed with Ed448, sealed with X448.";
     let so = x509::CmsSignOptions { signing_time: now };
-    let signed, okd_e = x509::cms_sign(x509::OID_CMS_DATA, content, srv, srv_key, ca_der, x509::SIG_ED448, 0, so);
-    let okd = okd_e == x509::OK;
-    guard okd else { fail("signing"); }
+    let signed, esd = x509::cms_sign(x509::OID_CMS_DATA, content, srv, srv_key, ca_der, x509::SIG_ED448, 0, so);
+    guard esd == x509::OK else { fail("signing"); }
     let sd, epsd = x509::cms_parse_signed(signed);
     let signer, ev = x509::cms_verify(sd);
     guard epsd == x509::OK && ev == x509::OK && signer.der == srv.der && x509::cms_content(sd) == content else {

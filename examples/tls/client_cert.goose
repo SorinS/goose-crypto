@@ -18,7 +18,7 @@ import crypto.x509.pool;
 
 // A certificate under the root for `subject`, on a new key: its DER and
 // the key's PKCS #8. `dns` is its DNS name, if any; `eku` what it may do.
-fn issue(root: const u8[:], root_key: const x509::PrivateKey&, subject: const u8[:], dns: const u8[:], eku: u32) -> u8[>..], u8[>..] {
+fn issue(root: const x509::Cert&, root_key: const x509::PrivateKey&, subject: const u8[:], dns: const u8[:], eku: u32) -> u8[>..], u8[>..] {
     let now = time_ns() / 1000000000;
     let key = x509::generate_key(x509::KEY_ED25519);
     var t, ok = x509::template(subject, now - 3600, now + 86400);
@@ -49,10 +49,11 @@ fn run() {
     var rt, okr = x509::template("CN=Example Root CA", now - 3600, now + 86400);
     rt.is_ca = true;
     rt.key_usage = x509::KU_KEY_CERT_SIGN;
-    let root, er = x509::create_certificate(rt, x509::marshal_public_key(root_key), "", root_key);
-    guard okr && er == x509::OK else { print("client_cert: cannot make the root"); exit(1); }
-    let server_cert, server_key = issue(root, root_key, "CN=example.com", "example.com", x509::EKU_SERVER_AUTH);
-    let client_cert, client_key = issue(root, root_key, "CN=alice", "", x509::EKU_CLIENT_AUTH);
+    let root, er = x509::create_certificate(rt, x509::marshal_public_key(root_key), root_key);
+    let root_cert, ep = x509::parse(root);
+    guard okr && er == x509::OK && ep == x509::OK else { print("client_cert: cannot make the root"); exit(1); }
+    let server_cert, server_key = issue(root_cert, root_key, "CN=example.com", "example.com", x509::EKU_SERVER_AUTH);
+    let client_cert, client_key = issue(root_cert, root_key, "CN=alice", "", x509::EKU_CLIENT_AUTH);
 
     // The server asks for a certificate and checks it.
     var sc, ok = tls::server_config(server_cert, server_key);

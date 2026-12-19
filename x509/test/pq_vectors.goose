@@ -76,7 +76,7 @@ fn sign_checks(label: const u8[:], k: const x509::PrivateKey&, scheme: u16, wron
     var t, okt = x509::template("CN=Goose PQ Self,O=Goose", NOW - 3600, NOW + 86400);
     t.is_ca = true;
     t.key_usage = x509::KU_KEY_CERT_SIGN | x509::KU_DIGITAL_SIGNATURE;
-    let der, e = x509::create_certificate(t, x509::marshal_public_key(k), "", k);
+    let der, e = x509::create_certificate(t, x509::marshal_public_key(k), k);
     check(str(label, " self-signed made"), e == x509::OK);
     let c, ep = x509::parse(der);
     check(str(label, " self-signed parses"), ep == x509::OK && c.key_type == k.kind);

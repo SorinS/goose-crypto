@@ -48,7 +48,7 @@ fn ca_held_elsewhere(kind: i64) {
     var rt, okt = x509::template("CN=Root Held Elsewhere,O=Goose", NOW - YEAR, NOW + YEAR);
     rt.is_ca = true;
     rt.key_usage = x509::KU_KEY_CERT_SIGN | x509::KU_CRL_SIGN | x509::KU_DIGITAL_SIGNATURE;
-    let root, er = x509::create_certificate(rt, x509::marshal_public_key(ext), "", ext, tpm);
+    let root, er = x509::create_certificate(rt, x509::marshal_public_key(ext), ext, tpm);
     let rc, epr = x509::parse(root);
     check(str(kind, ": root signed through the signer"), okt && er == x509::OK && epr == x509::OK
           && x509::check_signature(rc, rc) == x509::OK && calls == 1 && !wrong_key);
@@ -71,7 +71,8 @@ fn ca_held_elsewhere(kind: i64) {
     var lt, oklt = x509::template("CN=device.example.com", NOW - 10, NOW + YEAR);
     lt.key_usage = x509::KU_DIGITAL_SIGNATURE;
     x509::add_dns(lt.san, "device.example.com");
-    let leaf, el = x509::create_certificate(lt, cr.der[cr.spki.start..cr.spki.end], root, ext, tpm);
+    let issuer_c1, issuer_c1_e = x509::parse(root);
+    let leaf, el = x509::create_certificate(lt, cr.der[cr.spki.start..cr.spki.end], issuer_c1, ext, tpm);
     let lc, epl = x509::parse(leaf);
     check(str(kind, ": a certificate issued through the signer"), oklt && el == x509::OK && epl == x509::OK
           && x509::check_signature(lc, rc) == x509::OK && calls == 2);
@@ -81,7 +82,8 @@ fn ca_held_elsewhere(kind: i64) {
     var serial: u8[..20] = [];
     serial.append(lc.der[lc.serial.off..lc.serial.end]);
     entries.push(x509::Revoked { serial: serial, time: NOW - 100, reason: x509::REASON_KEY_COMPROMISE });
-    let crl, ecrl = x509::create_crl(root, ext, entries, NOW - 3600, NOW + 86400, 3, tpm);
+    let issuer_c2, issuer_c2_e = x509::parse(root);
+    let crl, ecrl = x509::create_crl(issuer_c2, ext, entries, NOW - 3600, NOW + 86400, 3, tpm);
     let pc, epc = x509::parse_crl(crl);
     let listed, reason = x509::crl_lookup(pc, lc);
     check(str(kind, ": a CRL signed through the signer"), ecrl == x509::OK && epc == x509::OK && listed
@@ -144,14 +146,14 @@ fn main() {
           !bignum::mldsa_verify(65, x509::public_key_bytes(ml), "message", mls) && x509::sign_data(real, req_ctx).len == 0);
     var rt, okt = x509::template("CN=No Signer", NOW - YEAR, NOW + YEAR);
     rt.is_ca = true;
-    let none, en = x509::create_certificate(rt, x509::marshal_public_key(ext), "", ext);
+    let none, en = x509::create_certificate(rt, x509::marshal_public_key(ext), ext);
     check("no signer: a certificate cannot be made", en == x509::ERR_SIGNING && none.len == 0);
-    let failed, ef = x509::create_certificate(rt, x509::marshal_public_key(ext), "", ext) { k, req => let e: u8[>..] = []; e };
+    let failed, ef = x509::create_certificate(rt, x509::marshal_public_key(ext), ext) { k, req => let e: u8[>..] = []; e };
     check("a signer that fails: ERR_SIGNING", ef == x509::ERR_SIGNING && failed.len == 0);
     // A signer with another key's signature is caught, as Go checks a
     // crypto.Signer's: no certificate, and no CSR.
     let other = x509::generate_key(x509::KEY_EC_P256);
-    let wrong, ew = x509::create_certificate(rt, x509::marshal_public_key(ext), "", ext) { k, req => x509::sign_data(other, req) };
+    let wrong, ew = x509::create_certificate(rt, x509::marshal_public_key(ext), ext) { k, req => x509::sign_data(other, req) };
     check("a signer with the wrong key: ERR_BAD_SIGNATURE", ew == x509::ERR_BAD_SIGNATURE && wrong.len == 0);
     let subj, oks = x509::name_der("CN=wrong.example.com");
     let wcsr, ewc = x509::create_csr(subj, "", ext) { k, req => x509::sign_data(other, req) };

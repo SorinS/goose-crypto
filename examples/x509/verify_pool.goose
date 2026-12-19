@@ -32,20 +32,25 @@ fn ca(name: const u8[:], key: const x509::PrivateKey&, issuer: const u8[:], issu
     var t, ok = x509::template(name, now - DAY, now + 365 * DAY);
     t.is_ca = true;
     t.key_usage = x509::KU_KEY_CERT_SIGN | x509::KU_CRL_SIGN;
-    if issuer.len > 0 {
-        // The intermediate may only issue for example.com, never for
-        // internal.example.com, and under our policy.
-        t.path_len = 0;
-        x509::add_dns(t.permitted, "example.com");
-        x509::add_dns(t.excluded, "internal.example.com");
-        t.policies.append(POLICY);
+    let spki = x509::marshal_public_key(key);
+    if issuer.len == 0 {                // a root: it signs itself
+        let der, e = x509::create_certificate(t, spki, key);
+        guard ok && e == x509::OK else { print("verify_pool: ", name, ": ", x509::error_text(e)); exit(1); }
+        return der;
     }
-    let der, e = x509::create_certificate(t, x509::marshal_public_key(key), issuer, issuer_key);
-    guard ok && e == x509::OK else { print("verify_pool: ", name, ": ", x509::error_text(e)); exit(1); }
+    // The intermediate may only issue for example.com, never for
+    // internal.example.com, and under our policy.
+    t.path_len = 0;
+    x509::add_dns(t.permitted, "example.com");
+    x509::add_dns(t.excluded, "internal.example.com");
+    t.policies.append(POLICY);
+    let ic, ep = x509::parse(issuer);
+    let der, e = x509::create_certificate(t, spki, ic, issuer_key);
+    guard ok && ep == x509::OK && e == x509::OK else { print("verify_pool: ", name, ": ", x509::error_text(e)); exit(1); }
     return der;
 }
 
-fn leaf(host: const u8[:], eku: u32, issuer: const u8[:], issuer_key: const x509::PrivateKey&, now: i64) -> u8[>..] {
+fn leaf(host: const u8[:], eku: u32, issuer: const x509::Cert&, issuer_key: const x509::PrivateKey&, now: i64) -> u8[>..] {
     let k = x509::generate_key(x509::KEY_ED25519);
     var t, ok = x509::template(str("CN=", host), now - 60, now + 90 * DAY);
     t.key_usage = x509::KU_DIGITAL_SIGNATURE;
@@ -63,6 +68,8 @@ fn main() {
     let root = ca("CN=Example Root CA,O=Example", root_key, "", root_key, now);
     let int_key = x509::generate_key(x509::KEY_EC_P256);
     let inter = ca("CN=Example Issuing CA,O=Example", int_key, root, root_key, now);
+    let ic, e1 = x509::parse(inter);
+    guard e1 == x509::OK else { print("verify_pool: ", x509::error_text(e1)); exit(1); }
     // A decoy: same subject as the intermediate, another key, self-signed.
     let decoy_key = x509::generate_key(x509::KEY_EC_P256);
     let decoy = ca("CN=Example Issuing CA,O=Example", decoy_key, "", decoy_key, now);
@@ -78,7 +85,7 @@ fn main() {
     print("roots: ", added, " added, ", x509::pool_len(roots), " in the pool; intermediates: ", x509::pool_len(inters));
     guard x509::pool_contains(roots, root) && !x509::pool_contains(roots, inter) else { print("verify_pool: pools"); exit(1); }
 
-    let www = leaf("www.example.com", x509::EKU_SERVER_AUTH, inter, int_key, now);
+    let www = leaf("www.example.com", x509::EKU_SERVER_AUTH, ic, int_key, now);
     let opts = x509::options();
     expect("www.example.com through the pools, decoy skipped",
            x509::verify_pools(www, inters, roots, "", now, "www.example.com", opts), x509::OK);
@@ -93,13 +100,12 @@ fn main() {
     // The decoy is still in the pool, but a failed search reports the error
     // of the path that came closest, here the one through the real issuer,
     // not the decoy's bad signature.
-    let other = leaf("www.example.org", x509::EKU_SERVER_AUTH, inter, int_key, now);
-    let internal = leaf("db.internal.example.com", x509::EKU_SERVER_AUTH, inter, int_key, now);
+    let other = leaf("www.example.org", x509::EKU_SERVER_AUTH, ic, int_key, now);
+    let internal = leaf("db.internal.example.com", x509::EKU_SERVER_AUTH, ic, int_key, now);
     expect("www.example.org", x509::verify_pools(other, inters, roots, "", now, "", opts), x509::ERR_NAME_CONSTRAINTS);
     expect("db.internal.example.com", x509::verify_pools(internal, inters, roots, "", now, "", opts),
            x509::ERR_NAME_CONSTRAINTS);
     // The same check, one CA against one certificate.
-    let ic, e1 = x509::parse(inter);
     let oc, e2 = x509::parse(other);
     guard x509::check_name_constraints(ic, oc) == x509::ERR_NAME_CONSTRAINTS else { print("verify_pool: direct"); exit(1); }
 
@@ -115,7 +121,7 @@ fn main() {
 
     // A client certificate (clientAuth) is checked for clientAuth, and a
     // server certificate does not pass as one.
-    let client = leaf("alice.example.com", x509::EKU_CLIENT_AUTH, inter, int_key, now);
+    let client = leaf("alice.example.com", x509::EKU_CLIENT_AUTH, ic, int_key, now);
     let cr = x509::verify_client_with_roots(client, inter, roots, now);
     let sr = x509::verify_client_with_roots(www, inter, roots, now);
     expect("client certificate", cr, x509::OK);

@@ -66,7 +66,8 @@ fn responder_cert(ca: const x509::Cert&, ca_key: const x509::PrivateKey&, not_be
     var t, ok = x509::template("CN=Goose Delegated Responder", not_before, not_after);
     t.ext_key_usage = x509::EKU_OCSP_SIGNING;
     t.key_usage = usage;
-    let der, e = x509::create_certificate(t, x509::marshal_public_key(k), ca.der, ca_key);
+    let issuer_c1, issuer_c1_e = x509::parse(ca.der);
+    let der, e = x509::create_certificate(t, x509::marshal_public_key(k), issuer_c1, ca_key);
     assert(ok && e == x509::OK);
     let c, ep = x509::parse(der);
     assert(ep == x509::OK);
