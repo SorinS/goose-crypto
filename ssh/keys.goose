@@ -461,17 +461,17 @@ fn generate_key(kind: i64, bits: i64 = 3072) -> PrivateKey, bool {
 }
 
 // Errors of parse_private_key.
-let KEY_OK: i64 = 0;
-let KEY_MALFORMED: i64 = 1;
-let KEY_UNSUPPORTED: i64 = 2;           // a key type or cipher this package lacks
-let KEY_ENCRYPTED: i64 = 3;             // a passphrase is needed
-let KEY_BAD_PASSPHRASE: i64 = 4;
+let KEY_FILE_OK: i64 = 0;
+let KEY_FILE_MALFORMED: i64 = 1;
+let KEY_FILE_UNSUPPORTED: i64 = 2;           // a key type or cipher this package lacks
+let KEY_FILE_ENCRYPTED: i64 = 3;             // a passphrase is needed
+let KEY_FILE_BAD_PASSPHRASE: i64 = 4;
 
 // A private key file: OpenSSH's format ("-----BEGIN OPENSSH PRIVATE
 // KEY-----"), with the passphrase if it has one, or PEM PKCS #8 ("PRIVATE
 // KEY"), PKCS #1 ("RSA PRIVATE KEY") or SEC 1 ("EC PRIVATE KEY"),
-// unencrypted. KEY_OK, or why not: KEY_ENCRYPTED for a protected key and
-// no passphrase, KEY_BAD_PASSPHRASE for the wrong one.
+// unencrypted. KEY_FILE_OK, or why not: KEY_FILE_ENCRYPTED for a protected key and
+// no passphrase, KEY_FILE_BAD_PASSPHRASE for the wrong one.
 fn parse_private_key(text: const u8[:], passphrase: const u8[:] = "") -> PrivateKey, i64 {
     let none = no_private_key();
     let blocks, ok = asn1::pem_decode(text, "OPENSSH PRIVATE KEY");
@@ -482,13 +482,13 @@ fn parse_private_key(text: const u8[:], passphrase: const u8[:] = "") -> Private
         if okd && ders.len == 1 {
             for der in ders {
                 let key, ek = x509::parse_private_key(der);
-                if ek != x509::OK { return none, KEY_MALFORMED; }
+                if ek != x509::OK { return none, KEY_FILE_MALFORMED; }
                 let k, okp = private_key(key);
-                return k, if okp { KEY_OK } else { KEY_UNSUPPORTED };
+                return k, if okp { KEY_FILE_OK } else { KEY_FILE_UNSUPPORTED };
             }
         }
     }
-    return none, KEY_MALFORMED;
+    return none, KEY_FILE_MALFORMED;
 }
 
 // The ciphers of protected key files, as OpenSSH has them (Go reads the
@@ -544,7 +544,7 @@ fn ssh_detail::key_file_crypt(name: const u8[:], kiv: const u8[:], data: u8[:], 
 // and padding 1, 2, 3, ...
 fn parse_openssh_key(b: const u8[:], passphrase: const u8[:]) -> PrivateKey, i64 {
     let none = no_private_key();
-    if b.len < OPENSSH_MAGIC.len || b[..OPENSSH_MAGIC.len] != OPENSSH_MAGIC { return none, KEY_MALFORMED; }
+    if b.len < OPENSSH_MAGIC.len || b[..OPENSSH_MAGIC.len] != OPENSSH_MAGIC { return none, KEY_FILE_MALFORMED; }
     var r = rd_at(OPENSSH_MAGIC.len, b.len);
     let cipher = get_string(r, b);
     let kdf = get_string(r, b);
@@ -552,28 +552,28 @@ fn parse_openssh_key(b: const u8[:], passphrase: const u8[:]) -> PrivateKey, i64
     let n = get_u32(r, b);
     let pub = get_string(r, b);
     let priv = get_string(r, b);
-    if r.bad || n != 1 { return none, KEY_MALFORMED; }
+    if r.bad || n != 1 { return none, KEY_FILE_MALFORMED; }
     let cn = bytes(cipher, b);
     if cn == "none" && bytes(kdf, b) == "none" {
-        if !ssh_detail::done(r) { return none, KEY_MALFORMED; }
+        if !ssh_detail::done(r) { return none, KEY_FILE_MALFORMED; }
         return ssh_detail::parse_openssh_private(b, priv, bytes(pub, b));
     }
     let klen, ivlen, taglen, bs, okc = key_file_cipher(cn);
-    if bytes(kdf, b) != "bcrypt" || !okc { return none, if cn == "none" || bytes(kdf, b) == "none" { KEY_MALFORMED } else { KEY_UNSUPPORTED }; }
+    if bytes(kdf, b) != "bcrypt" || !okc { return none, if cn == "none" || bytes(kdf, b) == "none" { KEY_FILE_MALFORMED } else { KEY_FILE_UNSUPPORTED }; }
     var o = kdf_opts;
     let salt = get_string(o, b);
     let rounds = get_u32(o, b);
     if !ssh_detail::done(o) || salt.pos == salt.end || rounds == 0 || (priv.end - priv.pos) % bs != 0 || r.end - r.pos != taglen {
-        return none, KEY_MALFORMED;
+        return none, KEY_FILE_MALFORMED;
     }
-    if passphrase.len == 0 { return none, KEY_ENCRYPTED; }
+    if passphrase.len == 0 { return none, KEY_FILE_ENCRYPTED; }
     let kiv, okk = bignum::bcrypt_pbkdf(passphrase, bytes(salt, b), rounds, klen + ivlen);
-    if !okk { return none, KEY_MALFORMED; }
+    if !okk { return none, KEY_FILE_MALFORMED; }
     var dec: u8[>..] = [];
     dec.append(bytes(priv, b));
     var tag: u8[16] = [0; 16];
     for i in taglen { tag[i] = b[r.pos + i]; }
-    if !ssh_detail::key_file_crypt(cn, kiv, dec, false, tag) { return none, KEY_BAD_PASSPHRASE; }
+    if !ssh_detail::key_file_crypt(cn, kiv, dec, false, tag) { return none, KEY_FILE_BAD_PASSPHRASE; }
     return ssh_detail::parse_openssh_private(dec, rd(dec), bytes(pub, b));
 }
 
@@ -582,7 +582,7 @@ fn ssh_detail::parse_openssh_private(b: const u8[:], priv: ssh::Rd, pub_blob: co
     var p = priv;
     let c1 = ssh::get_u32(p, b);
     let c2 = ssh::get_u32(p, b);
-    if p.bad || c1 != c2 { return none, ssh::KEY_BAD_PASSPHRASE; }
+    if p.bad || c1 != c2 { return none, ssh::KEY_FILE_BAD_PASSPHRASE; }
     let t = ssh::get_string(p, b);
     let kind = kind_of_type(ssh::bytes(t, b));
     var key = x509::empty_key();
@@ -590,7 +590,7 @@ fn ssh_detail::parse_openssh_private(b: const u8[:], priv: ssh::Rd, pub_blob: co
     if kind == x509::KEY_ED25519 {
         let pk = ssh::get_string(p, b);
         let sk = ssh::get_string(p, b);
-        if p.bad || pk.end - pk.pos != 32 || sk.end - sk.pos != 64 { return none, ssh::KEY_MALFORMED; }
+        if p.bad || pk.end - pk.pos != 32 || sk.end - sk.pos != 64 { return none, ssh::KEY_FILE_MALFORMED; }
         for i in 32 { key.seed[i] = b[sk.pos + i]; }
     } else if is_ecdsa(kind) {
         let cn = ssh::get_string(p, b);
@@ -598,10 +598,10 @@ fn ssh_detail::parse_openssh_private(b: const u8[:], priv: ssh::Rd, pub_blob: co
         let d, okd = get_mpint(p, b);
         let c = curve_of(kind);
         let sk, okp = pad_be(ssh::bytes(d, b), c.len);
-        if p.bad || !okd || !okp || ssh::bytes(cn, b) != curve_name(kind) { return none, ssh::KEY_MALFORMED; }
+        if p.bad || !okd || !okp || ssh::bytes(cn, b) != curve_name(kind) { return none, ssh::KEY_FILE_MALFORMED; }
         // 1 <= d < n, as the PKCS#8 and SEC 1 readers hold it.
         let sc, oks = bignum::ec_scalar(c, sk);
-        if !oks { return none, ssh::KEY_MALFORMED; }
+        if !oks { return none, ssh::KEY_FILE_MALFORMED; }
         key.ec_sk.append(sk);
     } else if kind == x509::KEY_RSA {
         let n, ok1 = get_mpint(p, b);
@@ -610,27 +610,27 @@ fn ssh_detail::parse_openssh_private(b: const u8[:], priv: ssh::Rd, pub_blob: co
         let iqmp, ok4 = get_mpint(p, b);
         let pp, ok5 = get_mpint(p, b);
         let qq, ok6 = get_mpint(p, b);
-        if p.bad || !(ok1 && ok2 && ok3 && ok4 && ok5 && ok6) { return none, ssh::KEY_MALFORMED; }
+        if p.bad || !(ok1 && ok2 && ok3 && ok4 && ok5 && ok6) { return none, ssh::KEY_FILE_MALFORMED; }
         let rk, okr = bignum::rsa_key_from(bignum::from_bytes_be(ssh::bytes(n, b)), bignum::from_bytes_be(ssh::bytes(e, b)),
                                            bignum::from_bytes_be(ssh::bytes(d, b)), bignum::from_bytes_be(ssh::bytes(pp, b)),
                                            bignum::from_bytes_be(ssh::bytes(qq, b)));
-        if !okr { return none, ssh::KEY_MALFORMED; }
+        if !okr { return none, ssh::KEY_FILE_MALFORMED; }
         key.rsa = rk;
     } else {
-        return none, ssh::KEY_UNSUPPORTED;
+        return none, ssh::KEY_FILE_UNSUPPORTED;
     }
     let comment = ssh::get_string(p, b);
     // The padding: 1, 2, 3, ... to the cipher's block size.
     var i: u8 = 1;
     while p.pos < p.end {
-        if ssh::get_u8(p, b) != i { return none, ssh::KEY_MALFORMED; }
+        if ssh::get_u8(p, b) != i { return none, ssh::KEY_FILE_MALFORMED; }
         i++;
     }
-    if p.bad { return none, ssh::KEY_MALFORMED; }
+    if p.bad { return none, ssh::KEY_FILE_MALFORMED; }
     let k, okk = ssh::private_key(key, ssh::bytes(comment, b));
     // The private part must be the key the public part names.
-    if !okk || k.public.blob[..] != pub_blob { return none, ssh::KEY_MALFORMED; }
-    return k, ssh::KEY_OK;
+    if !okk || k.public.blob[..] != pub_blob { return none, ssh::KEY_FILE_MALFORMED; }
+    return k, ssh::KEY_FILE_OK;
 }
 
 // A key in OpenSSH's format as ssh-keygen writes it: unencrypted, or with

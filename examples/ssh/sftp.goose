@@ -26,9 +26,9 @@ fn find(srv: const Server&, path: const u8[:]) -> i64 {
     return -1;
 }
 
-fn attrs_of(f: const File&) -> ssh::Attrs {
+fn attrs_of(f: const File&) -> ssh::SftpAttrs {
     var a = ssh::perm_attrs(ssh::S_IFREG | 0x1a4);   // rw-r--r--
-    a.flags |= ssh::ATTR_SIZE | ssh::ATTR_ACMODTIME;
+    a.flags |= ssh::SFTP_ATTR_SIZE | ssh::SFTP_ATTR_ACMODTIME;
     a.size = f.data.len as! u64;
     a.atime = f.mtime;
     a.mtime = f.mtime;

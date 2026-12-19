@@ -35,7 +35,7 @@ let MACS: const u8[:] = "hmac-sha2-256-etm@openssh.com,hmac-sha2-512-etm@openssh
 
 // The largest packet accepted: RFC 4253 §6.1 asks for 35000 bytes; OpenSSH
 // and Go take 256 KB.
-let MAX_PACKET: i64 = 262144;
+let MAX_PACKET_LEN: i64 = 262144;
 
 // One direction's protection: the cipher, its key and IV (GCM's fixed
 // part and invocation counter, CTR's counter block), the MAC (its hash,
@@ -216,7 +216,7 @@ fn packet_length(c: const PacketCipher&, buf: const u8[:]) -> i64 {
     }
     let bs = ssh_detail::block_size(c);
     let aligned = if ssh_detail::length_in_clear(c) || c.kind == CIPHER_CHACHA20_POLY1305 { len } else { len + 4 };
-    if len < 5 || len > MAX_PACKET || (c.kind != CIPHER_NONE && aligned % bs != 0) { return -1; }
+    if len < 5 || len > MAX_PACKET_LEN || (c.kind != CIPHER_NONE && aligned % bs != 0) { return -1; }
     return 4 + len + ssh_detail::tag_len(c);
 }
 

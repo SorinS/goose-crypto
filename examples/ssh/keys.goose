@@ -30,14 +30,14 @@ fn run() {
     // The private key file: unprotected, then under a passphrase.
     let plain, okw1 = ssh::marshal_private_key(k);
     let k1, e1 = ssh::parse_private_key(plain);
-    guard okw1 && e1 == ssh::KEY_OK && k1.public.blob == k.public.blob && k1.comment == k.comment else { print("keys: the key file did not read back"); exit(1); }
+    guard okw1 && e1 == ssh::KEY_FILE_OK && k1.public.blob == k.public.blob && k1.comment == k.comment else { print("keys: the key file did not read back"); exit(1); }
     let protected, okw2 = ssh::marshal_private_key(k, "correct horse", "aes256-ctr", 16);   // ssh-keygen's cipher and rounds
     let k2, e2 = ssh::parse_private_key(protected);
-    guard okw2 && e2 == ssh::KEY_ENCRYPTED else { print("keys: a protected key read without its passphrase"); exit(1); }
+    guard okw2 && e2 == ssh::KEY_FILE_ENCRYPTED else { print("keys: a protected key read without its passphrase"); exit(1); }
     let k3, e3 = ssh::parse_private_key(protected, "wrong");
-    guard e3 == ssh::KEY_BAD_PASSPHRASE else { print("keys: a wrong passphrase was taken"); exit(1); }
+    guard e3 == ssh::KEY_FILE_BAD_PASSPHRASE else { print("keys: a wrong passphrase was taken"); exit(1); }
     let k4, e4 = ssh::parse_private_key(protected, "correct horse");
-    guard e4 == ssh::KEY_OK && k4.public.blob == k.public.blob else { print("keys: the passphrase did not open the key"); exit(1); }
+    guard e4 == ssh::KEY_FILE_OK && k4.public.blob == k.public.blob else { print("keys: the passphrase did not open the key"); exit(1); }
     print("key file: ", plain.len, " bytes plain, ", protected.len, " under a passphrase (aes256-ctr, bcrypt_pbkdf)");
 
     // A PEM key (PKCS #8, as openssl writes it), made here with x509.
@@ -45,7 +45,7 @@ fn run() {
     var pem: u8[>..] = [];
     asn1::pem_encode(pem, "PRIVATE KEY", x509::marshal_pkcs8(xk));
     let ek, e5 = ssh::parse_private_key(pem);
-    guard e5 == ssh::KEY_OK && ek.public.kind == x509::KEY_EC_P256 else { print("keys: the PEM key did not read"); exit(1); }
+    guard e5 == ssh::KEY_FILE_OK && ek.public.kind == x509::KEY_EC_P256 else { print("keys: the PEM key did not read"); exit(1); }
     print("PEM key: ", ssh::key_type(ek.key.kind), " ", ssh::fingerprint_sha256(ek.public));
 
     // Signatures, as authentication makes them.

@@ -136,14 +136,14 @@ fn encrypted(w: const u8[:][:]) {
     var pass: u8[>..] = [];
     for c in w[5] { pass.push(if c == '+' { ' ' } else { c }); }
     let k0, e0 = ssh::parse_private_key(text);
-    check(str("needs a passphrase ", w[1]), e0 == ssh::KEY_ENCRYPTED);
+    check(str("needs a passphrase ", w[1]), e0 == ssh::KEY_FILE_ENCRYPTED);
     let k1, e1 = ssh::parse_private_key(text, "wrong horse");
-    check(str("wrong passphrase ", w[1]), e1 == ssh::KEY_BAD_PASSPHRASE);
+    check(str("wrong passphrase ", w[1]), e1 == ssh::KEY_FILE_BAD_PASSPHRASE);
     let k, e = ssh::parse_private_key(text, pass);
     let comment = if w[1] == "rsa3072_go" { str("test ", w[1]) } else { str("test ", w[2]) };
-    check(str("passphrase ", w[1]), e == ssh::KEY_OK && eb == ssh::KEY_OK && k.public.blob[..] == base.public.blob[..] &&
+    check(str("passphrase ", w[1]), e == ssh::KEY_FILE_OK && eb == ssh::KEY_FILE_OK && k.public.blob[..] == base.public.blob[..] &&
           k.comment == comment);
-    if e != ssh::KEY_OK { return; }
+    if e != ssh::KEY_FILE_OK { return; }
     let salg = if k.key.kind == x509::KEY_RSA { "rsa-sha2-256" } else { ssh::key_type(k.key.kind) };
     let s, oks = ssh::sign(k, salg, "data");
     let sb, oksb = ssh::sign(base, salg, "data");
@@ -152,17 +152,17 @@ fn encrypted(w: const u8[:][:]) {
     let mine = ssh::marshal_private_key(k, "another one", w[3], 1);
     let k2, e2 = ssh::parse_private_key(mine, "another one");
     let k3, e3 = ssh::parse_private_key(mine, pass);
-    check(str("written ", w[3]), e2 == ssh::KEY_OK && k2.public.blob[..] == k.public.blob[..] && k2.comment == k.comment &&
-          e3 == ssh::KEY_BAD_PASSPHRASE);
+    check(str("written ", w[3]), e2 == ssh::KEY_FILE_OK && k2.public.blob[..] == k.public.blob[..] && k2.comment == k.comment &&
+          e3 == ssh::KEY_FILE_BAD_PASSPHRASE);
     // A changed tag (the last byte of an AEAD's file) or the file cut short.
     let blocks, okb = asn1::pem_decode(mine, "OPENSSH PRIVATE KEY");
     for blk in blocks {
         var bad = copy(blk);
         bad[bad.len - 1] ^= 1;
         let k4, e4 = ssh::parse_private_key(pem(bad), "another one");
-        check(str("changed ", w[3]), if w[3].ends_with("@openssh.com") { e4 == ssh::KEY_BAD_PASSPHRASE } else { e4 != ssh::KEY_OK });
+        check(str("changed ", w[3]), if w[3].ends_with("@openssh.com") { e4 == ssh::KEY_FILE_BAD_PASSPHRASE } else { e4 != ssh::KEY_FILE_OK });
         let k5, e5 = ssh::parse_private_key(pem(blk[..blk.len - 1]), "another one");
-        check(str("cut short ", w[3]), e5 == ssh::KEY_MALFORMED);
+        check(str("cut short ", w[3]), e5 == ssh::KEY_FILE_MALFORMED);
     }
 }
 
@@ -174,8 +174,8 @@ fn keys() {
         if w.len == 6 && w[0] == "enc" { encrypted(w); continue; }
         if w.len < 5 { continue; }
         let k, e = ssh::parse_private_key(key_file(w[1]));
-        check(str("parse ", w[1]), e == ssh::KEY_OK);
-        if e != ssh::KEY_OK { continue; }
+        check(str("parse ", w[1]), e == ssh::KEY_FILE_OK);
+        if e != ssh::KEY_FILE_OK { continue; }
         let pub_ak, okp = ssh::parse_authorized_key(pub_file(w[1]));
         let pub = pub_ak.key;
         let opts = pub_ak.options;
@@ -192,7 +192,7 @@ fn keys() {
             // Written in OpenSSH's format, read back.
             let text = ssh::marshal_private_key(k);
             let k2, e2 = ssh::parse_private_key(text);
-            check(str("round trip ", w[1]), e2 == ssh::KEY_OK && k2.public.blob[..] == k.public.blob[..] &&
+            check(str("round trip ", w[1]), e2 == ssh::KEY_FILE_OK && k2.public.blob[..] == k.public.blob[..] &&
                   k2.comment == k.comment);
             continue;
         }
@@ -246,7 +246,7 @@ fn lines() {
     let c5 = k5_ak.comment;
     check("bad base64", !ok5);
     let k6, e6 = ssh::parse_private_key("-----BEGIN OPENSSH PRIVATE KEY-----\nAAAA\n-----END OPENSSH PRIVATE KEY-----\n");
-    check("malformed key", e6 == ssh::KEY_MALFORMED);
+    check("malformed key", e6 == ssh::KEY_FILE_MALFORMED);
     // Fresh keys of each kind sign and verify.
     let kinds: i64[5] = [x509::KEY_ED25519, x509::KEY_EC_P256, x509::KEY_EC_P384, x509::KEY_EC_P521, x509::KEY_RSA];
     for kind in kinds {
@@ -292,12 +292,12 @@ fn ecdsa_scalar_range() {
     var g = ssh::generate_key(x509::KEY_EC_P256);
     while g.key.ec_sk[0] >= 0x80 || g.key.ec_sk[0] == 0 { g = ssh::generate_key(x509::KEY_EC_P256); }
     let ok_k, ok_e = ssh::parse_private_key(ecdsa_file(g.public.blob[..], g.key.ec_sk[..]));
-    check("ecdsa scalar in range", ok_e == ssh::KEY_OK);
+    check("ecdsa scalar in range", ok_e == ssh::KEY_FILE_OK);
     let n = unhex("00ffffffff00000000ffffffffffffffffbce6faada7179e84f3b9cac2fc632551");
     let k1, e1 = ssh::parse_private_key(ecdsa_file(g.public.blob[..], n));
-    check("ecdsa scalar n", e1 == ssh::KEY_MALFORMED);
+    check("ecdsa scalar n", e1 == ssh::KEY_FILE_MALFORMED);
     let k2, e2 = ssh::parse_private_key(ecdsa_file(g.public.blob[..], ""));
-    check("ecdsa scalar 0", e2 == ssh::KEY_MALFORMED);
+    check("ecdsa scalar 0", e2 == ssh::KEY_FILE_MALFORMED);
 }
 
 // What ssh cannot do with its input is refused, where it aborted or wrote

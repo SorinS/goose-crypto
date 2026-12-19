@@ -60,11 +60,11 @@ let FXF_TRUNC: u32 = 0x10;
 let FXF_EXCL: u32 = 0x20;
 
 // Which of an ATTRS' fields are there (§5).
-let ATTR_SIZE: u32 = 0x01;
-let ATTR_UIDGID: u32 = 0x02;
-let ATTR_PERMISSIONS: u32 = 0x04;
-let ATTR_ACMODTIME: u32 = 0x08;
-let ATTR_EXTENDED: u32 = 0x80000000;
+let SFTP_ATTR_SIZE: u32 = 0x01;
+let SFTP_ATTR_UIDGID: u32 = 0x02;
+let SFTP_ATTR_PERMISSIONS: u32 = 0x04;
+let SFTP_ATTR_ACMODTIME: u32 = 0x08;
+let SFTP_ATTR_EXTENDED: u32 = 0x80000000;
 
 // STATUS codes (§7).
 let FX_OK: u32 = 0;
@@ -85,40 +85,40 @@ let S_IFLNK: u32 = 0xa000;
 
 // A file's attributes: the fields `flags` says are there. Extended pairs
 // are read past, never kept.
-struct Attrs { flags: u32, size: u64, uid: u32, gid: u32, perm: u32, atime: u32, mtime: u32 }
+struct SftpAttrs { flags: u32, size: u64, uid: u32, gid: u32, perm: u32, atime: u32, mtime: u32 }
 
-fn no_attrs() -> Attrs { Attrs { flags: 0, size: 0, uid: 0, gid: 0, perm: 0, atime: 0, mtime: 0 } }
+fn no_attrs() -> SftpAttrs { SftpAttrs { flags: 0, size: 0, uid: 0, gid: 0, perm: 0, atime: 0, mtime: 0 } }
 
-fn perm_attrs(perm: u32) -> Attrs {
+fn perm_attrs(perm: u32) -> SftpAttrs {
     var a = no_attrs();
-    a.flags = ATTR_PERMISSIONS;
+    a.flags = SFTP_ATTR_PERMISSIONS;
     a.perm = perm;
     return a;
 }
 
-fn is_dir_attrs(a: Attrs) -> bool { (a.flags & ATTR_PERMISSIONS) != 0 && (a.perm & S_IFMT) == S_IFDIR }
-fn is_reg_attrs(a: Attrs) -> bool { (a.flags & ATTR_PERMISSIONS) != 0 && (a.perm & S_IFMT) == S_IFREG }
-fn is_link_attrs(a: Attrs) -> bool { (a.flags & ATTR_PERMISSIONS) != 0 && (a.perm & S_IFMT) == S_IFLNK }
+fn is_dir_attrs(a: SftpAttrs) -> bool { (a.flags & SFTP_ATTR_PERMISSIONS) != 0 && (a.perm & S_IFMT) == S_IFDIR }
+fn is_reg_attrs(a: SftpAttrs) -> bool { (a.flags & SFTP_ATTR_PERMISSIONS) != 0 && (a.perm & S_IFMT) == S_IFREG }
+fn is_link_attrs(a: SftpAttrs) -> bool { (a.flags & SFTP_ATTR_PERMISSIONS) != 0 && (a.perm & S_IFMT) == S_IFLNK }
 
-fn put_attrs(out: u8[>..]&, a: Attrs) {
-    let flags = a.flags & (ATTR_SIZE | ATTR_UIDGID | ATTR_PERMISSIONS | ATTR_ACMODTIME);
+fn put_attrs(out: u8[>..]&, a: SftpAttrs) {
+    let flags = a.flags & (SFTP_ATTR_SIZE | SFTP_ATTR_UIDGID | SFTP_ATTR_PERMISSIONS | SFTP_ATTR_ACMODTIME);
     put_u32(out, flags);
-    if (flags & ATTR_SIZE) != 0 { put_u64(out, a.size); }
-    if (flags & ATTR_UIDGID) != 0 { put_u32(out, a.uid); put_u32(out, a.gid); }
-    if (flags & ATTR_PERMISSIONS) != 0 { put_u32(out, a.perm); }
-    if (flags & ATTR_ACMODTIME) != 0 { put_u32(out, a.atime); put_u32(out, a.mtime); }
+    if (flags & SFTP_ATTR_SIZE) != 0 { put_u64(out, a.size); }
+    if (flags & SFTP_ATTR_UIDGID) != 0 { put_u32(out, a.uid); put_u32(out, a.gid); }
+    if (flags & SFTP_ATTR_PERMISSIONS) != 0 { put_u32(out, a.perm); }
+    if (flags & SFTP_ATTR_ACMODTIME) != 0 { put_u32(out, a.atime); put_u32(out, a.mtime); }
 }
 
 // An ATTRS; r.bad if it overruns. Extended pairs are read and dropped,
 // and so is the flag.
-fn get_attrs(r: Rd&, m: const u8[:]) -> Attrs {
+fn get_attrs(r: Rd&, m: const u8[:]) -> SftpAttrs {
     var a = no_attrs();
     let flags = get_u32(r, m);
-    if (flags & ATTR_SIZE) != 0 { a.size = get_u64(r, m); }
-    if (flags & ATTR_UIDGID) != 0 { a.uid = get_u32(r, m); a.gid = get_u32(r, m); }
-    if (flags & ATTR_PERMISSIONS) != 0 { a.perm = get_u32(r, m); }
-    if (flags & ATTR_ACMODTIME) != 0 { a.atime = get_u32(r, m); a.mtime = get_u32(r, m); }
-    if (flags & ATTR_EXTENDED) != 0 {
+    if (flags & SFTP_ATTR_SIZE) != 0 { a.size = get_u64(r, m); }
+    if (flags & SFTP_ATTR_UIDGID) != 0 { a.uid = get_u32(r, m); a.gid = get_u32(r, m); }
+    if (flags & SFTP_ATTR_PERMISSIONS) != 0 { a.perm = get_u32(r, m); }
+    if (flags & SFTP_ATTR_ACMODTIME) != 0 { a.atime = get_u32(r, m); a.mtime = get_u32(r, m); }
+    if (flags & SFTP_ATTR_EXTENDED) != 0 {
         let n = get_u32(r, m);
         var i: u32 = 0;
         while i < n && !r.bad {
@@ -127,7 +127,7 @@ fn get_attrs(r: Rd&, m: const u8[:]) -> Attrs {
             i++;
         }
     }
-    a.flags = flags & (ATTR_SIZE | ATTR_UIDGID | ATTR_PERMISSIONS | ATTR_ACMODTIME);
+    a.flags = flags & (SFTP_ATTR_SIZE | SFTP_ATTR_UIDGID | SFTP_ATTR_PERMISSIONS | SFTP_ATTR_ACMODTIME);
     return a;
 }
 
@@ -198,7 +198,7 @@ fn sftp_handle_req(out: u8[>..]&, kind: u8, id: u32, handle: const u8[:]) {
     sftp_end(out, mark);
 }
 
-fn sftp_open(out: u8[>..]&, id: u32, path: const u8[:], pflags: u32, a: Attrs) {
+fn sftp_open(out: u8[>..]&, id: u32, path: const u8[:], pflags: u32, a: SftpAttrs) {
     let mark = sftp_req(out, FXP_OPEN, id);
     put_string(out, path);
     put_u32(out, pflags);
@@ -223,14 +223,14 @@ fn sftp_write(out: u8[>..]&, id: u32, handle: const u8[:], offset: u64, data: co
 }
 
 // SETSTAT (a path) and FSETSTAT (a handle).
-fn sftp_setstat(out: u8[>..]&, kind: u8, id: u32, path_or_handle: const u8[:], a: Attrs) {
+fn sftp_setstat(out: u8[>..]&, kind: u8, id: u32, path_or_handle: const u8[:], a: SftpAttrs) {
     let mark = sftp_req(out, kind, id);
     put_string(out, path_or_handle);
     put_attrs(out, a);
     sftp_end(out, mark);
 }
 
-fn sftp_mkdir(out: u8[>..]&, id: u32, path: const u8[:], a: Attrs) {
+fn sftp_mkdir(out: u8[>..]&, id: u32, path: const u8[:], a: SftpAttrs) {
     let mark = sftp_req(out, FXP_MKDIR, id);
     put_string(out, path);
     put_attrs(out, a);
@@ -297,7 +297,7 @@ fn sftp_data(out: u8[>..]&, id: u32, data: const u8[:]) {
     sftp_end(out, mark);
 }
 
-fn sftp_attrs(out: u8[>..]&, id: u32, a: Attrs) {
+fn sftp_attrs(out: u8[>..]&, id: u32, a: SftpAttrs) {
     let mark = sftp_req(out, FXP_ATTRS, id);
     put_attrs(out, a);
     sftp_end(out, mark);
@@ -311,7 +311,7 @@ fn sftp_name_begin(out: u8[>..]&, id: u32) -> i64 {
     return mark;
 }
 
-fn sftp_name_add(out: u8[>..]&, filename: const u8[:], longname: const u8[:], a: Attrs) {
+fn sftp_name_add(out: u8[>..]&, filename: const u8[:], longname: const u8[:], a: SftpAttrs) {
     put_string(out, filename);
     put_string(out, longname);
     put_attrs(out, a);
@@ -407,7 +407,7 @@ fn ssh_detail::pad_right(out: u8[>..]&, s: const u8[:], width: i64) {
 // A NAME entry's longname, as OpenSSH's sftp-server writes it (ls -l):
 // mode, links, owner, group, size, the modification time (UTC; the year
 // instead of the time for one more than six months from now), the name.
-fn sftp_longname(out: u8[>..]&, name: const u8[:], a: Attrs, nlink: u64, owner: const u8[:], group: const u8[:], now: i64) {
+fn sftp_longname(out: u8[>..]&, name: const u8[:], a: SftpAttrs, nlink: u64, owner: const u8[:], group: const u8[:], now: i64) {
     ssh_detail::sftp_mode_string(out, a.perm);
     out.push(' ');
     var n: u8[>..] = [];

@@ -23,7 +23,7 @@ fn check(what: const u8[:], ok: bool) {
 
 fn key(text: const u8[:]) -> ssh::PrivateKey {
     let k, e = ssh::parse_private_key(text);
-    assert(e == ssh::KEY_OK);
+    assert(e == ssh::KEY_FILE_OK);
     return k;
 }
 

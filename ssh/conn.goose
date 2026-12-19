@@ -41,7 +41,9 @@ import bignum.bcrypt;
 import os;
 import x509;
 
-let VERSION: const u8[:] = "SSH-2.0-Goose";
+// What the version exchange sends first, the identification string of
+// RFC 4253 §4.2 (a config's `version`).
+let IDENTIFICATION: const u8[:] = "SSH-2.0-Goose";
 
 // Host key algorithms, most preferred first (OpenSSH's order; ssh-rsa, SHA-1,
 // last, as Go still takes it).
@@ -72,7 +74,7 @@ let EV_CLOSE: u8 = 9;                  // the channel is gone
 let EV_REQUEST: u8 = 10;               // value: want_reply; data: string type, then its fields
 let EV_REQUEST_REPLY: u8 = 11;         // value: 1 for success
 let EV_EXIT_STATUS: u8 = 12;           // value: the status
-let EV_EXIT_SIGNAL: u8 = 13;           // data: the signal's name
+let EV_EXIT_SIGNAL: u8 = 13;           // value: 1 if a core was dumped; data: string signal (no SIG), string message
 let EV_WINDOW: u8 = 14;                // the peer took more data: channel_send may send again
 let EV_GLOBAL_REQUEST: u8 = 15;        // value: want_reply; data: string name, then its fields (server: answer with global_reply)
 let EV_GLOBAL_REPLY: u8 = 20;          // value: 1 for success; data: the reply's fields (a port for tcpip-forward on port 0)
@@ -127,11 +129,11 @@ fn client_config(user: const u8[:], host: const u8[:], port: i64 = 22) -> Client
     if user.len > c.user.cap || host.len > c.host.cap { return c, false; }
     c.user.append(user);
     c.host.append(host);
-    c.kex.append(KEX_DEFAULT);
+    c.kex.append(KEX_ALGS);
     c.host_key_algs.append(HOST_KEY_ALGS);
     c.ciphers.append(CIPHERS);
     c.macs.append(MACS);
-    c.version.append(VERSION);
+    c.version.append(IDENTIFICATION);
     return c, true;
 }
 
@@ -168,10 +170,10 @@ fn server_config() -> ServerConfig {
         host_keys: [], passwords: [], auth_user: [], no_client_auth: false, max_auth_tries: 6,
         banner: [], kex: [], ciphers: [], macs: [], version: [], rekey_bytes: 1073741824, authorized_keys: [],
     };
-    s.kex.append(KEX_DEFAULT);
+    s.kex.append(KEX_ALGS);
     s.ciphers.append(CIPHERS);
     s.macs.append(MACS);
-    s.version.append(VERSION);
+    s.version.append(IDENTIFICATION);
     return s;
 }
 
@@ -289,7 +291,10 @@ fn ssh_detail::event(events: u8[>..]&, kind: u8, ch: i64, value: u32, data: cons
     ssh::put_string(events, data);
 }
 
-// One event as next_event reads it: the data as offsets into the events.
+// One event as next_event reads it: its channel (-1 for the connection's
+// own events: EV_AUTHENTICATED, EV_BANNER, EV_HOST_KEY, EV_HOST_KEY_UNKNOWN,
+// EV_PASSWORD_NEEDED, EV_GLOBAL_REQUEST, EV_GLOBAL_REPLY, EV_DISCONNECT), and
+// the data as offsets into the events.
 struct Event { kind: u8, channel: i64, value: u32, data: Rd }
 
 // The event at pos, which moves past it; false at the end.
@@ -301,7 +306,7 @@ fn next_event(events: const u8[:], pos: i64&) -> Event, bool {
     let d = get_string(r, events);
     if r.bad { return Event { kind: 0, channel: 0, value: 0, data: ssh_detail::empty_rd() }, false; }
     pos = r.pos;
-    let chn: i64 = ch;
+    let chn: i64 = if ch == 0xffffffff { -1 } else { ch };
     return Event { kind: kind, channel: chn, value: v, data: d }, true;
 }
 
@@ -734,10 +739,10 @@ fn ssh_detail::client_kex_reply(c: ssh::Conn&, cfg: const ssh::ClientConfig&, m:
         c.held_k.append(k_enc);
         c.held_h.clear();
         c.held_h.append(h);
-        event(events, ssh::EV_HOST_KEY_UNKNOWN, 0, 0, hk.blob);
+        event(events, ssh::EV_HOST_KEY_UNKNOWN, -1, 0, hk.blob);
         return 0;
     }
-    if c.kex_count == 0 { event(events, ssh::EV_HOST_KEY, 0, 0, hk.blob); }
+    if c.kex_count == 0 { event(events, ssh::EV_HOST_KEY, -1, 0, hk.blob); }
     if c.session_id.len == 0 { c.session_id.append(h); }
     derive_ciphers(c, k_enc, h);
     send_newkeys(c, out);
@@ -749,7 +754,7 @@ fn ssh_detail::client_kex_reply(c: ssh::Conn&, cfg: const ssh::ClientConfig&, m:
 fn host_key_accept(c: Conn&, cfg: const ClientConfig&, out: u8[>..]&, events: u8[>..]&) -> i64 {
     if !c.host_key_wait { return -1; }
     c.host_key_wait = false;
-    ssh_detail::event(events, EV_HOST_KEY, 0, 0, c.host_key.blob);
+    ssh_detail::event(events, EV_HOST_KEY, -1, 0, c.host_key.blob);
     var h: u8[>..] = [];
     h.append(c.held_h);
     if c.session_id.len == 0 { c.session_id.append(h); }
@@ -1012,7 +1017,7 @@ fn ssh_detail::next_auth(c: ssh::Conn&, cfg: const ssh::ClientConfig&, methods: 
     let takes_password = (has_name(methods, "password") && !c.password_tried) ||
                          (has_name(methods, "keyboard-interactive") && !c.kbd_tried);
     if takes_password && !c.has_password {
-        event(events, ssh::EV_PASSWORD_NEEDED, 0, 0, "");
+        event(events, ssh::EV_PASSWORD_NEEDED, -1, 0, "");
         c.auth_step = AUTH_WAIT_PASSWORD;
         return true;
     }
@@ -1045,12 +1050,12 @@ fn ssh_detail::client_auth<F>(c: ssh::Conn&, cfg: const ssh::ClientConfig&, m: c
     if t == ssh::MSG_USERAUTH_BANNER {
         let text = ssh::get_string(r, m);
         if r.bad { return fail(c, ssh::DISCONNECT_PROTOCOL_ERROR, "bad banner", out); }
-        event(events, ssh::EV_BANNER, 0, 0, ssh::bytes(text, m));
+        event(events, ssh::EV_BANNER, -1, 0, ssh::bytes(text, m));
         return 0;
     }
     if t == ssh::MSG_USERAUTH_SUCCESS {
         c.state = ssh::ST_CONNECTED;
-        event(events, ssh::EV_AUTHENTICATED, 0, 0, c.user);
+        event(events, ssh::EV_AUTHENTICATED, -1, 0, c.user);
         return 0;
     }
     if t == ssh::MSG_USERAUTH_FAILURE {
@@ -1186,7 +1191,7 @@ fn ssh_detail::auth_success(c: ssh::Conn&, user: const u8[:], out: u8[>..]&, eve
     c.user.clear();
     c.user.append(user);
     c.state = ssh::ST_CONNECTED;
-    event(events, ssh::EV_AUTHENTICATED, 0, 0, user);
+    event(events, ssh::EV_AUTHENTICATED, -1, 0, user);
     return 0;
 }
 
@@ -1591,7 +1596,7 @@ fn ssh_detail::connection_message(c: ssh::Conn&, m: const u8[:], out: u8[>..]&, 
         var d: u8[>..] = [];
         ssh::put_string(d, ssh::bytes(name, m));
         d.append(m[r.pos..]);
-        event(events, ssh::EV_GLOBAL_REQUEST, 0, if want { 1 } else { 0 }, d);
+        event(events, ssh::EV_GLOBAL_REQUEST, -1, if want { 1 } else { 0 }, d);
         if want && c.is_server {
             c.global_replies++;
         } else if want {
@@ -1601,7 +1606,7 @@ fn ssh_detail::connection_message(c: ssh::Conn&, m: const u8[:], out: u8[>..]&, 
         return 0;
     }
     if t == ssh::MSG_REQUEST_SUCCESS || t == ssh::MSG_REQUEST_FAILURE {
-        event(events, ssh::EV_GLOBAL_REPLY, 0, if t == ssh::MSG_REQUEST_SUCCESS { 1 } else { 0 }, m[1..]);
+        event(events, ssh::EV_GLOBAL_REPLY, -1, if t == ssh::MSG_REQUEST_SUCCESS { 1 } else { 0 }, m[1..]);
         return 0;
     }
     if t == ssh::MSG_CHANNEL_OPEN {
@@ -1717,7 +1722,14 @@ fn ssh_detail::connection_message(c: ssh::Conn&, m: const u8[:], out: u8[>..]&, 
             event(events, ssh::EV_EXIT_STATUS, ch, status, "");
         } else if k == "exit-signal" {
             let sig = ssh::get_string(r, m);
-            event(events, ssh::EV_EXIT_SIGNAL, ch, 0, if r.bad { "" } else { ssh::bytes(sig, m) });
+            let core = get_bool(r, m);
+            let msg = ssh::get_string(r, m);                  // the language tag after it is not read
+            var d: u8[>..] = [];
+            if !r.bad {
+                ssh::put_string(d, ssh::bytes(sig, m));
+                ssh::put_string(d, ssh::bytes(msg, m));
+            }
+            event(events, ssh::EV_EXIT_SIGNAL, ch, if core && !r.bad { 1 } else { 0 }, d);
         } else {
             var d: u8[>..] = [];
             ssh::put_string(d, k);
@@ -1777,7 +1789,7 @@ fn handle_message<F>(c: Conn&, cfg, m: const u8[:], out: u8[>..]&, events: u8[>.
         let desc = get_string(r, m);
         c.reason = reason;
         c.state = ST_CLOSED;
-        ssh_detail::event(events, EV_DISCONNECT, 0, reason, if r.bad { "" } else { bytes(desc, m) });
+        ssh_detail::event(events, EV_DISCONNECT, -1, reason, if r.bad { "" } else { bytes(desc, m) });
         return 0;
     }
     // Strict, the first exchange takes nothing but its own messages.

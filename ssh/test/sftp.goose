@@ -41,7 +41,7 @@ fn one(out: const u8[:], kind: u8, what: const u8[:]) -> ssh::SftpMsg {
     return m;
 }
 
-fn same_attrs(a: const ssh::Attrs&, b: const ssh::Attrs&) -> bool {
+fn same_attrs(a: const ssh::SftpAttrs&, b: const ssh::SftpAttrs&) -> bool {
     a.flags == b.flags && a.size == b.size && a.uid == b.uid && a.gid == b.gid && a.perm == b.perm &&
     a.atime == b.atime && a.mtime == b.mtime
 }
@@ -68,16 +68,16 @@ fn init_and_version() {
 }
 
 fn attrs() {
-    var all = ssh::Attrs { flags: ssh::ATTR_SIZE | ssh::ATTR_UIDGID | ssh::ATTR_PERMISSIONS | ssh::ATTR_ACMODTIME,
+    var all = ssh::SftpAttrs { flags: ssh::SFTP_ATTR_SIZE | ssh::SFTP_ATTR_UIDGID | ssh::SFTP_ATTR_PERMISSIONS | ssh::SFTP_ATTR_ACMODTIME,
                            size: 0x0123456789abcdef, uid: 501, gid: 20, perm: 0x81a4, atime: 1700000000, mtime: 1700000001 };
-    let masks: u32[6] = [0, ssh::ATTR_SIZE, ssh::ATTR_UIDGID, ssh::ATTR_PERMISSIONS, ssh::ATTR_ACMODTIME, all.flags];
+    let masks: u32[6] = [0, ssh::SFTP_ATTR_SIZE, ssh::SFTP_ATTR_UIDGID, ssh::SFTP_ATTR_PERMISSIONS, ssh::SFTP_ATTR_ACMODTIME, all.flags];
     for f in masks {
         var a = all;
         a.flags = f;
-        if (f & ssh::ATTR_SIZE) == 0 { a.size = 0; }
-        if (f & ssh::ATTR_UIDGID) == 0 { a.uid = 0; a.gid = 0; }
-        if (f & ssh::ATTR_PERMISSIONS) == 0 { a.perm = 0; }
-        if (f & ssh::ATTR_ACMODTIME) == 0 { a.atime = 0; a.mtime = 0; }
+        if (f & ssh::SFTP_ATTR_SIZE) == 0 { a.size = 0; }
+        if (f & ssh::SFTP_ATTR_UIDGID) == 0 { a.uid = 0; a.gid = 0; }
+        if (f & ssh::SFTP_ATTR_PERMISSIONS) == 0 { a.perm = 0; }
+        if (f & ssh::SFTP_ATTR_ACMODTIME) == 0 { a.atime = 0; a.mtime = 0; }
         var out: u8[>..] = [];
         ssh::put_attrs(out, a);
         var r = ssh::rd(out);
@@ -90,7 +90,7 @@ fn attrs() {
     check("ATTRS bytes", hex(out) == "0000000f0123456789abcdef000001f500000014000081a46553f1006553f101");
     // Extended pairs are read past.
     var ext: u8[>..] = [];
-    ssh::put_u32(ext, ssh::ATTR_EXTENDED | ssh::ATTR_SIZE);
+    ssh::put_u32(ext, ssh::SFTP_ATTR_EXTENDED | ssh::SFTP_ATTR_SIZE);
     ssh::put_u64(ext, 7);
     ssh::put_u32(ext, 2);
     ssh::put_string(ext, "a@x"); ssh::put_string(ext, "1");
@@ -98,7 +98,7 @@ fn attrs() {
     ssh::put_u32(ext, 0xdeadbeef);
     var r = ssh::rd(ext);
     let e = ssh::get_attrs(r, ext);
-    check("ATTRS extended pairs skipped", !r.bad && e.flags == ssh::ATTR_SIZE && e.size == 7 && ssh::get_u32(r, ext) == 0xdeadbeef);
+    check("ATTRS extended pairs skipped", !r.bad && e.flags == ssh::SFTP_ATTR_SIZE && e.size == 7 && ssh::get_u32(r, ext) == 0xdeadbeef);
     // Cut anywhere, it overruns.
     var bad = 0;
     for cut in out.len {
@@ -117,7 +117,7 @@ fn requests() {
     let p = ssh::get_string(r, out);
     let fl = ssh::get_u32(r, out);
     let a = ssh::get_attrs(r, out);
-    check("OPEN fields", m.id == 7 && ssh::bytes(p, out) == "dir/file" && fl == 0x1a && a.flags == ssh::ATTR_PERMISSIONS &&
+    check("OPEN fields", m.id == 7 && ssh::bytes(p, out) == "dir/file" && fl == 0x1a && a.flags == ssh::SFTP_ATTR_PERMISSIONS &&
           a.perm == 0x1a4 && ssh_detail::done(r));
 
     out.clear();
@@ -161,7 +161,7 @@ fn requests() {
 
     out.clear();
     var t = ssh::no_attrs();
-    t.flags = ssh::ATTR_ACMODTIME;
+    t.flags = ssh::SFTP_ATTR_ACMODTIME;
     t.atime = 1;
     t.mtime = 2;
     ssh::sftp_setstat(out, ssh::FXP_FSETSTAT, 12, "h", t);
@@ -292,7 +292,7 @@ fn framing() {
 
 fn longnames() {
     var a = ssh::no_attrs();
-    a.flags = ssh::ATTR_SIZE | ssh::ATTR_PERMISSIONS | ssh::ATTR_ACMODTIME;
+    a.flags = ssh::SFTP_ATTR_SIZE | ssh::SFTP_ATTR_PERMISSIONS | ssh::SFTP_ATTR_ACMODTIME;
     a.size = 1234;
     a.perm = 0x81a4;
     a.mtime = 1700000000;                 // 2023-11-14 22:13:20 UTC

@@ -14,7 +14,7 @@ import crypto.ssh.cipher;
 
 fn run() {
     // Negotiation: the client's first choice that the server has.
-    let kex_name = ssh::negotiate("mlkem768x25519-sha256,curve25519-sha256", ssh::KEX_DEFAULT);
+    let kex_name = ssh::negotiate("mlkem768x25519-sha256,curve25519-sha256", ssh::KEX_ALGS);
     let cipher = ssh::negotiate("chacha20-poly1305@openssh.com,aes256-gcm@openssh.com", ssh::CIPHERS);
     let mac = ssh::negotiate("hmac-sha2-256-etm@openssh.com", ssh::MACS);
     print("negotiated: ", kex_name, ", ", cipher, " (", mac, " unused under an AEAD)");

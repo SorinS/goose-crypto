@@ -30,7 +30,7 @@ fn check(what: const u8[:], ok: bool) {
 
 fn key(text: const u8[:]) -> ssh::PrivateKey {
     let k, e = ssh::parse_private_key(text);
-    assert(e == ssh::KEY_OK);
+    assert(e == ssh::KEY_FILE_OK);
     return k;
 }
 
@@ -43,11 +43,12 @@ fn rsa_key() -> ssh::PrivateKey { key(embed_file("vectors/key_rsa2048")) }
 struct Seen {
     server_auth: bool, client_auth: bool, opened: bool, out: u8[..4000000], err: u8[..4096], exit: i64, closed: bool,
     replies: i64, got_by_server: i64, banner: u8[..256], host_key: bool,
+    signal: u8[..64], signal_msg: u8[..64], core: u32, auth_channel: i64,
 }
 
 fn seen() -> Seen {
     Seen { server_auth: false, client_auth: false, opened: false, out: [], err: [], exit: -1, closed: false, replies: 0,
-           got_by_server: 0, banner: [], host_key: false }
+           got_by_server: 0, banner: [], host_key: false, signal: [], signal_msg: [], core: 0, auth_channel: 0 }
 }
 
 // The server's application: sessions are accepted; exec answers with the
@@ -83,6 +84,13 @@ fn server_app(s: ssh::Conn&, events: const u8[:], out: u8[>..]&, w: Seen&) {
                     let n = ssh::channel_send(s, e.channel, str("ran: ", ssh::bytes(cmd, events)), out);
                     let n2 = ssh::channel_send_stderr(s, e.channel, "a line on stderr\n", out);
                     let x = ssh::exit_status(s, e.channel, 3, out);
+                    // And an exit-signal (RFC 4254 §6.10): name, core dumped, message, language.
+                    var f: u8[>..] = [];
+                    ssh::put_string(f, "TERM");
+                    ssh::put_u8(f, 1);
+                    ssh::put_string(f, "killed by a test");
+                    ssh::put_string(f, "");
+                    let xs = ssh_detail::channel_request(s, e.channel, "exit-signal", false, f, out);
                     ssh::channel_eof(s, e.channel, out);
                     ssh::channel_close(s, e.channel, out);
                 }
@@ -101,7 +109,17 @@ fn client_events(events: const u8[:], w: Seen&) {
     loop {
         let e, ok = ssh::next_event(events, pos);
         if !ok { break; }
-        if e.kind == ssh::EV_AUTHENTICATED { w.client_auth = true; }
+        if e.kind == ssh::EV_AUTHENTICATED { w.client_auth = true; w.auth_channel = e.channel; }
+        if e.kind == ssh::EV_EXIT_SIGNAL {
+            var r = ssh::rd_at(e.data.pos, e.data.end);
+            let sig = ssh::get_string(r, events);
+            let msg = ssh::get_string(r, events);
+            w.signal.clear();
+            w.signal.append(ssh::bytes(sig, events));
+            w.signal_msg.clear();
+            w.signal_msg.append(ssh::bytes(msg, events));
+            w.core = e.value;
+        }
         if e.kind == ssh::EV_HOST_KEY { w.host_key = true; }
         if e.kind == ssh::EV_BANNER { w.banner.append(ssh::bytes(e.data, events)); }
         if e.kind == ssh::EV_CHANNEL_OPENED { w.opened = true; }
@@ -584,6 +602,8 @@ fn sessions() {
     let e = ssh::exec(c, ch, "uname", to_server);
     pump(c, cc, s, sc, to_server, to_client, w);
     check("exec", w.out == "ran: uname" && w.err == "a line on stderr\n" && w.exit == 3 && w.closed);
+    check("exit-signal: name, core, message", w.signal == "TERM" && w.core == 1 && w.signal_msg == "killed by a test");
+    check("connection events on channel -1", w.auth_channel == -1);
     // Another session; 3 MB down, through the client's window.
     w.out.clear();
     w.closed = false;

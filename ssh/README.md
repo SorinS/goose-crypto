@@ -108,7 +108,7 @@ OpenSSL and Go with golang.org/x/crypto v0.55.0 in the module cache.
   ciphers and one of Go's: refused without the passphrase or with another,
   read with it, written here under the same cipher and read back, a
   changed tag or a shortened file refused; an ECDSA key file whose scalar
-  is 0 or n refused (`KEY_MALFORMED`), as the PEM readers refuse it.
+  is 0 or n refused (`KEY_FILE_MALFORMED`), as the PEM readers refuse it.
 - `transport`: every cipher and MAC seals packets of 0 to 40000 bytes that
   the other side measures from their first bytes and opens in sequence;
   a changed byte or a packet out of order does not open; every key
