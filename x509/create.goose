@@ -466,20 +466,20 @@ fn create_csr(subject: const u8[:], san: const u8[:], key: const PrivateKey&) ->
 }
 
 fn create_csr<F>(subject: const u8[:], san: const u8[:], key: const PrivateKey&) -> u8[>..], i64 {
-    let csr, e = create_csr_attrs(subject, san, key, "", F);
+    let csr, e = create_csr(subject, san, key, "", F);
     return csr, e;
 }
 
-// create_csr with more attributes: `attrs` holds whole Attribute elements
-// (SEQUENCE { type, SET OF value }) laid end to end, after the
+// A request with more attributes: `more` holds whole Attribute elements
+// (SEQUENCE { type, SET OF value }) laid end to end, put after the
 // extensionRequest: challengePassword for SCEP (RFC 8894 §3.3.1), what an
 // EST server's /csrattrs asks for (RFC 7030 §4.5).
-fn create_csr_attrs(subject: const u8[:], san: const u8[:], key: const PrivateKey&, more: const u8[:]) -> u8[>..], i64 {
-    let r0, r1 = create_csr_attrs(subject, san, key, more, sign_data);
+fn create_csr(subject: const u8[:], san: const u8[:], key: const PrivateKey&, more: const u8[:]) -> u8[>..], i64 {
+    let r0, r1 = create_csr(subject, san, key, more, sign_data);
     return r0, r1;
 }
 
-fn create_csr_attrs<F>(subject: const u8[:], san: const u8[:], key: const PrivateKey&, more: const u8[:]) -> u8[>..], i64 {
+fn create_csr<F>(subject: const u8[:], san: const u8[:], key: const PrivateKey&, more: const u8[:]) -> u8[>..], i64 {
     let alg, h = default_sig(key.kind);
     if !sig_fits_key(key.kind, alg, h) { return [], ERR_UNSUPPORTED_ALGORITHM; }    // ML-KEM, X448: no signatures
     var info: u8[>..] = [];

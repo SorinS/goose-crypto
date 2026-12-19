@@ -318,27 +318,30 @@ or `external_key(cert)` for the key a certificate names; `is_external(k)`
 says which. It stands for the key in configurations (its kind and
 `marshal_public_key` are the real key's), and `sign` and `sign_digest`
 refuse it. The calls that sign take a signer as their last argument,
-which does the signing, as Go's crypto.Signer:
+which signs with such a key, as Go's crypto.Signer:
 
-    F(key: const PrivateKey&, alg: i64, h: i64, data: const u8[:]) -> u8[>..]
+    F(key: const PrivateKey&, req: const SignRequest&) -> u8[>..]
 
-alg is one of `SIG_*` and h the hash (`SIG_MLDSA` and `SIG_SLHDSA`: the
-parameter set); data is the digest by h of what is signed, except for
-the algorithms that sign the message itself (`signs_message`: Ed25519,
-Ed448, ML-DSA, SLH-DSA), which get the message (`data_to_sign` makes
-either). The signer returns the signature as `sign` would (RSA as is,
-ECDSA and DSA as DER; RSA-PSS with a salt as long as the hash), or nothing
-when it cannot sign. `sign_data` is the signer for keys in memory, which
-the calls given none use, and `sign_with(k, alg, h, msg, F)` signs a
-message through F. `create_certificate`, `create_csr`,
-`create_csr_attrs`, `create_crl`, `ocsp_create_response`, `cms_sign` and
-`cms_sign_with` take a signer; a certificate or CSR made through one has
-its signature checked against the public key before it is returned
-(`ERR_BAD_SIGNATURE` otherwise), as Go checks a crypto.Signer's. tpm2 and
-pkcs11 give signers for their keys (`tpm2::sign_data`, `p11::sign_data`).
-test/signer.goose makes a root, a CSR, a certificate, a CRL, an OCSP
-response and CMS through a signer for P-256, P-384, RSA, Ed25519 and
-ML-DSA-44 issuers, each checked.
+It is asked only for a key held elsewhere; a key in memory signs itself.
+`req.alg` is one of `SIG_*` and `req.hash` the hash (`SIG_MLDSA` and
+`SIG_SLHDSA`: the parameter set); `req.data` is the digest by that hash
+of what is signed, except for the algorithms that sign the message
+itself (`signs_message`: Ed25519, Ed448, ML-DSA, SLH-DSA), which get the
+message (`data_to_sign` makes either). `req.salt_len` (RSA-PSS's salt
+length, -1 for the hash's) and `req.context` (ML-DSA's and SLH-DSA's,
+empty for none) have defaults, as fields added later will, so a signer
+reads those it knows. It returns the signature as `sign` would (RSA as
+is, ECDSA and DSA as DER), or nothing when it cannot sign. `sign_data`
+signs as a request asks with a key in memory, what a TPM's or a token's
+signer does with the key it holds, and `sign(k, alg, h, msg, F)` signs a
+message through F. `create_certificate`, `create_csr`, `create_crl`,
+`ocsp_create_response` and `cms_sign` take a signer; a certificate or
+CSR made through one has its signature checked against the public key
+before it is returned (`ERR_BAD_SIGNATURE` otherwise), as Go checks a
+crypto.Signer's. tpm2 and pkcs11 give signers for their keys
+(`tpm2::sign_data`, `p11::sign_data`). test/signer.goose makes a root, a
+CSR, a certificate, a CRL, an OCSP response and CMS through a signer for
+P-256, P-384, RSA, Ed25519 and ML-DSA-44 issuers, each checked.
 
 ## Creating certificates, requests and CRLs
 
@@ -476,7 +479,7 @@ for SCEP servers that know nothing newer; `cms_encrypt` makes
 DES-EDE3-CBC (`CMS_CIPHER_DES3_CBC`) and with `any_usage` encrypts to an RSA
 certificate whose key usage leaves out keyEncipherment (a SCEP CA's);
 `cms_decrypt_legacy` also reads DES-EDE3-CBC and single DES-CBC, which
-`cms_decrypt` refuses. create.goose's `create_csr_attrs` adds attributes
+`cms_decrypt` refuses. create.goose's `create_csr` adds attributes
 to a CSR (challengePassword) and `csr_attribute` reads one back.
 
 `cms_encrypt(content_type, content, recipients, o)` encrypts to
