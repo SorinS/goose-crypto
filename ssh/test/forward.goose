@@ -119,13 +119,13 @@ fn pump(c: ssh::Conn&, cc: const ssh::ClientConfig&, s: ssh::Conn&, sc: const ss
         if ts.len == 0 && tc.len == 0 { break; }
         var sev: u8[>..] = [];
         var so: u8[>..] = [];
-        let rs = ssh::server_feed(s, sc, ts, so, sev);
+        let rs = ssh::feed(s, sc, ts, so, sev);
         ts.clear();
         server_app(s, sev, so, a);
         tc.append(so);
         var cev: u8[>..] = [];
         var co: u8[>..] = [];
-        let rc = ssh::client_feed(c, cc, tc, co, cev);
+        let rc = ssh::feed(c, cc, tc, co, cev);
         tc.clear();
         client_app(c, cev, co, a);
         ts.append(co);
@@ -147,8 +147,8 @@ fn main() {
     var ts: u8[>..] = [];
     var tc: u8[>..] = [];
     var a = apps();
-    ssh::client_start(c, cc, ts);
-    ssh::server_start(s, sc, tc);
+    ssh::start(c, cc, ts);
+    ssh::start(s, sc, tc);
     pump(c, cc, s, sc, ts, tc, a);
     check("connected", ssh::connected(c) && ssh::connected(s));
 

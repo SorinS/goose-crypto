@@ -4,9 +4,9 @@
 // send to one builder and what happened, as events, to another:
 //
 //   var c = ssh::client(cfg);
-//   ssh::client_start(c, cfg, out);                     // version and KEXINIT
+//   ssh::start(c, cfg, out);                     // version and KEXINIT
 //   ... send out, read into input ...
-//   ssh::client_feed(c, cfg, input, out, events);       // until EV_AUTHENTICATED
+//   ssh::feed(c, cfg, input, out, events);       // until EV_AUTHENTICATED
 //   let ch = ssh::open_session(c, out);                 // EV_CHANNEL_OPENED, then
 //   ssh::exec(c, ch, "uname -a", out);                  // EV_DATA, EV_EXIT_STATUS, EV_CLOSE
 //
@@ -426,9 +426,15 @@ fn ssh_detail::start(c: ssh::Conn&, cfg, out: u8[>..]&) {
     send_kexinit(c, cfg, out);
 }
 
-fn client_start(c: Conn&, cfg: const ClientConfig&, out: u8[>..]&) { ssh_detail::start(c, cfg, out); }
+// Starts the connection: its version line and KEXINIT into out, the side's
+// configuration (client or server) choosing what they offer.
+fn start(c: Conn&, cfg: const ClientConfig&, out: u8[>..]&) { ssh_detail::start(c, cfg, out); }
 
-fn server_start(c: Conn&, cfg: const ServerConfig&, out: u8[>..]&) { ssh_detail::start(c, cfg, out); }
+fn start(c: Conn&, cfg: const ServerConfig&, out: u8[>..]&) { ssh_detail::start(c, cfg, out); }
+
+deprecated "start(c, cfg, out)" fn client_start(c: Conn&, cfg: const ClientConfig&, out: u8[>..]&) { ssh_detail::start(c, cfg, out); }
+
+deprecated "start(c, cfg, out)" fn server_start(c: Conn&, cfg: const ServerConfig&, out: u8[>..]&) { ssh_detail::start(c, cfg, out); }
 
 // --- Key exchange -------------------------------------------------------------------
 
@@ -762,7 +768,7 @@ fn host_key_accept(c: Conn&, cfg: const ClientConfig&, out: u8[>..]&, events: u8
     k.append(c.held_k);
     ssh_detail::derive_ciphers(c, k, h);
     ssh_detail::send_newkeys(c, out);
-    return client_feed(c, cfg, "", out, events);
+    return feed(c, cfg, "", out, events);
 }
 
 // The peer's NEWKEYS: its new keys from here on. With both sent, the
@@ -1904,7 +1910,7 @@ fn ssh_detail::take_version(c: ssh::Conn&, out: u8[>..]&) -> i64 {
 // signer passed last, as x509::sign_data describes it; the signer is
 // given the x509 key, so one signer can tell several keys apart:
 //
-//   ssh::client_feed(c, cfg, input, out, events) { k, req => tpm2::sign_data(t, key, req) }
+//   ssh::feed(c, cfg, input, out, events) { k, req => tpm2::sign_data(t, key, req) }
 fn feed(c: Conn&, cfg, input: const u8[:], out: u8[>..]&, events: u8[>..]&) -> i64 {
     return feed(c, cfg, input, out, events, x509::sign_data);
 }
@@ -1954,20 +1960,19 @@ fn feed<F>(c: Conn&, cfg, input: const u8[:], out: u8[>..]&, events: u8[>..]&) -
     return if c.state == ST_FAILED { -1 } else { 0 };
 }
 
-fn client_feed(c: Conn&, cfg: const ClientConfig&, input: const u8[:], out: u8[>..]&, events: u8[>..]&) -> i64 {
+deprecated "feed(c, cfg, input, out, events)" fn client_feed(c: Conn&, cfg: const ClientConfig&, input: const u8[:], out: u8[>..]&, events: u8[>..]&) -> i64 {
     return feed(c, cfg, input, out, events);
 }
 
-fn server_feed(c: Conn&, cfg: const ServerConfig&, input: const u8[:], out: u8[>..]&, events: u8[>..]&) -> i64 {
+deprecated "feed(c, cfg, input, out, events)" fn server_feed(c: Conn&, cfg: const ServerConfig&, input: const u8[:], out: u8[>..]&, events: u8[>..]&) -> i64 {
     return feed(c, cfg, input, out, events);
 }
 
-// The same, with a signer for keys held elsewhere (feed).
-fn client_feed<F>(c: Conn&, cfg: const ClientConfig&, input: const u8[:], out: u8[>..]&, events: u8[>..]&) -> i64 {
+deprecated "feed(c, cfg, input, out, events)" fn client_feed<F>(c: Conn&, cfg: const ClientConfig&, input: const u8[:], out: u8[>..]&, events: u8[>..]&) -> i64 {
     return feed(c, cfg, input, out, events, F);
 }
 
-fn server_feed<F>(c: Conn&, cfg: const ServerConfig&, input: const u8[:], out: u8[>..]&, events: u8[>..]&) -> i64 {
+deprecated "feed(c, cfg, input, out, events)" fn server_feed<F>(c: Conn&, cfg: const ServerConfig&, input: const u8[:], out: u8[>..]&, events: u8[>..]&) -> i64 {
     return feed(c, cfg, input, out, events, F);
 }
 

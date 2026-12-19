@@ -71,13 +71,13 @@ fn pump(c: ssh::Conn&, cc: const ssh::ClientConfig&, s: ssh::Conn&, sc: const ss
         if to_server.len == 0 && to_client.len == 0 { break; }
         var sev:   u8[>..] = [];
         var s_out: u8[>..] = [];
-        let rs = ssh::server_feed(s, sc, to_server, s_out, sev);
+        let rs = ssh::feed(s, sc, to_server, s_out, sev);
         to_server.clear();
         server_app(s, sev, s_out);
         to_client.append(s_out);
         var cev:   u8[>..] = [];
         var c_out: u8[>..] = [];
-        let rc = ssh::client_feed(c, cc, to_client, c_out, cev);
+        let rc = ssh::feed(c, cc, to_client, c_out, cev);
         to_client.clear();
         client_events(cev, w);
         to_server.append(c_out);
@@ -101,8 +101,8 @@ fn run() {
     var to_server: u8[>..] = [];
     var to_client: u8[>..] = [];
     var w = Seen { opened: false, out: [], err: [], exit: -1, closed: false };
-    ssh::client_start(c, cc, to_server);                          // both send their version lines
-    ssh::server_start(s, sc, to_client);
+    ssh::start(c, cc, to_server);                          // both send their version lines
+    ssh::start(s, sc, to_client);
     pump(c, cc, s, sc, to_server, to_client, w);
     guard ssh::connected(c) && ssh::connected(s) else { print("exec: failed: ", c.message, s.message); exit(1); }
     print("client: connected with ", c.kex_name, ", ", c.cipher_c2s, ", host key ", c.host_key_alg);

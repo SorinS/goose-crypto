@@ -69,20 +69,20 @@ fn run(host: const ssh::PrivateKey&, user: const ssh::PrivateKey&, host_alg: con
     var s = ssh::server(sc);
     var to_server: u8[>..] = [];
     var to_client: u8[>..] = [];
-    ssh::client_start(c, cc, to_server);
-    ssh::server_start(s, sc, to_client);
+    ssh::start(c, cc, to_server);
+    ssh::start(s, sc, to_client);
     for round in 60 {
         if to_server.len == 0 && to_client.len == 0 { break; }
         var sev: u8[>..] = [];
         var s_out: u8[>..] = [];
-        let rs = if mode == 2 { ssh::server_feed(s, sc, to_server, s_out, sev) }
-                 else { ssh::server_feed(s, sc, to_server, s_out, sev, host_signer) };
+        let rs = if mode == 2 { ssh::feed(s, sc, to_server, s_out, sev) }
+                 else { ssh::feed(s, sc, to_server, s_out, sev, host_signer) };
         to_server.clear();
         to_client.append(s_out);
         var cev: u8[>..] = [];
         var c_out: u8[>..] = [];
-        let rc = if mode == 2 { ssh::client_feed(c, cc, to_client, c_out, cev) }
-                 else { ssh::client_feed(c, cc, to_client, c_out, cev, user_signer) };
+        let rc = if mode == 2 { ssh::feed(c, cc, to_client, c_out, cev) }
+                 else { ssh::feed(c, cc, to_client, c_out, cev, user_signer) };
         to_client.clear();
         to_server.append(c_out);
     }

@@ -138,13 +138,13 @@ fn pump(c: ssh::Conn&, cc: const ssh::ClientConfig&, s: ssh::Conn&, sc: const ss
         if to_server.len == 0 && to_client.len == 0 { break; }
         var sev: u8[>..] = [];
         var s_out: u8[>..] = [];
-        let rs = ssh::server_feed(s, sc, to_server, s_out, sev);
+        let rs = ssh::feed(s, sc, to_server, s_out, sev);
         to_server.clear();
         server_app(s, sev, s_out, w);
         to_client.append(s_out);
         var cev: u8[>..] = [];
         var c_out: u8[>..] = [];
-        let rc = ssh::client_feed(c, cc, to_client, c_out, cev);
+        let rc = ssh::feed(c, cc, to_client, c_out, cev);
         to_client.clear();
         client_events(cev, w);
         to_server.append(c_out);
@@ -175,8 +175,8 @@ fn connect(cc: const ssh::ClientConfig&, sc: const ssh::ServerConfig&, session: 
     var to_server: u8[>..] = [];
     var to_client: u8[>..] = [];
     var w = seen();
-    ssh::client_start(c, cc, to_server);
-    ssh::server_start(s, sc, to_client);
+    ssh::start(c, cc, to_server);
+    ssh::start(s, sc, to_client);
     pump(c, cc, s, sc, to_server, to_client, w);
     var ok = ssh::connected(c) && ssh::connected(s) && w.client_auth && w.server_auth;
     if ok && session {
@@ -362,8 +362,8 @@ fn authentication() {
         var to_server: u8[>..] = [];
         var to_client: u8[>..] = [];
         var w = seen();
-        ssh::client_start(c, kbd, to_server);
-        ssh::server_start(s, sc2, to_client);
+        ssh::start(c, kbd, to_server);
+        ssh::start(s, sc2, to_client);
         pump(c, kbd, s, sc2, to_server, to_client, w);
         check("keyboard-interactive", ssh::connected(c) && ssh::connected(s) && c.kbd_tried);
         // No password set: the client asks for one, then logs in with it.
@@ -374,18 +374,18 @@ fn authentication() {
             var ts: u8[>..] = [];
             var tc: u8[>..] = [];
             var w2 = seen();
-            ssh::client_start(c2, ask, ts);
-            ssh::server_start(s2, sc2, tc);
+            ssh::start(c2, ask, ts);
+            ssh::start(s2, sc2, tc);
             var asked = false;
             for round in 50 {
                 var sev: u8[>..] = [];
                 var so: u8[>..] = [];
-                let rs = ssh::server_feed(s2, sc2, ts, so, sev);
+                let rs = ssh::feed(s2, sc2, ts, so, sev);
                 ts.clear();
                 tc.append(so);
                 var cev: u8[>..] = [];
                 var co: u8[>..] = [];
-                let rc = ssh::client_feed(c2, ask, tc, co, cev);
+                let rc = ssh::feed(c2, ask, tc, co, cev);
                 tc.clear();
                 ts.append(co);
                 var pos = 0;
@@ -502,18 +502,18 @@ fn host_keys() {
         var ts: u8[>..] = [];
         var tc: u8[>..] = [];
         var w = seen();
-        ssh::client_start(c, ask, ts);
-        ssh::server_start(s, sc, tc);
+        ssh::start(c, ask, ts);
+        ssh::start(s, sc, tc);
         var asked = 0;
         for round in 50 {
             var sev: u8[>..] = [];
             var so: u8[>..] = [];
-            let rs = ssh::server_feed(s, sc, ts, so, sev);
+            let rs = ssh::feed(s, sc, ts, so, sev);
             ts.clear();
             tc.append(so);
             var cev: u8[>..] = [];
             var co: u8[>..] = [];
-            let rc = ssh::client_feed(c, ask, tc, co, cev);
+            let rc = ssh::feed(c, ask, tc, co, cev);
             tc.clear();
             var pos = 0;
             loop {
@@ -563,8 +563,8 @@ fn sessions() {
     var to_server: u8[>..] = [];
     var to_client: u8[>..] = [];
     var w = seen();
-    ssh::client_start(c, cc, to_server);
-    ssh::server_start(s, sc, to_client);
+    ssh::start(c, cc, to_server);
+    ssh::start(s, sc, to_client);
     pump(c, cc, s, sc, to_server, to_client, w);
     check("strict kex", c.strict && s.strict);
     check("server-sig-algs", c.server_sig_algs.len > 0);
@@ -636,8 +636,8 @@ fn connected(cc: const ssh::ClientConfig&, sc: const ssh::ServerConfig&, w: Seen
     var s = ssh::server(sc);
     var to_server: u8[>..] = [];
     var to_client: u8[>..] = [];
-    ssh::client_start(c, cc, to_server);
-    ssh::server_start(s, sc, to_client);
+    ssh::start(c, cc, to_server);
+    ssh::start(s, sc, to_client);
     pump(c, cc, s, sc, to_server, to_client, w);
     let ch = ssh::open_session(c, to_server);
     pump(c, cc, s, sc, to_server, to_client, w);
@@ -790,7 +790,7 @@ fn kex_holds_messages() {
         }
         check("server rekey", ssh_detail::server_rekey(p.s, sc, to_client));
         var sev: u8[>..] = [];
-        let rs = ssh::server_feed(p.s, sc, to_server, to_client, sev);
+        let rs = ssh::feed(p.s, sc, to_server, to_client, sev);
         to_server.clear();
         ssh::channel_consumed(p.s, 0, sent, to_client);
         check("server: the adjust waits", sent == big.len && p.s.deferred.len > 0);
@@ -814,7 +814,7 @@ fn kex_holds_messages() {
             sent += n;
         }
         var cev: u8[>..] = [];
-        let rc = ssh::client_feed(p.c, cc, to_client, to_server, cev);
+        let rc = ssh::feed(p.c, cc, to_client, to_server, cev);
         to_client.clear();
         check("client: the adjust waits", sent == big.len && p.c.deferred.len > 0);
         pump(p.c, cc, p.s, sc, to_server, to_client, w);

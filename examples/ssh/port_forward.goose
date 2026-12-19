@@ -76,11 +76,11 @@ fn pump(c: ssh::Conn&, cc: const ssh::ClientConfig&, s: ssh::Conn&, sc: const ss
     for round in 100 {
         if to_server.len == 0 && to_client.len == 0 { break; }
         var sev: u8[>..] = [];
-        let rs = ssh::server_feed(s, sc, to_server, to_client, sev);
+        let rs = ssh::feed(s, sc, to_server, to_client, sev);
         to_server.clear();
         server_app(s, sev, to_client, w);
         var cev: u8[>..] = [];
-        let rc = ssh::client_feed(c, cc, to_client, to_server, cev);
+        let rc = ssh::feed(c, cc, to_client, to_server, cev);
         to_client.clear();
         client_app(c, cev, to_server, w);
     }
@@ -101,8 +101,8 @@ fn run() {
     var to_server: u8[>..] = [];
     var to_client: u8[>..] = [];
     var w = Seen { target: [], client_got: [], forwarded_port: -1, forwarded_opens: 0 };
-    ssh::client_start(c, cc, to_server);
-    ssh::server_start(s, sc, to_client);
+    ssh::start(c, cc, to_server);
+    ssh::start(s, sc, to_client);
     pump(c, cc, s, sc, to_server, to_client, w);
     guard ssh::connected(c) else { print("port_forward: login failed: ", c.message); exit(1); }
 

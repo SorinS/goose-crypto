@@ -27,15 +27,15 @@ fn login(cc: const ssh::ClientConfig&, sc: const ssh::ServerConfig&, password: c
     var to_client: u8[>..] = [];
     var accepted:  u8[>..] = [];
     var banner:    u8[>..] = [];
-    ssh::client_start(c, cc, to_server);
-    ssh::server_start(s, sc, to_client);
+    ssh::start(c, cc, to_server);
+    ssh::start(s, sc, to_client);
     for round in 100 {
         if to_server.len == 0 && to_client.len == 0 { break; }
         var sev: u8[>..] = [];                               // the server's events: nothing to do here
-        let rs = ssh::server_feed(s, sc, to_server, to_client, sev);
+        let rs = ssh::feed(s, sc, to_server, to_client, sev);
         to_server.clear();
         var cev: u8[>..] = [];
-        let rc = ssh::client_feed(c, cc, to_client, to_server, cev);
+        let rc = ssh::feed(c, cc, to_client, to_server, cev);
         to_client.clear();
         var pos = 0;
         loop {
