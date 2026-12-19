@@ -9,7 +9,7 @@ import std;
 struct Md5 { h: u32[4], buf: u8[64], used: i64, total: u64 }
 
 // floor(|sin(i + 1)| * 2^32).
-let MD5_K: u32[64] = [
+let bignum_detail::MD5_K: u32[64] = [
     0xd76aa478, 0xe8c7b756, 0x242070db, 0xc1bdceee, 0xf57c0faf, 0x4787c62a, 0xa8304613, 0xfd469501,
     0x698098d8, 0x8b44f7af, 0xffff5bb1, 0x895cd7be, 0x6b901122, 0xfd987193, 0xa679438e, 0x49b40821,
     0xf61e2562, 0xc040b340, 0x265e5a51, 0xe9b6c7aa, 0xd62f105d, 0x02441453, 0xd8a1e681, 0xe7d3fbc8,
@@ -20,7 +20,7 @@ let MD5_K: u32[64] = [
     0x6fa87e4f, 0xfe2ce6e0, 0xa3014314, 0x4e0811a1, 0xf7537e82, 0xbd3af235, 0x2ad7d2bb, 0xeb86d391
 ];
 
-let MD5_R: u32[16] = [7, 12, 17, 22, 5, 9, 14, 20, 4, 11, 16, 23, 6, 10, 15, 21];
+let bignum_detail::MD5_R: u32[16] = [7, 12, 17, 22, 5, 9, 14, 20, 4, 11, 16, 23, 6, 10, 15, 21];
 
 fn md5_init() -> Md5 {
     Md5 { h: [0x67452301, 0xefcdab89, 0x98badcfe, 0x10325476], buf: [0; 64], used: 0, total: 0 }
@@ -28,12 +28,12 @@ fn md5_init() -> Md5 {
 
 // The 4 bytes of p from i as a little-endian word, and back (one load or
 // store).
-inline fn md5_ld32(p: const u8[:], i: i64) -> u32 {
+inline fn bignum_detail::md5_ld32(p: const u8[:], i: i64) -> u32 {
     let c = p[i..i + 4];
     c[0] | (c[1] as u32) << 8 | (c[2] as u32) << 16 | (c[3] as u32) << 24
 }
 
-inline fn md5_st32(p: u8[:], i: i64, x: u32) {
+inline fn bignum_detail::md5_st32(p: u8[:], i: i64, x: u32) {
     let c = p[i..i + 4];
     c[0] = x as! u8; c[1] = (x >> 8) as! u8; c[2] = (x >> 16) as! u8; c[3] = (x >> 24) as! u8;
 }
@@ -43,19 +43,19 @@ inline fn md5_st32(p: u8[:], i: i64, x: u32) {
 // round's result, through f, the rotation and the last addition, so a, M
 // and K are added before f, and of f what does not need b: G is
 // (b & d) + (c & ~d), the two terms disjoint, and c & ~d goes in with a.
-inline fn md5_f(a: u32&, b: u32, c: u32, d: u32, mk: u32, s: u32) {
+inline fn bignum_detail::md5_f(a: u32&, b: u32, c: u32, d: u32, mk: u32, s: u32) {
     a = b + rotl((a + mk) + (d ^ (b & (c ^ d))), s);
 }
 
-inline fn md5_g(a: u32&, b: u32, c: u32, d: u32, mk: u32, s: u32) {
+inline fn bignum_detail::md5_g(a: u32&, b: u32, c: u32, d: u32, mk: u32, s: u32) {
     a = b + rotl((a + mk + (c & ~d)) + (b & d), s);
 }
 
-inline fn md5_h(a: u32&, b: u32, c: u32, d: u32, mk: u32, s: u32) {
+inline fn bignum_detail::md5_h(a: u32&, b: u32, c: u32, d: u32, mk: u32, s: u32) {
     a = b + rotl((a + mk) + (b ^ c ^ d), s);
 }
 
-inline fn md5_i(a: u32&, b: u32, c: u32, d: u32, mk: u32, s: u32) {
+inline fn bignum_detail::md5_i(a: u32&, b: u32, c: u32, d: u32, mk: u32, s: u32) {
     a = b + rotl((a + mk) + (c ^ (b | ~d)), s);
 }
 
@@ -63,7 +63,7 @@ inline fn md5_i(a: u32&, b: u32, c: u32, d: u32, mk: u32, s: u32) {
 // number of them); the one place MD5's blocks are compressed. The state
 // and the 16 message words in locals, the 64 rounds written out with their
 // message word, constant and rotation, no branch and no table.
-fn md5_blocks(st: u32[4]&, data: const u8[:]) {
+fn bignum_detail::md5_blocks(st: u32[4]&, data: const u8[:]) {
     assert(data.len % 64 == 0);
     var h0 = st[0]; var h1 = st[1]; var h2 = st[2]; var h3 = st[3];
     var at = 0;
@@ -148,7 +148,7 @@ fn md5_blocks(st: u32[4]&, data: const u8[:]) {
 }
 
 // One block (the first 64 bytes of p).
-fn md5_block(s: Md5&, p: const u8[:]) { md5_blocks(s.h, p[..64]); }
+fn bignum_detail::md5_block(s: bignum::Md5&, p: const u8[:]) { md5_blocks(s.h, p[..64]); }
 
 // Bytes into the block buffer until it is full, then every whole block of
 // the input straight from the input, then the rest into the buffer.
@@ -162,12 +162,12 @@ fn md5_update(s: Md5&, data: const u8[:]) {
         i = n;
         if s.used < 64 { return; }
         let blk = s.buf;
-        md5_blocks(s.h, blk);
+        bignum_detail::md5_blocks(s.h, blk);
         s.used = 0;
     }
     let whole = (data.len - i) / 64 * 64;
     if whole > 0 {
-        md5_blocks(s.h, data[i..i + whole]);
+        bignum_detail::md5_blocks(s.h, data[i..i + whole]);
         i += whole;
     }
     for k in data.len - i { s.buf[k] = data[i + k]; }
@@ -180,12 +180,12 @@ fn md5_final(s: Md5&) -> u8[16] {
     tail[s.used] = 0x80;
     let n = if s.used < 56 { 64 } else { 128 };
     let bits = s.total * 8;
-    md5_st32(tail, n - 8, bits as! u32);
-    md5_st32(tail, n - 4, (bits >> 32) as! u32);
-    md5_blocks(s.h, tail[..n]);
+    bignum_detail::md5_st32(tail, n - 8, bits as! u32);
+    bignum_detail::md5_st32(tail, n - 4, (bits >> 32) as! u32);
+    bignum_detail::md5_blocks(s.h, tail[..n]);
     s.used = 0;
     var out: u8[16] = [0; 16];
-    for i in 4 { md5_st32(out, 4 * i, s.h[i]); }
+    for i in 4 { bignum_detail::md5_st32(out, 4 * i, s.h[i]); }
     return out;
 }
 

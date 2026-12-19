@@ -47,11 +47,11 @@ fn halves_agree(pk: const u8[:], msg: const u8[:], sig: const u8[:]) -> bool {
     let key = bignum::ed25519_public_key(pk);
     let r, okr = bignum::ed_decode(sig[..32]);
     if !key.ok || !okr || sig[63] >= 16 { return true; }
-    let k = bignum::ed_hram("", sig[..32], pk, msg);
+    let k = bignum_detail::ed_hram("", sig[..32], pk, msg);
     let nr = bignum::ed_neg(r);
-    let tab = bignum::ed_odd_multiples(nr);
-    let res, ok = bignum::ed_check_halves_vartime(k, key.neg_a, tab, sig[32..]);
-    let full = bignum::ed_check_full_vartime(k, key.neg_a, r, sig[32..]);
+    let tab = bignum_detail::ed_odd_multiples(nr);
+    let res, ok = bignum_detail::ed_check_halves_vartime(k, key.neg_a, tab, sig[32..]);
+    let full = bignum_detail::ed_check_full_vartime(k, key.neg_a, r, sig[32..]);
     return ok && res == full && res == bignum::ed25519_verify(pk, msg, sig);
 }
 
@@ -148,7 +148,7 @@ fn main() {
         let p1 = bignum::ed_mul_base(k);
         let p2 = bignum::ed_mul(k, b);
         check("k B", bignum::ed_encode(p1) == bignum::ed_encode(p2));
-        let d1 = bignum::ed_dbl(p1);
+        let d1 = bignum_detail::ed_dbl(p1);
         let d2 = bignum::ed_add(p2, p2);
         check("2 p", bignum::ed_encode(d1) == bignum::ed_encode(d2));
     }
@@ -171,7 +171,7 @@ fn main() {
     let ell = bignum::add(bignum::shl(bignum::one(), 252), lo);
     for k in ks {
         for w in [5, 8] {
-            let naf = bignum::ed_naf_vartime(k, w);
+            let naf = bignum_detail::ed_naf_vartime(k, w);
             var sum = bignum::zero();
             var ok = true;
             var last = 1000;
@@ -196,14 +196,14 @@ fn main() {
             let kp = bignum::ed_mul(k, p);
             let sb = bignum::ed_mul_base(s);
             let want = bignum::ed_add(kp, sb);
-            let got = bignum::ed_double_mul_base_vartime(k, p, s);
+            let got = bignum_detail::ed_double_mul_base_vartime(k, p, s);
             check("k p + s B", bignum::ed_encode(got) == bignum::ed_encode(want));
         }
         let zero: u8[32] = [0; 32];
-        let only_s = bignum::ed_double_mul_base_vartime(zero, pts[1], s);
+        let only_s = bignum_detail::ed_double_mul_base_vartime(zero, pts[1], s);
         let sb = bignum::ed_mul_base(s);
         check("0 p + s B", bignum::ed_encode(only_s) == bignum::ed_encode(sb));
-        let only_k = bignum::ed_double_mul_base_vartime(k, pts[1], zero);
+        let only_k = bignum_detail::ed_double_mul_base_vartime(k, pts[1], zero);
         let kp = bignum::ed_mul(k, pts[1]);
         check("k p + 0 B", bignum::ed_encode(only_k) == bignum::ed_encode(kp));
     }
@@ -240,7 +240,7 @@ fn main() {
         let k2 = if i == 0 { lm } else { bignum::ed_reduce(x[32..]) };
         let a = if i == 0 { lm } else { bignum::ed_reduce(x[16..48]) };
         let v = bignum::add(bignum::from_bytes_le(r2), bignum::mul(bignum::from_bytes_le(k2), bignum::from_bytes_le(a)));
-        check("r + k a mod L", bignum::ed_muladd(r2, k2, a) == bignum::to_bytes_le(bignum::mod_floor(v, ell), 32));
+        check("r + k a mod L", bignum_detail::ed_muladd(r2, k2, a) == bignum::to_bytes_le(bignum::mod_floor(v, ell), 32));
     }
     // The halves c0 = c1 k mod L, c0^2 + c1^2 < 2^254, for k = 0, 1, 2,
     // L - 1, 2^252, and random k mod L.
@@ -261,7 +261,7 @@ fn main() {
         hk.push(bignum::ed_reduce(x));
     }
     for k in hk {
-        let c0, c1, ok = bignum::ed_halves_vartime(k);
+        let c0, c1, ok = bignum_detail::ed_halves_vartime(k);
         let v0 = signed128(c0);
         let v1 = signed128(c1);
         let rel = bignum::mod_floor(bignum::sub(v0, bignum::mul(v1, bignum::from_bytes_le(k))), ell);
@@ -276,13 +276,13 @@ fn main() {
         let seed = unhex(w[1]);
         let msg = unhex(w[2]);
         let pk = unhex(w[3]);
-        let sa, prefix = bignum::ed_expand(seed);
-        let r = bignum::ed_hram("", prefix, msg, "");
+        let sa, prefix = bignum_detail::ed_expand(seed);
+        let r = bignum_detail::ed_hram("", prefix, msg, "");
         let rb = bignum::ed_mul_base(r);
         let rt = bignum::ed_add(rb, pts[4]);
         let enc = bignum::ed_encode(rt);
-        let k = bignum::ed_hram("", enc, pk, msg);
-        let sv = bignum::ed_muladd(r, k, bignum::ed_reduce(sa));
+        let k = bignum_detail::ed_hram("", enc, pk, msg);
+        let sv = bignum_detail::ed_muladd(r, k, bignum::ed_reduce(sa));
         var sig: u8[64] = [0; 64];
         for i in 32 { sig[i] = enc[i]; sig[32 + i] = sv[i]; }
         let a, oka = bignum::ed_decode(pk);

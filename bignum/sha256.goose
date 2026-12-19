@@ -11,7 +11,7 @@ import bignum.cpu;
 
 struct Sha256 { h: u32[8], buf: u8[64], used: i64, total: u64 }
 
-let SHA256_K: u32[64] = [
+let bignum_detail::SHA256_K: u32[64] = [
     0x428a2f98, 0x71374491, 0xb5c0fbcf, 0xe9b5dba5, 0x3956c25b, 0x59f111f1, 0x923f82a4, 0xab1c5ed5,
     0xd807aa98, 0x12835b01, 0x243185be, 0x550c7dc3, 0x72be5d74, 0x80deb1fe, 0x9bdc06a7, 0xc19bf174,
     0xe49b69c1, 0xefbe4786, 0x0fc19dc6, 0x240ca1cc, 0x2de92c6f, 0x4a7484aa, 0x5cb0a9dc, 0x76f988da,
@@ -22,7 +22,7 @@ let SHA256_K: u32[64] = [
     0x748f82ee, 0x78a5636f, 0x84c87814, 0x8cc70208, 0x90befffa, 0xa4506ceb, 0xbef9a3f7, 0xc67178f2,
 ];
 
-fn rotr32(x: u32, n: u32) -> u32 { (x >> n) | (x << (32 - n)) }
+fn bignum_detail::rotr32(x: u32, n: u32) -> u32 { (x >> n) | (x << (32 - n)) }
 
 fn sha256_init() -> Sha256 {
     Sha256 {
@@ -34,12 +34,12 @@ fn sha256_init() -> Sha256 {
 // The 4 bytes of p from i as a big-endian word, and a word back into 4
 // bytes: clang makes each one load or store and a byte reversal (`rev`,
 // `bswap`).
-inline fn sha_ld32be(p: const u8[:], i: i64) -> u32 {
+inline fn bignum_detail::sha_ld32be(p: const u8[:], i: i64) -> u32 {
     let c = p[i..i + 4];
     (c[0] as u32) << 24 | (c[1] as u32) << 16 | (c[2] as u32) << 8 | c[3]
 }
 
-inline fn sha_st32be(p: u8[:], i: i64, x: u32) {
+inline fn bignum_detail::sha_st32be(p: u8[:], i: i64, x: u32) {
     let c = p[i..i + 4];
     c[0] = (x >> 24) as! u8; c[1] = (x >> 16) as! u8; c[2] = (x >> 8) as! u8; c[3] = x as! u8;
 }
@@ -47,14 +47,14 @@ inline fn sha_st32be(p: u8[:], i: i64, x: u32) {
 // The rotation counts of Sigma0 and Sigma1, the round function's two
 // rotations of three. See sha_rot_counts for why they are not always
 // constants.
-struct ShaRot { e1: u32, e2: u32, e3: u32, a1: u32, a2: u32, a3: u32 }
+struct bignum_detail::ShaRot { e1: u32, e2: u32, e3: u32, a1: u32, a2: u32, a3: u32 }
 
 // As constants (a function: a global `let` of a struct is read from memory).
-inline fn sha256_rot() -> ShaRot { ShaRot { e1: 6, e2: 11, e3: 25, a1: 2, a2: 13, a3: 22 } }
+inline fn bignum_detail::sha256_rot() -> ShaRot { ShaRot { e1: 6, e2: 11, e3: 25, a1: 2, a2: 13, a3: 22 } }
 
 // The same counts in memory, which no code writes: read from here, they
 // are numbers the C compiler cannot see.
-var SHA256_ROT_MEM: ShaRot = ShaRot { e1: 6, e2: 11, e3: 25, a1: 2, a2: 13, a3: 22 };
+var bignum_detail::SHA256_ROT_MEM: ShaRot = ShaRot { e1: 6, e2: 11, e3: 25, a1: 2, a2: 13, a3: 22 };
 
 // Whether the compression functions should take their rotation counts from
 // memory rather than as constants. On arm64 a constant rotation that feeds
@@ -69,7 +69,7 @@ var SHA256_ROT_MEM: ShaRot = ShaRot { e1: 6, e2: 11, e3: 25, a1: 2, a2: 13, a3: 
 // math.mul_add rounds once, which it does on arm64 (and on x86-64 built for
 // AVX2), and not on baseline x86-64 or under MSVC or TinyCC. Clang folds the
 // test to a constant. Only the speed depends on the answer.
-fn sha_rot_counts() -> bool {
+fn bignum_detail::sha_rot_counts() -> bool {
     let x = 1.0 + 1.0 / 1073741824.0;                  // 1 + 2^-30
     return mul_add(x, x, -(1.0 + 2.0 / 1073741824.0)) != 0.0;
 }
@@ -82,7 +82,7 @@ fn sha_rot_counts() -> bool {
 // for the next round. The additions are grouped so that Sigma1(e), the
 // last value of the round to be ready, is added last on the way to the
 // new e.
-inline fn sha256_round(a: u32, b: u32, c: u32, d: u32&, e: u32, f: u32, g: u32, h: u32&, kw: u32,
+inline fn bignum_detail::sha256_round(a: u32, b: u32, c: u32, d: u32&, e: u32, f: u32, g: u32, h: u32&, kw: u32,
                        xab: u32&, xbc: u32, r: ShaRot) {
     let t = h + kw + (g ^ (e & (f ^ g)));
     let s1 = rotr(e, r.e1) ^ rotr(e, r.e2) ^ rotr(e, r.e3);
@@ -93,7 +93,7 @@ inline fn sha256_round(a: u32, b: u32, c: u32, d: u32&, e: u32, f: u32, g: u32, 
 
 // Eight rounds; x0 and x1 carry Maj's a ^ b from one round to the next
 // (x1 holds the last one on entry and on exit).
-inline fn sha256_8(a: u32&, b: u32&, c: u32&, d: u32&, e: u32&, f: u32&, g: u32&, h: u32&, x0: u32&, x1: u32&,
+inline fn bignum_detail::sha256_8(a: u32&, b: u32&, c: u32&, d: u32&, e: u32&, f: u32&, g: u32&, h: u32&, x0: u32&, x1: u32&,
                    r: ShaRot, k0: u32, k1: u32, k2: u32, k3: u32, k4: u32, k5: u32, k6: u32, k7: u32) {
     sha256_round(a, b, c, d, e, f, g, h, k0, x0, x1, r);
     sha256_round(h, a, b, c, d, e, f, g, k1, x1, x0, r);
@@ -105,17 +105,17 @@ inline fn sha256_8(a: u32&, b: u32&, c: u32&, d: u32&, e: u32&, f: u32&, g: u32&
     sha256_round(b, c, d, e, f, g, h, a, k7, x1, x0, r);
 }
 
-inline fn sha256_s0(x: u32) -> u32 { rotr(x, 7) ^ rotr(x, 18) ^ (x >> 3) }
-inline fn sha256_s1(x: u32) -> u32 { rotr(x, 17) ^ rotr(x, 19) ^ (x >> 10) }
+inline fn bignum_detail::sha256_s0(x: u32) -> u32 { rotr(x, 7) ^ rotr(x, 18) ^ (x >> 3) }
+inline fn bignum_detail::sha256_s1(x: u32) -> u32 { rotr(x, 17) ^ rotr(x, 19) ^ (x >> 10) }
 
 // W[t] = sigma1(W[t - 2]) + W[t - 7] + sigma0(W[t - 15]) + W[t - 16], in
 // a window of 16 words: w0 holds W[t - 16] and becomes W[t].
-inline fn sha256_sched(w0: u32&, w1: u32, w9: u32, w14: u32) {
+inline fn bignum_detail::sha256_sched(w0: u32&, w1: u32, w9: u32, w14: u32) {
     w0 += sha256_s0(w1) + w9 + sha256_s1(w14);
 }
 
 // Sixteen rounds on the window w0..w15 with the constants k[0..16].
-inline fn sha256_16(a: u32&, b: u32&, c: u32&, d: u32&, e: u32&, f: u32&, g: u32&, h: u32&, x0: u32&, x1: u32&,
+inline fn bignum_detail::sha256_16(a: u32&, b: u32&, c: u32&, d: u32&, e: u32&, f: u32&, g: u32&, h: u32&, x0: u32&, x1: u32&,
                     r: ShaRot, w0: u32, w1: u32, w2: u32, w3: u32, w4: u32, w5: u32, w6: u32, w7: u32,
                     w8: u32, w9: u32, w10: u32, w11: u32, w12: u32, w13: u32, w14: u32, w15: u32,
                     k: const u32[:]) {
@@ -129,7 +129,7 @@ inline fn sha256_16(a: u32&, b: u32&, c: u32&, d: u32&, e: u32&, f: u32&, g: u32
 // Blocks one at a time: the state and the message schedule in locals, the
 // schedule a window of 16 words computed as the rounds go, rounds 16 at a
 // time, the rotation counts r.
-inline fn sha256_blocks1(st: u32[8]&, data: const u8[:], r: ShaRot) {
+inline fn bignum_detail::sha256_blocks1(st: u32[8]&, data: const u8[:], r: ShaRot) {
     var h0 = st[0]; var h1 = st[1]; var h2 = st[2]; var h3 = st[3];
     var h4 = st[4]; var h5 = st[5]; var h6 = st[6]; var h7 = st[7];
     var at = 0;
@@ -171,7 +171,7 @@ inline fn sha256_blocks1(st: u32[8]&, data: const u8[:], r: ShaRot) {
 // many registers as that are needed with the schedule's window in them, and
 // the spills, and the schedule's shifts on the two ports that shift, held
 // the one-block loop to the speed of Rust's.
-fn sha256_blocks4(st: u32[8]&, data: const u8[:]) {
+fn bignum_detail::sha256_blocks4(st: u32[8]&, data: const u8[:]) {
     assert(data.len % 256 == 0);
     var wk: u32[256] = [0; 256];
     var h0 = st[0]; var h1 = st[1]; var h2 = st[2]; var h3 = st[3];
@@ -215,7 +215,7 @@ fn sha256_blocks4(st: u32[8]&, data: const u8[:]) {
 // number of them). The one place SHA-256's blocks are compressed: on the
 // CPU's SHA-256 instructions where it has them; else the whole batches of
 // eight on AVX2 where it has that, and the rest in software.
-fn sha256_blocks(st: u32[8]&, data: const u8[:]) {
+fn bignum_detail::sha256_blocks(st: u32[8]&, data: const u8[:]) {
     assert(data.len % 64 == 0);
     if sha256_blocks_hw(st, data) { return; }
     let rest = data[sha256_avx2(st, data)..];
@@ -229,7 +229,7 @@ fn sha256_blocks(st: u32[8]&, data: const u8[:]) {
 }
 
 // One block (the first 64 bytes of p).
-fn sha256_block(s: Sha256&, p: const u8[:]) { sha256_blocks(s.h, p[..64]); }
+fn bignum_detail::sha256_block(s: bignum::Sha256&, p: const u8[:]) { sha256_blocks(s.h, p[..64]); }
 
 // Bytes into the block buffer until it is full, then every whole block of
 // the input straight from the input, then the rest into the buffer.
@@ -243,12 +243,12 @@ fn sha256_update(s: Sha256&, data: const u8[:]) {
         i = n;
         if s.used < 64 { return; }
         let blk = s.buf;
-        sha256_blocks(s.h, blk);
+        bignum_detail::sha256_blocks(s.h, blk);
         s.used = 0;
     }
     let whole = (data.len - i) / 64 * 64;
     if whole > 0 {
-        sha256_blocks(s.h, data[i..i + whole]);
+        bignum_detail::sha256_blocks(s.h, data[i..i + whole]);
         i += whole;
     }
     for k in data.len - i { s.buf[k] = data[i + k]; }
@@ -257,7 +257,7 @@ fn sha256_update(s: Sha256&, data: const u8[:]) {
 
 // The buffered bytes, the 0x80, zeros and the bit length, in one or two
 // blocks compressed together.
-fn sha256_pad(s: Sha256&) {
+fn bignum_detail::sha256_pad(s: bignum::Sha256&) {
     var tail: u8[128] = [0; 128];
     for k in s.used { tail[k] = s.buf[k]; }
     tail[s.used] = 0x80;
@@ -270,9 +270,9 @@ fn sha256_pad(s: Sha256&) {
 }
 
 fn sha256_final(s: Sha256&) -> u8[32] {
-    sha256_pad(s);
+    bignum_detail::sha256_pad(s);
     var out: u8[32] = [0; 32];
-    for i in 8 { sha_st32be(out, 4 * i, s.h[i]); }
+    for i in 8 { bignum_detail::sha_st32be(out, 4 * i, s.h[i]); }
     return out;
 }
 
@@ -285,9 +285,9 @@ fn sha224_init() -> Sha256 {
 }
 
 fn sha224_final(s: Sha256&) -> u8[28] {
-    sha256_pad(s);
+    bignum_detail::sha256_pad(s);
     var out: u8[28] = [0; 28];
-    for i in 7 { sha_st32be(out, 4 * i, s.h[i]); }
+    for i in 7 { bignum_detail::sha_st32be(out, 4 * i, s.h[i]); }
     return out;
 }
 
@@ -305,15 +305,15 @@ fn sha256(data: const u8[:]) -> u8[32] {
 
 // out ^= MGF1-SHA-256(seed), over out's whole length: the mask generation
 // of OAEP and PSS.
-fn mgf1_xor(out: u8[:], seed: const u8[:]) {
+fn bignum_detail::mgf1_xor(out: u8[:], seed: const u8[:]) {
     var counter: u32 = 0;
     var off = 0;
     while off < out.len {
-        var s = sha256_init();
-        sha256_update(s, seed);
+        var s = bignum::sha256_init();
+        bignum::sha256_update(s, seed);
         let c: u8[4] = [(counter >> 24) as! u8, (counter >> 16) as! u8, (counter >> 8) as! u8, counter as! u8];
-        sha256_update(s, c);
-        let d = sha256_final(s);
+        bignum::sha256_update(s, c);
+        let d = bignum::sha256_final(s);
         let n = ::min(32, out.len - off);
         for k in n { out[off + k] ^= d[k]; }
         off += n;
@@ -324,12 +324,12 @@ fn mgf1_xor(out: u8[:], seed: const u8[:]) {
 // The CPU's SHA-256 instructions (cpu::sha256_blocks), where it has them:
 // sha256_blocks hands them its blocks first. Set sha256_soft_only to take the
 // software compression whatever the CPU has (tests).
-var sha256_soft_only = false;
+var bignum_detail::sha256_soft_only = false;
 
 // The blocks of p into st on the CPU's instructions (cpu::sha256_blocks,
 // named with :: so that bignum's own does not take the call), when it has
 // them; false, and nothing done, when it has not.
-fn sha256_blocks_hw(st: u32[8]&, p: const u8[:]) -> bool {
+fn bignum_detail::sha256_blocks_hw(st: u32[8]&, p: const u8[:]) -> bool {
     if !cpu::hardware_sha256() || sha256_soft_only { return false; }
     cpu::sha256_blocks(st, p);
     return true;
@@ -338,7 +338,7 @@ fn sha256_blocks_hw(st: u32[8]&, p: const u8[:]) -> bool {
 // The whole batches of eight blocks of p into st on AVX2
 // (cpu::sha256_blocks_avx2: x86-64 without the SHA instructions), and the
 // bytes done: 0 where the CPU has no AVX2, or with sha256_soft_only set.
-fn sha256_avx2(st: u32[8]&, p: const u8[:]) -> i64 {
+fn bignum_detail::sha256_avx2(st: u32[8]&, p: const u8[:]) -> i64 {
     if sha256_soft_only { return 0; }
     return cpu::sha256_blocks_avx2(st, p);
 }

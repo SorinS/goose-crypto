@@ -82,13 +82,13 @@ fn main() {
                 let sk4, pk4 = bignum::hpke_derive_key_pair(kem, ikm_s);
                 check("derive sender", sk4 == sk_s && pk4 == pk_s);
             }
-            let ss2, enc2, oke = bignum::hpke_encap(kem, pk_r, ikm_e, sk_s);
+            let ss2, enc2, oke = bignum_detail::hpke_encap(kem, pk_r, ikm_e, sk_s);
             check("encap", oke && ss2 == ss && enc2 == enc);
-            let ss3, okd = bignum::hpke_decap(kem, enc, sk_r, pk_s);
+            let ss3, okd = bignum_detail::hpke_decap(kem, enc, sk_r, pk_s);
             check("decap", okd && ss3 == ss);
             let enc4, t, okt = bignum::hpke_sender_with(kem, kdf, aead, pk_r, info, ikm_e, psk, psk_id, sk_s);
             check("sender", okt && enc4 == enc && t.key == unhex(w[17]) && t.nonce == unhex(w[18]) &&
-                  t.exporter == unhex(w[19]) && bignum::hpke_mode(kem, kdf, psk, psk_id, sk_s.len > 0) == mode);
+                  t.exporter == unhex(w[19]) && bignum_detail::hpke_mode(kem, kdf, psk, psk_id, sk_s.len > 0) == mode);
             let r, okr = bignum::hpke_recipient(kem, kdf, aead, sk_r, enc, info, psk, psk_id, pk_s);
             check("recipient", okr && r.key == t.key && r.nonce == t.nonce && r.exporter == t.exporter);
             tx = t;
@@ -162,9 +162,9 @@ fn main() {
         let f = kdfs[i % 5];
         let a = aeads[i % 3];
         let sk, pk = bignum::hpke_keygen(k);
-        check("sizes", sk.len == bignum::hpke_nsk(k) && pk.len == bignum::hpke_npk(k));
+        check("sizes", sk.len == bignum_detail::hpke_nsk(k) && pk.len == bignum::hpke_npk(k));
         let sealed, ok = bignum::hpke_seal_once(k, f, a, pk, "info", "a secret message");
-        check("seal once", ok && sealed.len == bignum::hpke_nenc(k) + 16 + 16);
+        check("seal once", ok && sealed.len == bignum_detail::hpke_nenc(k) + 16 + 16);
         let opened, oko = bignum::hpke_open_once(k, f, a, sk, "info", sealed);
         check("open once", oko && opened == "a secret message");
         let o2, oko2 = bignum::hpke_open_once(k, f, a, sk, "infp", sealed);
@@ -178,7 +178,7 @@ fn main() {
         let e1, c1, okm = bignum::hpke_sender(k, bignum::HPKE_HKDF_SHA256, a, pk, "", "psk-value-32-bytes-long-.......", "id");
         check("psk mode", okm);
         let e2, c2, oka = bignum::hpke_sender(k, bignum::HPKE_HKDF_SHA256, a, pk, "", "", "", sk2);
-        check("auth needs a DHKEM", oka == bignum::hpke_is_dh(k));
+        check("auth needs a DHKEM", oka == bignum_detail::hpke_is_dh(k));
         let e3, c3, oks = bignum::hpke_sender(k, bignum::HPKE_SHAKE256, a, pk, "", "psk", "id");
         check("SHAKE in base mode only", !oks);
         let e4, c4, okb = bignum::hpke_sender(k, f, a, pk[..pk.len - 1], "");

@@ -32,6 +32,7 @@ import bignum.x448;
 import bignum.mldsa;
 import bignum.slhdsa;
 import bignum.mlkem;
+import bignum.ffdh;
 import bignum.sha3;
 import bignum.ct;
 import bignum.dsa;
@@ -227,7 +228,7 @@ fn parse_mlkem_private(k: PrivateKey&, d: const u8[:], t: asn1::Tlv, n: i64) -> 
 fn dsa_private(k: PrivateKey&, p: const u8[:], q: const u8[:], g: const u8[:], x: const u8[:], y: const u8[:] = "") -> bool {
     let pub, okp = bignum::dsa_key_from(p, q, g, g);    // checks p, q and g first
     if !okp || x.len > q.len { return false; }
-    let gx = bignum::dsa_powmod(g, x, p);
+    let gx = bignum::ffdh_modexp(g, x, p);
     if y.len > 0 && bignum::cmp(bignum::from_bytes_be(gx), bignum::from_bytes_be(y)) != 0 { return false; }
     let dk, ok = bignum::dsa_key_from(p, q, g, gx, x);
     if !ok { return false; }

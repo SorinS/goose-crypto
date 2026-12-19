@@ -35,7 +35,7 @@ fn sbox32(xs: const u8[:], inverse: bool) -> u8[32] {
         let x: u32 = xs[i];
         for j in 8 { q[j] = q[j] | ((x >> j) & 1) << i; }
     }
-    if inverse { bignum::aes_inv_sbox(q); } else { bignum::aes_sbox(q); }
+    if inverse { bignum_detail::aes_inv_sbox(q); } else { bignum_detail::aes_sbox(q); }
     var out: u8[32] = [0; 32];
     for i in 32 {
         for j in 8 { out[i] = out[i] | (((q[j] >> i) & 1) << j) as! u8; }
@@ -94,7 +94,7 @@ fn vectors() {
 // then the bitsliced code.
 fn main() {
     for soft in [false, true] {
-        bignum::aes_soft_only = soft;
+        bignum_detail::aes_soft_only = soft;
         vectors();
     }
     var k = bignum::aes_init("0123456789abcdef0123456789abcdef");

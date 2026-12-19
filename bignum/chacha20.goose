@@ -15,15 +15,15 @@ import std;
 import bignum.ct;
 import bignum.cpu;
 
-fn rotl32(x: u32, n: u32) -> u32 { (x << n) | (x >> (32 - n)) }
+fn bignum_detail::rotl32(x: u32, n: u32) -> u32 { (x << n) | (x >> (32 - n)) }
 
-fn le32_at(p: const u8[:], i: i64) -> u32 {
+fn bignum_detail::le32_at(p: const u8[:], i: i64) -> u32 {
     let b0: u32 = p[i];
     b0 | (p[i + 1] as u32) << 8 | (p[i + 2] as u32) << 16 | (p[i + 3] as u32) << 24
 }
 
 // The twenty rounds on x, the state in locals for them.
-fn chacha_rounds(x: u32[16]&) {
+fn bignum_detail::chacha_rounds(x: u32[16]&) {
     var x0 = x[0]; var x1 = x[1]; var x2 = x[2]; var x3 = x[3];
     var x4 = x[4]; var x5 = x[5]; var x6 = x[6]; var x7 = x[7];
     var x8 = x[8]; var x9 = x[9]; var x10 = x[10]; var x11 = x[11];
@@ -41,13 +41,13 @@ fn chacha20_block(key: const u8[:], counter: u32, nonce: const u8[:]) -> u8[64] 
     assert(key.len == 32 && nonce.len == 12);
     var s: u32[16] = [0; 16];
     s[0] = 0x61707865; s[1] = 0x3320646e; s[2] = 0x79622d32; s[3] = 0x6b206574;
-    for i in 8 { s[4 + i] = le32_at(key, 4 * i); }
+    for i in 8 { s[4 + i] = bignum_detail::le32_at(key, 4 * i); }
     s[12] = counter;
-    for i in 3 { s[13 + i] = le32_at(nonce, 4 * i); }
+    for i in 3 { s[13 + i] = bignum_detail::le32_at(nonce, 4 * i); }
     var x = s;
-    chacha_rounds(x);
+    bignum_detail::chacha_rounds(x);
     var out: u8[64] = [0; 64];
-    for i in 8 { cc_st64(out, 8 * i, (x[2 * i] + s[2 * i]) | ((x[2 * i + 1] + s[2 * i + 1]) as u64) << 32); }
+    for i in 8 { bignum_detail::cc_st64(out, 8 * i, (x[2 * i] + s[2 * i]) | ((x[2 * i + 1] + s[2 * i + 1]) as u64) << 32); }
     return out;
 }
 
@@ -64,14 +64,14 @@ fn chacha20_fits(counter: u32, n: i64) -> bool {
 let CHACHA20_POLY1305_MAX: i64 = 274877906880;
 
 // A double round on one block's state, in locals.
-inline fn chacha_qr(a: u32&, b: u32&, c: u32&, d: u32&) {
+inline fn bignum_detail::chacha_qr(a: u32&, b: u32&, c: u32&, d: u32&) {
     a += b; d = rotl32(d ^ a, 16);
     c += d; b = rotl32(b ^ c, 12);
     a += b; d = rotl32(d ^ a, 8);
     c += d; b = rotl32(b ^ c, 7);
 }
 
-inline fn chacha_dround(x0: u32&, x1: u32&, x2: u32&, x3: u32&, x4: u32&, x5: u32&, x6: u32&, x7: u32&,
+inline fn bignum_detail::chacha_dround(x0: u32&, x1: u32&, x2: u32&, x3: u32&, x4: u32&, x5: u32&, x6: u32&, x7: u32&,
                         x8: u32&, x9: u32&, x10: u32&, x11: u32&, x12: u32&, x13: u32&, x14: u32&, x15: u32&) {
     chacha_qr(x0, x4, x8, x12); chacha_qr(x1, x5, x9, x13);
     chacha_qr(x2, x6, x10, x14); chacha_qr(x3, x7, x11, x15);
@@ -86,7 +86,7 @@ inline fn chacha_dround(x0: u32&, x1: u32&, x2: u32&, x3: u32&, x4: u32&, x5: u3
 // loop vectorizer turns into NEON: each u32 operation one add.4s, eor or
 // shift on the four blocks at once, and the results stored a vector at a
 // time.
-fn chacha20_blocks4(s: const u32[16]&, counter: u32, ks: u32[64]&) {
+fn bignum_detail::chacha20_blocks4(s: const u32[16]&, counter: u32, ks: u32[64]&) {
     // The inputs in locals first: read through s inside the loop, they
     // could alias ks, and clang would not vectorize.
     let s0 = s[0]; let s1 = s[1]; let s2 = s[2]; let s3 = s[3];
@@ -134,26 +134,26 @@ fn chacha20_xor(key: const u8[:], counter: u32, nonce: const u8[:], data: u8[:])
     assert(chacha20_fits(counter, data.len));
     var s: u32[16] = [0; 16];
     s[0] = 0x61707865; s[1] = 0x3320646e; s[2] = 0x79622d32; s[3] = 0x6b206574;
-    for i in 8 { s[4 + i] = le32_at(key, 4 * i); }
-    for i in 3 { s[13 + i] = le32_at(nonce, 4 * i); }
+    for i in 8 { s[4 + i] = bignum_detail::le32_at(key, 4 * i); }
+    for i in 3 { s[13 + i] = bignum_detail::le32_at(nonce, 4 * i); }
     var ks: u32[64] = [0; 64];
     let done = cpu::chacha20_blocks(key, counter, nonce, data);
     var ctr = counter + (done / 64) as! u32;
     var off = done;
     while data.len - off >= 256 {
-        chacha20_blocks4(s, ctr, ks);
+        bignum_detail::chacha20_blocks4(s, ctr, ks);
         let d = data[off..off + 256];
         for j in 4 {
             for w in 8 {
                 let i = 64 * j + 8 * w;
-                cc_st64(d, i, cc_ld64(d, i) ^ (ks[8 * w + j] | (ks[8 * w + 4 + j] as u64) << 32));
+                bignum_detail::cc_st64(d, i, bignum_detail::cc_ld64(d, i) ^ (ks[8 * w + j] | (ks[8 * w + 4 + j] as u64) << 32));
             }
         }
         off += 256;
         ctr += 4;
     }
     if off < data.len {
-        chacha20_blocks4(s, ctr, ks);
+        bignum_detail::chacha20_blocks4(s, ctr, ks);
         let d = data[off..];
         for i in d.len {
             let w = ks[4 * ((i % 64) / 4) + i / 64];
@@ -163,13 +163,13 @@ fn chacha20_xor(key: const u8[:], counter: u32, nonce: const u8[:], data: u8[:])
 }
 
 // The 8 bytes of p from i, little-endian, and back (one load or store).
-inline fn cc_ld64(p: const u8[:], i: i64) -> u64 {
+inline fn bignum_detail::cc_ld64(p: const u8[:], i: i64) -> u64 {
     let c = p[i..i + 8];
     c[0] | (c[1] as u64) << 8 | (c[2] as u64) << 16 | (c[3] as u64) << 24 |
         (c[4] as u64) << 32 | (c[5] as u64) << 40 | (c[6] as u64) << 48 | (c[7] as u64) << 56
 }
 
-inline fn cc_st64(p: u8[:], i: i64, x: u64) {
+inline fn bignum_detail::cc_st64(p: u8[:], i: i64, x: u64) {
     let c = p[i..i + 8];
     c[0] = x as! u8; c[1] = (x >> 8) as! u8; c[2] = (x >> 16) as! u8; c[3] = (x >> 24) as! u8;
     c[4] = (x >> 32) as! u8; c[5] = (x >> 40) as! u8; c[6] = (x >> 48) as! u8; c[7] = (x >> 56) as! u8;
@@ -181,31 +181,31 @@ inline fn cc_st64(p: u8[:], i: i64, x: u64) {
 // key.
 struct Poly1305 { r: u64[3], h: u64[3], s: u64[2], buf: u8[16], used: i64 }
 
-let POLY_M44: u64 = 0xfffffffffff;
-let POLY_M42: u64 = 0x3ffffffffff;
+let bignum_detail::POLY_M44: u64 = 0xfffffffffff;
+let bignum_detail::POLY_M42: u64 = 0x3ffffffffff;
 
 fn poly1305_init(key: const u8[:]) -> Poly1305 {
     assert(key.len == 32);
     var st = Poly1305 { r: [0; 3], h: [0; 3], s: [0; 2], buf: [0; 16], used: 0 };
     // r is clamped (RFC 8439 §2.5) as it is split into limbs.
-    let t0 = cc_ld64(key, 0);
-    let t1 = cc_ld64(key, 8);
+    let t0 = bignum_detail::cc_ld64(key, 0);
+    let t1 = bignum_detail::cc_ld64(key, 8);
     st.r[0] = t0 & 0xffc0fffffff;
     st.r[1] = ((t0 >> 44) | (t1 << 20)) & 0xfffffc0ffff;
     st.r[2] = (t1 >> 24) & 0x00ffffffc0f;
-    st.s[0] = cc_ld64(key, 16);
-    st.s[1] = cc_ld64(key, 24);
+    st.s[0] = bignum_detail::cc_ld64(key, 16);
+    st.s[1] = bignum_detail::cc_ld64(key, 24);
     return st;
 }
 
 // a + b as 128-bit numbers, each a (high, low) pair.
-inline fn poly_add128(ah: u64, al: u64, bh: u64, bl: u64) -> u64, u64 {
+inline fn bignum_detail::poly_add128(ah: u64, al: u64, bh: u64, bl: u64) -> u64, u64 {
     let l, c = cpu::add_carry(al, bl, 0);
     return ah + bh + c, l;
 }
 
 // The 128-bit h_i r_j sum of one limb of the product.
-inline fn poly_dot3(a0: u64, b0: u64, a1: u64, b1: u64, a2: u64, b2: u64) -> u64, u64 {
+inline fn bignum_detail::poly_dot3(a0: u64, b0: u64, a1: u64, b1: u64, a2: u64, b2: u64) -> u64, u64 {
     let h0, l0 = cpu::mul_wide(a0, b0);
     let h1, l1 = cpu::mul_wide(a1, b1);
     let h2, l2 = cpu::mul_wide(a2, b2);
@@ -217,7 +217,7 @@ inline fn poly_dot3(a0: u64, b0: u64, a1: u64, b1: u64, a2: u64, b2: u64) -> u64
 // m: the limbs stay in locals across the blocks. r's limbs times 5 * 4
 // fold the parts of the product past 2^130 back in (2^130 = 5 mod p, and
 // the limbs above 2^128 are 2 bits short of 44).
-fn poly1305_blocks(st: Poly1305&, m: const u8[:], hibit: u64) {
+fn bignum_detail::poly1305_blocks(st: bignum::Poly1305&, m: const u8[:], hibit: u64) {
     let r0 = st.r[0]; let r1 = st.r[1]; let r2 = st.r[2];
     let s1 = r1 * 20; let s2 = r2 * 20;
     var h0 = st.h[0]; var h1 = st.h[1]; var h2 = st.h[2];
@@ -258,11 +258,11 @@ fn poly1305_update(st: Poly1305&, data: const u8[:]) {
         i = n;
         if st.used < 16 { return; }
         let blk = st.buf;
-        poly1305_blocks(st, blk, 1 << 40);
+        bignum_detail::poly1305_blocks(st, blk, 1 << 40);
         st.used = 0;
     }
     let whole = (data.len - i) / 16 * 16;
-    poly1305_blocks(st, data[i..i + whole], 1 << 40);
+    bignum_detail::poly1305_blocks(st, data[i..i + whole], 1 << 40);
     i += whole;
     for k in data.len - i { st.buf[k] = data[i + k]; }
     st.used = data.len - i;
@@ -274,34 +274,34 @@ fn poly1305_final(st: Poly1305&) -> u8[16] {
         var last: u8[16] = [0; 16];
         for k in st.used { last[k] = st.buf[k]; }
         last[st.used] = 1;
-        poly1305_blocks(st, last, 0);
+        bignum_detail::poly1305_blocks(st, last, 0);
     }
     var h0 = st.h[0]; var h1 = st.h[1]; var h2 = st.h[2];
     // Carry all the way, twice round, so that h < 2^130.
-    var c = h1 >> 44; h1 &= POLY_M44;
-    h2 += c; c = h2 >> 42; h2 &= POLY_M42;
-    h0 += c * 5; c = h0 >> 44; h0 &= POLY_M44;
-    h1 += c; c = h1 >> 44; h1 &= POLY_M44;
-    h2 += c; c = h2 >> 42; h2 &= POLY_M42;
-    h0 += c * 5; c = h0 >> 44; h0 &= POLY_M44;
+    var c = h1 >> 44; h1 &= bignum_detail::POLY_M44;
+    h2 += c; c = h2 >> 42; h2 &= bignum_detail::POLY_M42;
+    h0 += c * 5; c = h0 >> 44; h0 &= bignum_detail::POLY_M44;
+    h1 += c; c = h1 >> 44; h1 &= bignum_detail::POLY_M44;
+    h2 += c; c = h2 >> 42; h2 &= bignum_detail::POLY_M42;
+    h0 += c * 5; c = h0 >> 44; h0 &= bignum_detail::POLY_M44;
     h1 += c;
     // g = h + 5 - 2^130; keep it when it did not go negative (h >= p).
-    var g0 = h0 + 5; c = g0 >> 44; g0 &= POLY_M44;
-    var g1 = h1 + c; c = g1 >> 44; g1 &= POLY_M44;
+    var g0 = h0 + 5; c = g0 >> 44; g0 &= bignum_detail::POLY_M44;
+    var g1 = h1 + c; c = g1 >> 44; g1 &= bignum_detail::POLY_M44;
     let g2 = h2 + c - (1 << 42);
     let keep_g = (g2 >> 63) - 1;
     h0 = (h0 & ~keep_g) | (g0 & keep_g);
     h1 = (h1 & ~keep_g) | (g1 & keep_g);
-    h2 = (h2 & ~keep_g) | (g2 & POLY_M42 & keep_g);
+    h2 = (h2 & ~keep_g) | (g2 & bignum_detail::POLY_M42 & keep_g);
     // h + s mod 2^128.
     let t0 = st.s[0];
     let t1 = st.s[1];
-    h0 += t0 & POLY_M44; c = h0 >> 44; h0 &= POLY_M44;
-    h1 += (((t0 >> 44) | (t1 << 20)) & POLY_M44) + c; c = h1 >> 44; h1 &= POLY_M44;
-    h2 += ((t1 >> 24) & POLY_M42) + c; h2 &= POLY_M42;
+    h0 += t0 & bignum_detail::POLY_M44; c = h0 >> 44; h0 &= bignum_detail::POLY_M44;
+    h1 += (((t0 >> 44) | (t1 << 20)) & bignum_detail::POLY_M44) + c; c = h1 >> 44; h1 &= bignum_detail::POLY_M44;
+    h2 += ((t1 >> 24) & bignum_detail::POLY_M42) + c; h2 &= bignum_detail::POLY_M42;
     var out: u8[16] = [0; 16];
-    cc_st64(out, 0, h0 | (h1 << 44));
-    cc_st64(out, 8, (h1 >> 20) | (h2 << 24));
+    bignum_detail::cc_st64(out, 0, h0 | (h1 << 44));
+    bignum_detail::cc_st64(out, 8, (h1 >> 20) | (h2 << 24));
     return out;
 }
 
@@ -312,20 +312,20 @@ fn poly1305(key: const u8[:], msg: const u8[:]) -> u8[16] {
     return poly1305_final(st);
 }
 
-fn aead_mac(otk: const u8[:], aad: const u8[:], ct: const u8[:]) -> u8[16] {
-    var st = poly1305_init(otk);
+fn bignum_detail::aead_mac(otk: const u8[:], aad: const u8[:], ct: const u8[:]) -> u8[16] {
+    var st = bignum::poly1305_init(otk);
     let zeros: u8[16] = [0; 16];
-    poly1305_update(st, aad);
-    poly1305_update(st, zeros[..(16 - aad.len % 16) % 16]);
-    poly1305_update(st, ct);
-    poly1305_update(st, zeros[..(16 - ct.len % 16) % 16]);
+    bignum::poly1305_update(st, aad);
+    bignum::poly1305_update(st, zeros[..(16 - aad.len % 16) % 16]);
+    bignum::poly1305_update(st, ct);
+    bignum::poly1305_update(st, zeros[..(16 - ct.len % 16) % 16]);
     var lens: u8[16] = [0; 16];
     for k in 8 {
         lens[k] = (aad.len >> (8 * k)) as! u8;
         lens[8 + k] = (ct.len >> (8 * k)) as! u8;
     }
-    poly1305_update(st, lens);
-    return poly1305_final(st);
+    bignum::poly1305_update(st, lens);
+    return bignum::poly1305_final(st);
 }
 
 // ChaCha20-Poly1305 (RFC 8439 §2.8): encrypts data in place, returns the
@@ -338,7 +338,7 @@ fn chacha20_poly1305_encrypt(key: const u8[:], nonce: const u8[:], aad: const u8
     if cpu::chacha20_poly1305(key, nonce, aad, data, tag, false) { return tag; }
     let otk = chacha20_block(key, 0, nonce);
     chacha20_xor(key, 1, nonce, data);
-    return aead_mac(otk[..32], aad, data);
+    return bignum_detail::aead_mac(otk[..32], aad, data);
 }
 
 // Checks the tag in constant time, then decrypts in place; false, with
@@ -362,7 +362,7 @@ fn chacha20_poly1305_decrypt(key: const u8[:], nonce: const u8[:], aad: const u8
         return true;
     }
     let otk = chacha20_block(key, 0, nonce);
-    let want = aead_mac(otk[..32], aad, data);
+    let want = bignum_detail::aead_mac(otk[..32], aad, data);
     if tag.len != 16 || ct_eq_bytes(want, tag) == 0 {
         for &x in data { x = 0; }
         return false;
@@ -400,9 +400,9 @@ fn hchacha20(key: const u8[:], nonce: const u8[:]) -> u8[32] {
     assert(key.len == 32 && nonce.len == 16);
     var x: u32[16] = [0; 16];
     x[0] = 0x61707865; x[1] = 0x3320646e; x[2] = 0x79622d32; x[3] = 0x6b206574;
-    for i in 8 { x[4 + i] = le32_at(key, 4 * i); }
-    for i in 4 { x[12 + i] = le32_at(nonce, 4 * i); }
-    chacha_rounds(x);
+    for i in 8 { x[4 + i] = bignum_detail::le32_at(key, 4 * i); }
+    for i in 4 { x[12 + i] = bignum_detail::le32_at(nonce, 4 * i); }
+    bignum_detail::chacha_rounds(x);
     var out: u8[32] = [0; 32];
     for i in 4 {
         for k in 4 {
@@ -414,9 +414,9 @@ fn hchacha20(key: const u8[:], nonce: const u8[:]) -> u8[32] {
 }
 
 // XChaCha20's subkey and 12-byte nonce for a 24-byte nonce.
-fn xchacha_keys(key: const u8[:], nonce: const u8[:]) -> u8[32], u8[12] {
+fn bignum_detail::xchacha_keys(key: const u8[:], nonce: const u8[:]) -> u8[32], u8[12] {
     assert(nonce.len == 24);
-    let sub = hchacha20(key, nonce[..16]);
+    let sub = bignum::hchacha20(key, nonce[..16]);
     var n12: u8[12] = [0; 12];
     for i in 8 { n12[4 + i] = nonce[16 + i]; }
     return sub, n12;
@@ -425,14 +425,14 @@ fn xchacha_keys(key: const u8[:], nonce: const u8[:]) -> u8[32], u8[12] {
 // XChaCha20: ChaCha20 with a 24-byte nonce, long enough to choose at
 // random.
 fn xchacha20_xor(key: const u8[:], counter: u32, nonce: const u8[:], data: u8[:]) {
-    let sub, n12 = xchacha_keys(key, nonce);
+    let sub, n12 = bignum_detail::xchacha_keys(key, nonce);
     chacha20_xor(sub, counter, n12, data);
 }
 
 // XChaCha20-Poly1305 (draft-irtf-cfrg-xchacha §2.3, Go's
 // chacha20poly1305.NewX): ChaCha20-Poly1305 under the HChaCha20 subkey.
 fn xchacha20_poly1305_encrypt(key: const u8[:], nonce: const u8[:], aad: const u8[:], data: u8[:]) -> u8[16] {
-    let sub, n12 = xchacha_keys(key, nonce);
+    let sub, n12 = bignum_detail::xchacha_keys(key, nonce);
     return chacha20_poly1305_encrypt(sub, n12, aad, data);
 }
 
@@ -442,19 +442,19 @@ fn xchacha20_poly1305_decrypt(key: const u8[:], nonce: const u8[:], aad: const u
         for &x in data { x = 0; }
         return false;
     }
-    let sub, n12 = xchacha_keys(key, nonce);
+    let sub, n12 = bignum_detail::xchacha_keys(key, nonce);
     return chacha20_poly1305_decrypt(sub, n12, aad, data, tag);
 }
 
 fn xchacha20_poly1305_seal(key: const u8[:], nonce: const u8[:], aad: const u8[:],
                            plaintext: const u8[:]) -> u8[>..] {
-    let sub, n12 = xchacha_keys(key, nonce);
+    let sub, n12 = bignum_detail::xchacha_keys(key, nonce);
     return chacha20_poly1305_seal(sub, n12, aad, plaintext);
 }
 
 fn xchacha20_poly1305_open(key: const u8[:], nonce: const u8[:], aad: const u8[:],
                            sealed: const u8[:]) -> u8[>..], bool {
     if key.len != 32 || nonce.len != 24 { var none: u8[>..] = []; return none, false; }
-    let sub, n12 = xchacha_keys(key, nonce);
+    let sub, n12 = bignum_detail::xchacha_keys(key, nonce);
     return chacha20_poly1305_open(sub, n12, aad, sealed);
 }

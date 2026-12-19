@@ -27,20 +27,20 @@ import bignum.x25519;
 import os;
 import bignum.cpu;
 
-struct EdPoint { x: Fe, y: Fe, z: Fe, t: Fe }
+struct EdPoint { x: bignum_detail::Fe, y: bignum_detail::Fe, z: bignum_detail::Fe, t: bignum_detail::Fe }
 
 // d = -121665/121666 and sqrt(-1), as field limbs (from
 // scripts/ed25519_table.py).
-let ED_D: Fe = Fe { v: [929955233495203, 466365720129213, 1662059464998953, 2033849074728123, 1442794654840575] };
-let ED_SQRTM1: Fe = Fe { v: [1718705420411056, 234908883556509, 2233514472574048, 2117202627021982, 765476049583133] };
+let bignum_detail::ED_D: Fe = Fe { v: [929955233495203, 466365720129213, 1662059464998953, 2033849074728123, 1442794654840575] };
+let bignum_detail::ED_SQRTM1: Fe = Fe { v: [1718705420411056, 234908883556509, 2233514472574048, 2117202627021982, 765476049583133] };
 
-let ED_D2: Fe = Fe { v: [1859910466990425, 932731440258426, 1072319116312658, 1815898335770999, 633789495995903] };
-let ED_BX: Fe = Fe { v: [1738742601995546, 1146398526822698, 2070867633025821, 562264141797630, 587772402128613] };
-let ED_BY: Fe = Fe { v: [1801439850948184, 1351079888211148, 450359962737049, 900719925474099, 1801439850948198] };
-let ED_BT: Fe = Fe { v: [1841354044333475, 16398895984059, 755974180946558, 900171276175154, 1821297809914039] };
+let bignum_detail::ED_D2: Fe = Fe { v: [1859910466990425, 932731440258426, 1072319116312658, 1815898335770999, 633789495995903] };
+let bignum_detail::ED_BX: Fe = Fe { v: [1738742601995546, 1146398526822698, 2070867633025821, 562264141797630, 587772402128613] };
+let bignum_detail::ED_BY: Fe = Fe { v: [1801439850948184, 1351079888211148, 450359962737049, 900719925474099, 1801439850948198] };
+let bignum_detail::ED_BT: Fe = Fe { v: [1841354044333475, 16398895984059, 755974180946558, 900171276175154, 1821297809914039] };
 
 // BEGIN ED_BTAB (scripts/ed25519_table.py)
-let ED_BTAB: u64[3840] = [
+let bignum_detail::ED_BTAB: u64[3840] = [
     1288382639258501, 245678601348599, 269427782077623, 1462984067271730, 137412439391563, 62697248952638, 204681361388450, 631292143396476, 338455783676468, 1213667448819585, 301289933810280, 1259582250014073, 1422107436869536, 796239922652654, 1953934009299142,
     1380971894829527, 790832306631236, 2067202295274102, 1995808275510000, 1566530869037010, 463307831301544, 432984605774163, 1610641361907204, 750899048855000, 1894842303421586, 748439484463711, 1033211726465151, 1396005112841647, 1611506220286469, 1972177495910992,
     1601611775252272, 1720807796594148, 1132070835939856, 1260455018889551, 2147779492816911, 316559037616741, 2177824224946892, 1459442586438991, 1461528397712656, 751590696113597, 1850748884277385, 1200145853858453, 1068094770532492, 672251375690438, 1586055907191707,
@@ -301,7 +301,7 @@ let ED_BTAB: u64[3840] = [
 // END ED_BTAB
 
 // BEGIN ED_BNAF (scripts/ed25519_table.py)
-let ED_BNAF: u64[960] = [
+let bignum_detail::ED_BNAF: u64[960] = [
     1288382639258501, 245678601348599, 269427782077623, 1462984067271730, 137412439391563, 62697248952638, 204681361388450, 631292143396476, 338455783676468, 1213667448819585, 301289933810280, 1259582250014073, 1422107436869536, 796239922652654, 1953934009299142,
     1601611775252272, 1720807796594148, 1132070835939856, 1260455018889551, 2147779492816911, 316559037616741, 2177824224946892, 1459442586438991, 1461528397712656, 751590696113597, 1850748884277385, 1200145853858453, 1068094770532492, 672251375690438, 1586055907191707,
     769950342298419, 132954430919746, 844085933195555, 974092374476333, 726076285546016, 425251763115706, 608463272472562, 442562545713235, 837766094556764, 374555092627893, 1086255230780037, 274979815921559, 1960002765731872, 929474102396301, 1190409889297339,
@@ -370,7 +370,7 @@ let ED_BNAF: u64[960] = [
 // END ED_BNAF
 
 // BEGIN ED_BNAF128 (scripts/ed25519_table.py)
-let ED_BNAF128: u64[960] = [
+let bignum_detail::ED_BNAF128: u64[960] = [
     849646212452002, 1410198775302919, 73767886183695, 1641663456615812, 762256272452411, 692017667358279, 723305578826727, 1638042139863265, 748219305990306, 334589200523901, 22893968530686, 2235758574399251, 1661465835630252, 925707319443452, 1203475116966621,
     673723351748086, 1979969272514923, 1175287312495508, 1187589090978666, 1881897672213940, 1917185587363432, 1098342571752737, 5935801044414, 2000527662351839, 1538640296181569, 2495540013192, 678856913479236, 224998292422872, 219635787698590, 1972465269000940,
     1860190562533102, 1936576191345085, 461100292705964, 1811043097042830, 957486749306835, 796664815624365, 1543160838872951, 1500897791837765, 1667315977988401, 599303877030711, 1151480509533204, 2136010406720455, 738796060240027, 319298003765044, 1150614464349587,
@@ -439,24 +439,24 @@ let ED_BNAF128: u64[960] = [
 // END ED_BNAF128
 
 // The group order L = 2^252 + 27742317777372353535851937790883648493.
-let ED_L: u32[8] = [0x5cf5d3ed, 0x5812631a, 0xa2f79cd6, 0x14def9de, 0, 0, 0, 0x10000000];
+let bignum_detail::ED_L: u32[8] = [0x5cf5d3ed, 0x5812631a, 0xa2f79cd6, 0x14def9de, 0, 0, 0, 0x10000000];
 
-fn fe_neg(f: Fe) -> Fe { fe_sub(fe_zero(), f) }
+fn bignum_detail::fe_neg(f: Fe) -> Fe { fe_sub(fe_zero(), f) }
 
 // mask ? f : g, with mask 0 or -1.
-fn fe_select(f: Fe, g: Fe, mask: i64) -> Fe {
+fn bignum_detail::fe_select(f: Fe, g: Fe, mask: i64) -> Fe {
     let m = mask as! u64;
     var r = g;
     for i in 5 { r.v[i] = g.v[i] ^ (m & (f.v[i] ^ g.v[i])); }
     return r;
 }
 
-fn fe_eq(f: Fe, g: Fe) -> bool { fe_to_bytes(f) == fe_to_bytes(g) }
+fn bignum_detail::fe_eq(f: Fe, g: Fe) -> bool { fe_to_bytes(f) == fe_to_bytes(g) }
 
-fn fe_is_odd(f: Fe) -> i64 { fe_to_bytes(f)[0] & 1 }
+fn bignum_detail::fe_is_odd(f: Fe) -> i64 { fe_to_bytes(f)[0] & 1 }
 
 // z^((p - 5) / 8) = z^(2^252 - 3), by the inversion chain's first steps.
-fn fe_pow22523(z: Fe) -> Fe {
+fn bignum_detail::fe_pow22523(z: Fe) -> Fe {
     let z2 = fe_sq(z);
     let z9 = fe_mul(z, fe_sqn(z2, 2));
     let z11 = fe_mul(z2, z9);
@@ -477,39 +477,39 @@ fn fe_pow22523(z: Fe) -> Fe {
 // differences of reduced values, which a multiplication accepts.
 
 // Projective (X : Y : Z), x = X/Z, y = Y/Z: a point about to be doubled.
-struct EdP2 { x: Fe, y: Fe, z: Fe }
+struct bignum_detail::EdP2 { x: Fe, y: Fe, z: Fe }
 
 // Completed ((X : Z), (Y : T)), x = X/Z, y = Y/T: an addition's or a
 // doubling's result before its last multiplications (ref10's ge_p1p1).
-struct EdP1P1 { x: Fe, y: Fe, z: Fe, t: Fe }
+struct bignum_detail::EdP1P1 { x: Fe, y: Fe, z: Fe, t: Fe }
 
 // A point as an addition takes it: Y + X, Y - X, Z, 2 d T.
-struct EdCached { yp: Fe, ym: Fe, z: Fe, t2d: Fe }
+struct bignum_detail::EdCached { yp: Fe, ym: Fe, z: Fe, t2d: Fe }
 
 // An affine point as a mixed addition takes it: y + x, y - x, 2 d x y.
-struct EdNiels { yp: Fe, ym: Fe, t2d: Fe }
+struct bignum_detail::EdNiels { yp: Fe, ym: Fe, t2d: Fe }
 
-fn ed_identity() -> EdPoint { EdPoint { x: fe_zero(), y: fe_one(), z: fe_one(), t: fe_zero() } }
+fn ed_identity() -> EdPoint { EdPoint { x: bignum_detail::fe_zero(), y: bignum_detail::fe_one(), z: bignum_detail::fe_one(), t: bignum_detail::fe_zero() } }
 
 // Completed to extended: 4M.
-inline fn ed_to_p3(r: const EdP1P1&) -> EdPoint {
-    return EdPoint { x: fe_mul(r.x, r.t), y: fe_mul(r.y, r.z), z: fe_mul(r.z, r.t), t: fe_mul(r.x, r.y) };
+inline fn bignum_detail::ed_to_p3(r: const EdP1P1&) -> bignum::EdPoint {
+    return bignum::EdPoint { x: fe_mul(r.x, r.t), y: fe_mul(r.y, r.z), z: fe_mul(r.z, r.t), t: fe_mul(r.x, r.y) };
 }
 
 // Completed to projective, for a doubling next: 3M.
-inline fn ed_to_p2(r: const EdP1P1&) -> EdP2 {
+inline fn bignum_detail::ed_to_p2(r: const EdP1P1&) -> EdP2 {
     return EdP2 { x: fe_mul(r.x, r.t), y: fe_mul(r.y, r.z), z: fe_mul(r.z, r.t) };
 }
 
-fn ed_p3_to_p2(p: const EdPoint&) -> EdP2 { EdP2 { x: p.x, y: p.y, z: p.z } }
+fn bignum_detail::ed_p3_to_p2(p: const bignum::EdPoint&) -> EdP2 { EdP2 { x: p.x, y: p.y, z: p.z } }
 
-fn ed_cached(p: const EdPoint&) -> EdCached {
+fn bignum_detail::ed_cached(p: const bignum::EdPoint&) -> EdCached {
     return EdCached { yp: fe_add(p.y, p.x), ym: fe_sub_lazy(p.y, p.x), z: p.z, t2d: fe_mul(p.t, ED_D2) };
 }
 
 // 2 p for a = -1 (EFD dbl-2008-hwcd, ref10's ge_p2_dbl): 4S, T not read.
 // x = 2XY / (Y^2 - X^2), y = (Y^2 + X^2) / (2 Z^2 - Y^2 + X^2).
-inline fn ed_dbl_p1p1(p: const EdP2&) -> EdP1P1 {
+inline fn bignum_detail::ed_dbl_p1p1(p: const EdP2&) -> EdP1P1 {
     let xx = fe_sq(p.x);
     let yy = fe_sq(p.y);
     let zz = fe_sq(p.z);
@@ -521,7 +521,7 @@ inline fn ed_dbl_p1p1(p: const EdP2&) -> EdP1P1 {
 
 // p + q and p - q (ref10's ge_add and ge_sub): 4M to completed
 // coordinates. -q swaps Y + X with Y - X and negates 2 d T.
-inline fn ed_add_p1p1(p: const EdPoint&, q: const EdCached&) -> EdP1P1 {
+inline fn bignum_detail::ed_add_p1p1(p: const bignum::EdPoint&, q: const EdCached&) -> EdP1P1 {
     let a = fe_mul(fe_add(p.y, p.x), q.yp);
     let b = fe_mul(fe_sub_lazy(p.y, p.x), q.ym);
     let c = fe_mul(p.t, q.t2d);
@@ -530,7 +530,7 @@ inline fn ed_add_p1p1(p: const EdPoint&, q: const EdCached&) -> EdP1P1 {
     return EdP1P1 { x: fe_sub_lazy(a, b), y: fe_add(a, b), z: fe_add(d, c), t: fe_sub_lazy(d, c) };
 }
 
-inline fn ed_sub_p1p1(p: const EdPoint&, q: const EdCached&) -> EdP1P1 {
+inline fn bignum_detail::ed_sub_p1p1(p: const bignum::EdPoint&, q: const EdCached&) -> EdP1P1 {
     let a = fe_mul(fe_add(p.y, p.x), q.ym);
     let b = fe_mul(fe_sub_lazy(p.y, p.x), q.yp);
     let c = fe_mul(p.t, q.t2d);
@@ -540,7 +540,7 @@ inline fn ed_sub_p1p1(p: const EdPoint&, q: const EdCached&) -> EdP1P1 {
 }
 
 // p + q and p - q for q affine (Z = 1), its products precomputed: 3M.
-inline fn ed_madd_p1p1(p: const EdPoint&, q: const EdNiels&) -> EdP1P1 {
+inline fn bignum_detail::ed_madd_p1p1(p: const bignum::EdPoint&, q: const EdNiels&) -> EdP1P1 {
     let a = fe_mul(fe_add(p.y, p.x), q.yp);
     let b = fe_mul(fe_sub_lazy(p.y, p.x), q.ym);
     let c = fe_mul(p.t, q.t2d);
@@ -548,7 +548,7 @@ inline fn ed_madd_p1p1(p: const EdPoint&, q: const EdNiels&) -> EdP1P1 {
     return EdP1P1 { x: fe_sub_lazy(a, b), y: fe_add(a, b), z: fe_add(d, c), t: fe_sub_lazy(d, c) };
 }
 
-inline fn ed_msub_p1p1(p: const EdPoint&, q: const EdNiels&) -> EdP1P1 {
+inline fn bignum_detail::ed_msub_p1p1(p: const bignum::EdPoint&, q: const EdNiels&) -> EdP1P1 {
     let a = fe_mul(fe_add(p.y, p.x), q.ym);
     let b = fe_mul(fe_sub_lazy(p.y, p.x), q.yp);
     let c = fe_mul(p.t, q.t2d);
@@ -558,27 +558,27 @@ inline fn ed_msub_p1p1(p: const EdPoint&, q: const EdNiels&) -> EdP1P1 {
 
 // p + q, complete: 9M.
 fn ed_add(p: const EdPoint&, q: const EdPoint&) -> EdPoint {
-    let qc = ed_cached(q);
-    let r = ed_add_p1p1(p, qc);
-    return ed_to_p3(r);
+    let qc = bignum_detail::ed_cached(q);
+    let r = bignum_detail::ed_add_p1p1(p, qc);
+    return bignum_detail::ed_to_p3(r);
 }
 
 // 2 p: 4M + 4S against the addition's 9M.
-fn ed_dbl(p: const EdPoint&) -> EdPoint {
+fn bignum_detail::ed_dbl(p: const bignum::EdPoint&) -> bignum::EdPoint {
     let p2 = ed_p3_to_p2(p);
     let r = ed_dbl_p1p1(p2);
     return ed_to_p3(r);
 }
 
 // p + q for q affine: 7M.
-fn ed_madd(p: const EdPoint&, q: const EdNiels&) -> EdPoint {
+fn bignum_detail::ed_madd(p: const bignum::EdPoint&, q: const EdNiels&) -> bignum::EdPoint {
     let r = ed_madd_p1p1(p, q);
     return ed_to_p3(r);
 }
 
 // The 64 digits of k in [-8, 8], sum e[i] 16^i = k, for k < 2^255 (a
 // clamped scalar, or one reduced mod L).
-fn ed_digits(k: const u8[:]) -> i64[64] {
+fn bignum_detail::ed_digits(k: const u8[:]) -> i64[64] {
     assert(k.len == 32 && k[31] < 128);
     var e: i64[64] = [0; 64];
     for i in 32 {
@@ -597,12 +597,12 @@ fn ed_digits(k: const u8[:]) -> i64[64] {
 
 // e 256^i B for a digit e in [-8, 8]: every entry of row i is read, and the
 // sign applied with masks.
-fn ed_base_select(i: i64, e: i64) -> EdNiels {
+fn bignum_detail::ed_base_select(i: i64, e: i64) -> EdNiels {
     var q = EdNiels { yp: fe_one(), ym: fe_one(), t2d: fe_zero() };
     let neg = e >> 63;
     let mag = (e ^ neg) - neg;
     for j in 8 {
-        let mask = 0 - (ct_eq_u32(mag as! u32, (j + 1) as! u32) as u64);
+        let mask = 0 - (bignum::ct_eq_u32(mag as! u32, (j + 1) as! u32) as u64);
         let o = 15 * (8 * i + j);
         for l in 5 {
             q.yp.v[l] = q.yp.v[l] ^ (mask & (q.yp.v[l] ^ ED_BTAB[o + l]));
@@ -620,32 +620,32 @@ fn ed_base_select(i: i64, e: i64) -> EdNiels {
 // the even digits'; digits 2i and 2i + 1 both use row i of the table. Of
 // the four doublings, the first three skip T (3M each, not 4M).
 fn ed_mul_base(k: const u8[:]) -> EdPoint {
-    let e = ed_digits(k);
+    let e = bignum_detail::ed_digits(k);
     var acc = ed_identity();
     for i in 32 {
-        let q = ed_base_select(i, e[2 * i + 1]);
-        let s = ed_madd_p1p1(acc, q);
-        acc = ed_to_p3(s);
+        let q = bignum_detail::ed_base_select(i, e[2 * i + 1]);
+        let s = bignum_detail::ed_madd_p1p1(acc, q);
+        acc = bignum_detail::ed_to_p3(s);
     }
-    var r = ed_p3_to_p2(acc);
+    var r = bignum_detail::ed_p3_to_p2(acc);
     for s in 3 {
-        let d = ed_dbl_p1p1(r);
-        r = ed_to_p2(d);
+        let d = bignum_detail::ed_dbl_p1p1(r);
+        r = bignum_detail::ed_to_p2(d);
     }
-    let d = ed_dbl_p1p1(r);
-    acc = ed_to_p3(d);
+    let d = bignum_detail::ed_dbl_p1p1(r);
+    acc = bignum_detail::ed_to_p3(d);
     for i in 32 {
-        let q = ed_base_select(i, e[2 * i]);
-        let s = ed_madd_p1p1(acc, q);
-        acc = ed_to_p3(s);
+        let q = bignum_detail::ed_base_select(i, e[2 * i]);
+        let s = bignum_detail::ed_madd_p1p1(acc, q);
+        acc = bignum_detail::ed_to_p3(s);
     }
     return acc;
 }
 
 // -p: (-X : Y : Z : -T).
-fn ed_neg(p: const EdPoint&) -> EdPoint { EdPoint { x: fe_neg(p.x), y: p.y, z: p.z, t: fe_neg(p.t) } }
+fn ed_neg(p: const EdPoint&) -> EdPoint { EdPoint { x: bignum_detail::fe_neg(p.x), y: p.y, z: p.z, t: bignum_detail::fe_neg(p.t) } }
 
-fn ed_cached_select(dst: EdCached&, src: const EdCached&, mask: i64) {
+fn bignum_detail::ed_cached_select(dst: EdCached&, src: const EdCached&, mask: i64) {
     dst.yp = fe_select(src.yp, dst.yp, mask);
     dst.ym = fe_select(src.ym, dst.ym, mask);
     dst.z = fe_select(src.z, dst.z, mask);
@@ -656,31 +656,31 @@ fn ed_cached_select(dst: EdCached&, src: const EdCached&, mask: i64) {
 // windows, a table of j p for j < 16 read by scanning.
 fn ed_mul(k: const u8[:], p: const EdPoint&) -> EdPoint {
     assert(k.len == 32);
-    let id = EdCached { yp: fe_one(), ym: fe_one(), z: fe_one(), t2d: fe_zero() };
-    var tab: EdCached[16] = [id; 16];
+    let id = bignum_detail::EdCached { yp: bignum_detail::fe_one(), ym: bignum_detail::fe_one(), z: bignum_detail::fe_one(), t2d: bignum_detail::fe_zero() };
+    var tab: bignum_detail::EdCached[16] = [id; 16];
     var pj = p;
-    tab[1] = ed_cached(p);
+    tab[1] = bignum_detail::ed_cached(p);
     for i in 2..16 {
-        let s = ed_add_p1p1(pj, tab[1]);
-        pj = ed_to_p3(s);
-        tab[i] = ed_cached(pj);
+        let s = bignum_detail::ed_add_p1p1(pj, tab[1]);
+        pj = bignum_detail::ed_to_p3(s);
+        tab[i] = bignum_detail::ed_cached(pj);
     }
     var acc = ed_identity();
     var w = 64;
     while w > 0 {
         w--;
-        var r = ed_p3_to_p2(acc);
+        var r = bignum_detail::ed_p3_to_p2(acc);
         for s in 3 {
-            let d = ed_dbl_p1p1(r);
-            r = ed_to_p2(d);
+            let d = bignum_detail::ed_dbl_p1p1(r);
+            r = bignum_detail::ed_to_p2(d);
         }
-        let d = ed_dbl_p1p1(r);
-        let dp = ed_to_p3(d);
+        let d = bignum_detail::ed_dbl_p1p1(r);
+        let dp = bignum_detail::ed_to_p3(d);
         let win: u32 = (k[w / 2] >> (4 * (w % 2))) & 15;
         var sel = id;
-        for j in 16 { ed_cached_select(sel, tab[j], 0 - (ct_eq_u32(win, j as! u32) as i64)); }
-        let sum = ed_add_p1p1(dp, sel);
-        acc = ed_to_p3(sum);
+        for j in 16 { bignum_detail::ed_cached_select(sel, tab[j], 0 - (ct_eq_u32(win, j as! u32) as i64)); }
+        let sum = bignum_detail::ed_add_p1p1(dp, sel);
+        acc = bignum_detail::ed_to_p3(sum);
     }
     return acc;
 }
@@ -689,7 +689,7 @@ fn ed_mul(k: const u8[:], p: const EdPoint&) -> EdPoint {
 // or odd, below 2^(w - 1) in magnitude, at most one nonzero in any w
 // consecutive, with sum naf[i] 2^i = k. k < 2^255 leaves no carry past
 // digit 255. (curve25519-dalek's Scalar::non_adjacent_form.)
-fn ed_naf_vartime(k: const u8[:], w: i64) -> i8[256] {
+fn bignum_detail::ed_naf_vartime(k: const u8[:], w: i64) -> i8[256] {
     assert(k.len == 32 && k[31] < 128 && w >= 2 && w <= 8);
     var x: u64[5] = [0; 5];
     for i in 32 { x[i / 8] = x[i / 8] | (k[i] as u64) << (8 * (i % 8)); }
@@ -720,7 +720,7 @@ fn ed_naf_vartime(k: const u8[:], w: i64) -> i8[256] {
 }
 
 // (2 j + 1) B from ED_BNAF.
-fn ed_bnaf(j: i64) -> EdNiels {
+fn bignum_detail::ed_bnaf(j: i64) -> EdNiels {
     let o = 15 * j;
     var q = EdNiels { yp: fe_zero(), ym: fe_zero(), t2d: fe_zero() };
     for l in 5 {
@@ -732,7 +732,7 @@ fn ed_bnaf(j: i64) -> EdNiels {
 }
 
 // p, 3 p, ..., 15 p, the odd multiples a width-5 NAF digit names.
-fn ed_odd_multiples(p: const EdPoint&) -> EdCached[8] {
+fn bignum_detail::ed_odd_multiples(p: const bignum::EdPoint&) -> EdCached[8] {
     var tab: EdCached[8] = [ed_cached(p); 8];
     let p2 = ed_dbl(p);
     for j in 1..8 {
@@ -749,12 +749,12 @@ fn ed_odd_multiples(p: const EdPoint&) -> EdCached[8] {
 // digit names. p's NAF has width 5, over ed_odd_multiples; B's width 8,
 // over ED_BNAF's B, 3 B, ..., 127 B: about 253 doublings, 42 additions and
 // 28 mixed ones. The doublings skip T unless an addition follows.
-fn ed_double_mul_tab_vartime(k: const u8[:], tab: const EdCached[8]&, s: const u8[:]) -> EdPoint {
+fn bignum_detail::ed_double_mul_tab_vartime(k: const u8[:], tab: const EdCached[8]&, s: const u8[:]) -> bignum::EdPoint {
     let kn = ed_naf_vartime(k, 5);
     let sn = ed_naf_vartime(s, 8);
     var i = 255;
     while i >= 0 && kn[i] == 0 && sn[i] == 0 { i--; }
-    if i < 0 { return ed_identity(); }
+    if i < 0 { return bignum::ed_identity(); }
     var r = EdP2 { x: fe_zero(), y: fe_one(), z: fe_one() };
     while true {
         var t = ed_dbl_p1p1(r);
@@ -780,19 +780,19 @@ fn ed_double_mul_tab_vartime(k: const u8[:], tab: const EdCached[8]&, s: const u
         r = ed_to_p2(t);
         i--;
     }
-    return ed_identity();
+    return bignum::ed_identity();
 }
 
-fn ed_double_mul_base_vartime(k: const u8[:], p: const EdPoint&, s: const u8[:]) -> EdPoint {
+fn bignum_detail::ed_double_mul_base_vartime(k: const u8[:], p: const bignum::EdPoint&, s: const u8[:]) -> bignum::EdPoint {
     let tab = ed_odd_multiples(p);
     return ed_double_mul_tab_vartime(k, tab, s);
 }
 
 fn ed_encode(p: const EdPoint&) -> u8[32] {
-    let zi = fe_invert(p.z);
-    let x = fe_mul(p.x, zi);
-    var s = fe_to_bytes(fe_mul(p.y, zi));
-    s[31] = s[31] | ((fe_is_odd(x) as! u8) << 7);
+    let zi = bignum_detail::fe_invert(p.z);
+    let x = bignum_detail::fe_mul(p.x, zi);
+    var s = bignum_detail::fe_to_bytes(bignum_detail::fe_mul(p.y, zi));
+    s[31] = s[31] | ((bignum_detail::fe_is_odd(x) as! u8) << 7);
     return s;
 }
 
@@ -804,53 +804,53 @@ fn ed_decode(s: const u8[:]) -> EdPoint, bool {
     for i in 32 { ys[i] = s[i]; }
     let xsign: i64 = s[31] >> 7;
     ys[31] = ys[31] & 127;
-    let y = fe_from_bytes(ys);
-    if fe_to_bytes(y) != ys { return p, false; }         // y >= p
-    let y2 = fe_sq(y);
-    let u = fe_sub(y2, fe_one());
-    let v = fe_add(fe_mul(ED_D, y2), fe_one());
-    let v3 = fe_mul(fe_sq(v), v);
-    let v7 = fe_mul(fe_sq(v3), v);
-    var x = fe_mul(fe_mul(u, v3), fe_pow22523(fe_mul(u, v7)));
-    let vx2 = fe_mul(v, fe_sq(x));
-    if !fe_eq(vx2, u) {
-        if !fe_eq(vx2, fe_neg(u)) { return p, false; }
-        x = fe_mul(x, ED_SQRTM1);
+    let y = bignum_detail::fe_from_bytes(ys);
+    if bignum_detail::fe_to_bytes(y) != ys { return p, false; }         // y >= p
+    let y2 = bignum_detail::fe_sq(y);
+    let u = bignum_detail::fe_sub(y2, bignum_detail::fe_one());
+    let v = bignum_detail::fe_add(bignum_detail::fe_mul(bignum_detail::ED_D, y2), bignum_detail::fe_one());
+    let v3 = bignum_detail::fe_mul(bignum_detail::fe_sq(v), v);
+    let v7 = bignum_detail::fe_mul(bignum_detail::fe_sq(v3), v);
+    var x = bignum_detail::fe_mul(bignum_detail::fe_mul(u, v3), bignum_detail::fe_pow22523(bignum_detail::fe_mul(u, v7)));
+    let vx2 = bignum_detail::fe_mul(v, bignum_detail::fe_sq(x));
+    if !bignum_detail::fe_eq(vx2, u) {
+        if !bignum_detail::fe_eq(vx2, bignum_detail::fe_neg(u)) { return p, false; }
+        x = bignum_detail::fe_mul(x, bignum_detail::ED_SQRTM1);
     }
     let zero: u8[32] = [0; 32];
-    if fe_to_bytes(x) == zero && xsign == 1 { return p, false; }
-    if fe_is_odd(x) != xsign { x = fe_neg(x); }
+    if bignum_detail::fe_to_bytes(x) == zero && xsign == 1 { return p, false; }
+    if bignum_detail::fe_is_odd(x) != xsign { x = bignum_detail::fe_neg(x); }
     p.x = x;
     p.y = y;
-    p.t = fe_mul(x, y);
+    p.t = bignum_detail::fe_mul(x, y);
     return p, true;
 }
 
-fn ed_base() -> EdPoint { EdPoint { x: ED_BX, y: ED_BY, z: fe_one(), t: ED_BT } }
+fn ed_base() -> EdPoint { EdPoint { x: bignum_detail::ED_BX, y: bignum_detail::ED_BY, z: bignum_detail::fe_one(), t: bignum_detail::ED_BT } }
 
 // Scalars mod L, on four 64-bit limbs, in constant time: Montgomery
 // multiplication with R = 2^256 (as bignum.mont's mont_mul64, with L's
 // constants fixed).
-let SC_L: u64[4] = [0x5812631a5cf5d3ed, 0x14def9dea2f79cd6, 0, 0x1000000000000000];
-let SC_M0I: u64 = 0xd2b51da312547e1b;                     // -1/L mod 2^64
-let SC_R: u64[4] = [0xd6ec31748d98951d, 0xc6ef5bf4737dcf70, 0xfffffffffffffffe, 0x0fffffffffffffff];
-let SC_R2: u64[4] = [0xa40611e3449c0f01, 0xd00e1ba768859347, 0xceec73d217f5be65, 0x0399411b7c309a3d];
+let bignum_detail::SC_L: u64[4] = [0x5812631a5cf5d3ed, 0x14def9dea2f79cd6, 0, 0x1000000000000000];
+let bignum_detail::SC_M0I: u64 = 0xd2b51da312547e1b;                     // -1/L mod 2^64
+let bignum_detail::SC_R: u64[4] = [0xd6ec31748d98951d, 0xc6ef5bf4737dcf70, 0xfffffffffffffffe, 0x0fffffffffffffff];
+let bignum_detail::SC_R2: u64[4] = [0xa40611e3449c0f01, 0xd00e1ba768859347, 0xceec73d217f5be65, 0x0399411b7c309a3d];
 
-fn sc_load(b: const u8[:]) -> u64[4] {
+fn bignum_detail::sc_load(b: const u8[:]) -> u64[4] {
     assert(b.len == 32);
     var r: u64[4] = [0; 4];
     for i in 32 { r[i / 8] = r[i / 8] | (b[i] as u64) << (8 * (i % 8)); }
     return r;
 }
 
-fn sc_store(a: const u64[4]&) -> u8[32] {
+fn bignum_detail::sc_store(a: const u64[4]&) -> u8[32] {
     var out: u8[32] = [0; 32];
     for i in 32 { out[i] = (a[i / 8] >> (8 * (i % 8))) as! u8; }
     return out;
 }
 
 // hi:r - L when that is not negative, else r, in the same time either way.
-fn sc_cond_sub(r: u64[4]&, hi: u64) {
+fn bignum_detail::sc_cond_sub(r: u64[4]&, hi: u64) {
     var d: u64[4] = [0; 4];
     var borrow: u64 = 0;
     for i in 4 {
@@ -865,7 +865,7 @@ fn sc_cond_sub(r: u64[4]&, hi: u64) {
 
 // a b / 2^256 mod L, for a b < 2^256 L (one factor below L, the other
 // below 2^256): the result is below 2 L before the final subtraction.
-fn sc_mont_mul(a: const u64[4]&, b: const u64[4]&) -> u64[4] {
+fn bignum_detail::sc_mont_mul(a: const u64[4]&, b: const u64[4]&) -> u64[4] {
     var t: u64[4] = [0; 4];
     var hi: u64 = 0;
     for i in 4 {
@@ -901,7 +901,7 @@ fn sc_mont_mul(a: const u64[4]&, b: const u64[4]&) -> u64[4] {
 }
 
 // (a + b) mod L for a, b < L.
-fn sc_add(a: const u64[4]&, b: const u64[4]&) -> u64[4] {
+fn bignum_detail::sc_add(a: const u64[4]&, b: const u64[4]&) -> u64[4] {
     var r: u64[4] = [0; 4];
     var c: u64 = 0;
     for i in 4 {
@@ -919,15 +919,15 @@ fn ed_reduce(x: const u8[:]) -> u8[32] {
     assert(x.len <= 64);
     var w: u8[64] = [0; 64];
     for i in x.len { w[i] = x[i]; }
-    let wl = sc_load(w[..32]);
-    let wh = sc_load(w[32..]);
-    let lo = sc_mont_mul(wl, SC_R);
-    let hi = sc_mont_mul(wh, SC_R2);
-    let r = sc_add(lo, hi);
-    return sc_store(r);
+    let wl = bignum_detail::sc_load(w[..32]);
+    let wh = bignum_detail::sc_load(w[32..]);
+    let lo = bignum_detail::sc_mont_mul(wl, bignum_detail::SC_R);
+    let hi = bignum_detail::sc_mont_mul(wh, bignum_detail::SC_R2);
+    let r = bignum_detail::sc_add(lo, hi);
+    return bignum_detail::sc_store(r);
 }
 
-fn le_limbs(b: const u8[:]) -> u32[8] {
+fn bignum_detail::le_limbs(b: const u8[:]) -> u32[8] {
     var r: u32[8] = [0; 8];
     for i in 32 { r[i / 4] = r[i / 4] | (b[i] as u32) << (8 * (i % 4)); }
     return r;
@@ -935,7 +935,7 @@ fn le_limbs(b: const u8[:]) -> u32[8] {
 
 // (r + k a) mod L for r, k, a < L, as 32 little-endian bytes: k a / R,
 // then times R^2 / R.
-fn ed_muladd(r: const u8[:], k: const u8[:], a: const u8[:]) -> u8[32] {
+fn bignum_detail::ed_muladd(r: const u8[:], k: const u8[:], a: const u8[:]) -> u8[32] {
     let kl = sc_load(k);
     let al = sc_load(a);
     let rl = sc_load(r);
@@ -946,9 +946,9 @@ fn ed_muladd(r: const u8[:], k: const u8[:], a: const u8[:]) -> u8[32] {
 }
 
 // The secret scalar (clamped) and the nonce prefix of a 32-byte seed.
-fn ed_expand(seed: const u8[:]) -> u8[32], u8[32] {
+fn bignum_detail::ed_expand(seed: const u8[:]) -> u8[32], u8[32] {
     assert(seed.len == 32);
-    let h = sha512(seed);
+    let h = bignum::sha512(seed);
     var a: u8[32] = [0; 32];
     var prefix: u8[32] = [0; 32];
     for i in 32 { a[i] = h[i]; prefix[i] = h[32 + i]; }
@@ -959,7 +959,7 @@ fn ed_expand(seed: const u8[:]) -> u8[32], u8[32] {
 
 // The public key of a 32-byte private key (the seed).
 fn ed25519_public(seed: const u8[:]) -> u8[32] {
-    let a, prefix = ed_expand(seed);
+    let a, prefix = bignum_detail::ed_expand(seed);
     let pa = ed_mul_base(a);
     return ed_encode(pa);
 }
@@ -972,7 +972,7 @@ fn ed25519_public(seed: const u8[:]) -> u8[32] {
 struct Ed25519Key { a: u8[32], prefix: u8[32], pk: u8[32] }
 
 fn ed25519_key(seed: const u8[:]) -> Ed25519Key {
-    let a, prefix = ed_expand(seed);
+    let a, prefix = bignum_detail::ed_expand(seed);
     let pa = ed_mul_base(a);
     return Ed25519Key { a: a, prefix: prefix, pk: ed_encode(pa) };
 }
@@ -986,17 +986,17 @@ fn ed25519_keypair() -> u8[32], u8[32] {
 
 // SHA-512(d || a || b || c) mod L; d is RFC 8032's dom2 prefix, or empty
 // for plain Ed25519.
-fn ed_hram(d: const u8[:], a: const u8[:], b: const u8[:], c: const u8[:]) -> u8[32] {
-    var s = sha512_init();
-    sha512_update(s, d);
-    sha512_update(s, a);
-    sha512_update(s, b);
-    sha512_update(s, c);
-    return ed_reduce(sha512_final(s));
+fn bignum_detail::ed_hram(d: const u8[:], a: const u8[:], b: const u8[:], c: const u8[:]) -> u8[32] {
+    var s = bignum::sha512_init();
+    bignum::sha512_update(s, d);
+    bignum::sha512_update(s, a);
+    bignum::sha512_update(s, b);
+    bignum::sha512_update(s, c);
+    return bignum::ed_reduce(bignum::sha512_final(s));
 }
 
 // dom2(phflag, context) of RFC 8032 §5.1.
-fn ed_dom2(ph: bool, ctx: const u8[:]) -> u8[>..] {
+fn bignum_detail::ed_dom2(ph: bool, ctx: const u8[:]) -> u8[>..] {
     assert(ctx.len <= 255);
     var d: u8[>..] = [];
     d.append("SigEd25519 no Ed25519 collisions");
@@ -1006,34 +1006,34 @@ fn ed_dom2(ph: bool, ctx: const u8[:]) -> u8[>..] {
     return d;
 }
 
-fn ed_sign_key_dom(key: const Ed25519Key&, dom: const u8[:], msg: const u8[:]) -> u8[64] {
+fn bignum_detail::ed_sign_key_dom(key: const bignum::Ed25519Key&, dom: const u8[:], msg: const u8[:]) -> u8[64] {
     let r = ed_hram(dom, key.prefix, msg, "");
-    let pr = ed_mul_base(r);
-    let rs = ed_encode(pr);
+    let pr = bignum::ed_mul_base(r);
+    let rs = bignum::ed_encode(pr);
     let k = ed_hram(dom, rs, key.pk, msg);
-    let s = ed_muladd(r, k, ed_reduce(key.a));
+    let s = ed_muladd(r, k, bignum::ed_reduce(key.a));
     var sig: u8[64] = [0; 64];
     for i in 32 { sig[i] = rs[i]; sig[32 + i] = s[i]; }
     return sig;
 }
 
-fn ed_sign_dom(seed: const u8[:], dom: const u8[:], msg: const u8[:]) -> u8[64] {
-    let key = ed25519_key(seed);
+fn bignum_detail::ed_sign_dom(seed: const u8[:], dom: const u8[:], msg: const u8[:]) -> u8[64] {
+    let key = bignum::ed25519_key(seed);
     return ed_sign_key_dom(key, dom, msg);
 }
 
 // The 64-byte signature R || S of msg. Deterministic.
-fn ed25519_sign(seed: const u8[:], msg: const u8[:]) -> u8[64] { ed_sign_dom(seed, "", msg) }
+fn ed25519_sign(seed: const u8[:], msg: const u8[:]) -> u8[64] { bignum_detail::ed_sign_dom(seed, "", msg) }
 
 // The same signature from a key made by ed25519_key: half the work.
-fn ed25519_sign_key(key: const Ed25519Key&, msg: const u8[:]) -> u8[64] { ed_sign_key_dom(key, "", msg) }
+fn ed25519_sign_key(key: const Ed25519Key&, msg: const u8[:]) -> u8[64] { bignum_detail::ed_sign_key_dom(key, "", msg) }
 
 // Ed25519ctx: a signature bound to a context of 1 to 255 bytes, which
 // verifies under that context only.
 fn ed25519_sign_ctx(seed: const u8[:], msg: const u8[:], ctx: const u8[:]) -> u8[64] {
     assert(ctx.len >= 1);
-    let d = ed_dom2(false, ctx);
-    return ed_sign_dom(seed, d, msg);
+    let d = bignum_detail::ed_dom2(false, ctx);
+    return bignum_detail::ed_sign_dom(seed, d, msg);
 }
 
 // Ed25519ph: a signature of the message's SHA-512 digest (64 bytes, as
@@ -1041,8 +1041,8 @@ fn ed25519_sign_ctx(seed: const u8[:], msg: const u8[:], ctx: const u8[:]) -> u8
 // 255 bytes.
 fn ed25519_sign_ph(seed: const u8[:], digest: const u8[:], ctx: const u8[:] = "") -> u8[64] {
     assert(digest.len == 64);
-    let d = ed_dom2(true, ctx);
-    return ed_sign_dom(seed, d, digest);
+    let d = bignum_detail::ed_dom2(true, ctx);
+    return bignum_detail::ed_sign_dom(seed, d, digest);
 }
 
 // Half-size scalars for verification (Pornin, "Optimized lattice basis
@@ -1063,7 +1063,7 @@ fn ed25519_sign_ph(seed: const u8[:], digest: const u8[:], ctx: const u8[:] = ""
 // public values.
 
 // The bit length of x as a signed integer: of x for x >= 0, of ~x below.
-fn lr_len(x: const u64[8]&, n: i64) -> i64 {
+fn bignum_detail::lr_len(x: const u64[8]&, n: i64) -> i64 {
     let m = 0 - (x[7] >> 63);
     var i = n;
     while i > 0 {
@@ -1078,7 +1078,7 @@ fn lr_len(x: const u64[8]&, n: i64) -> i64 {
 // are sign words of numbers below 2^(64 n - 1) in magnitude, and are
 // copied from limb n - 1 rather than computed. Limbs below s / 64 do not
 // change (a subtraction adds ~0 and a carry of 1 there, which passes up).
-inline fn lr_add_shl(x: u64[8]&, y: const u64[8]&, s: i64, sub: bool, n: i64) {
+inline fn bignum_detail::lr_add_shl(x: u64[8]&, y: const u64[8]&, s: i64, sub: bool, n: i64) {
     let ws = s / 64;
     let bs = s % 64;
     var c: u64 = if sub { 1 } else { 0 };
@@ -1097,7 +1097,7 @@ inline fn lr_add_shl(x: u64[8]&, y: const u64[8]&, s: i64, sub: bool, n: i64) {
 }
 
 // (x0, x1) += or -= (y0, y1) 2^s, mod 2^128.
-fn lr_coord(x: u64[2]&, y: const u64[2]&, s: i64, sub: bool) {
+fn bignum_detail::lr_coord(x: u64[2]&, y: const u64[2]&, s: i64, sub: bool) {
     var w0: u64 = 0;
     var w1: u64 = 0;
     if s < 64 {
@@ -1121,7 +1121,7 @@ fn lr_coord(x: u64[2]&, y: const u64[2]&, s: i64, sub: bool) {
 }
 
 // a b for a, b < 2^256.
-fn lr_mul(a: const u64[4]&, b: const u64[4]&) -> u64[8] {
+fn bignum_detail::lr_mul(a: const u64[4]&, b: const u64[4]&) -> u64[8] {
     var r: u64[8] = [0; 8];
     for i in 4 {
         var c: u64 = 0;
@@ -1140,7 +1140,7 @@ fn lr_mul(a: const u64[4]&, b: const u64[4]&) -> u64[8] {
 // (c0, c1) as above, each mod 2^128 (to be read as signed), for k < L;
 // false if the reduction did not finish, which a caller treats by
 // verifying the full-size equation instead.
-fn ed_halves_vartime(k: const u8[:]) -> u64[2], u64[2], bool {
+fn bignum_detail::ed_halves_vartime(k: const u8[:]) -> u64[2], u64[2], bool {
     let kl = sc_load(k);
     var u0: u64[2] = [SC_L[0], SC_L[1]];
     var u1: u64[2] = [0, 0];
@@ -1178,7 +1178,7 @@ fn ed_halves_vartime(k: const u8[:]) -> u64[2], u64[2], bool {
 }
 
 // x < y for nonnegative x, y.
-fn lr_less(x: const u64[8]&, y: const u64[8]&) -> bool {
+fn bignum_detail::lr_less(x: const u64[8]&, y: const u64[8]&) -> bool {
     var i = 8;
     while i > 0 {
         i--;
@@ -1189,7 +1189,7 @@ fn lr_less(x: const u64[8]&, y: const u64[8]&) -> bool {
 
 // |c| and whether c < 0, for c mod 2^128 read as signed, as a 32-byte
 // scalar for ed_naf_vartime.
-fn lr_abs(c: const u64[2]&) -> u8[32], bool {
+fn bignum_detail::lr_abs(c: const u64[2]&) -> u8[32], bool {
     let neg = (c[1] >> 63) != 0;
     var a = c;
     if neg {
@@ -1204,7 +1204,7 @@ fn lr_abs(c: const u64[2]&) -> u8[32], bool {
 }
 
 // (2 j + 1) 2^128 B from ED_BNAF128.
-fn ed_bnaf128(j: i64) -> EdNiels {
+fn bignum_detail::ed_bnaf128(j: i64) -> EdNiels {
     let o = 15 * j;
     var q = EdNiels { yp: fe_zero(), ym: fe_zero(), t2d: fe_zero() };
     for l in 5 {
@@ -1219,7 +1219,7 @@ fn ed_bnaf128(j: i64) -> EdNiels {
 // odd multiples of -A and -R: Straus's method over four NAFs of 128 bits
 // (c0 and c1 of width 5, the two halves of c1 s mod L of width 8 over B
 // and 2^128 B). false also when the reduction did not finish (ok).
-fn ed_check_halves_vartime(k: const u8[:], neg_a: const EdCached[8]&, neg_r: const EdCached[8]&,
+fn bignum_detail::ed_check_halves_vartime(k: const u8[:], neg_a: const EdCached[8]&, neg_r: const EdCached[8]&,
                            s: const u8[:]) -> bool, bool {
     let c0, c1, ok = ed_halves_vartime(k);
     if !ok { return false, false; }
@@ -1307,7 +1307,7 @@ fn ed_check_halves_vartime(k: const u8[:], neg_a: const EdCached[8]&, neg_r: con
 
 // a b mod L, or -a b mod L when neg, for a, b < L, on public values: a b
 // / R times R^2 / R.
-fn sc_mul_vartime(a: const u64[4]&, b: const u64[4]&, neg: bool) -> u64[4] {
+fn bignum_detail::sc_mul_vartime(a: const u64[4]&, b: const u64[4]&, neg: bool) -> u64[4] {
     let m = sc_mont_mul(a, b);
     let p = sc_mont_mul(m, SC_R2);
     if !neg { return p; }
@@ -1316,7 +1316,7 @@ fn sc_mul_vartime(a: const u64[4]&, b: const u64[4]&, neg: bool) -> u64[4] {
 }
 
 // (a - b) mod L for a, b < L, on public values.
-fn sc_sub_vartime(a: const u64[4]&, b: const u64[4]&) -> u64[4] {
+fn bignum_detail::sc_sub_vartime(a: const u64[4]&, b: const u64[4]&) -> u64[4] {
     var r: u64[4] = [0; 4];
     var c: u64 = 0;
     for i in 4 {
@@ -1339,11 +1339,11 @@ fn sc_sub_vartime(a: const u64[4]&, b: const u64[4]&) -> u64[4] {
 // Go's ed25519.PublicKey is decoded per call but Rust's VerifyingKey is
 // not): the encoding, and the odd multiples of -A that verification adds.
 // ok is false for an encoding ed_decode refuses; nothing verifies then.
-struct Ed25519PublicKey { pk: u8[32], neg_a: EdCached[8], ok: bool, small_order: bool }
+struct Ed25519PublicKey { pk: u8[32], neg_a: bignum_detail::EdCached[8], ok: bool, small_order: bool }
 
 // Whether [8] p is the identity: p is one of the eight points of small
 // order, whose multiples never reach beyond them.
-fn ed_small_order(p: const EdPoint&) -> bool {
+fn bignum_detail::ed_small_order(p: const bignum::EdPoint&) -> bool {
     let p2 = ed_dbl(p);
     let p4 = ed_dbl(p2);
     let p8 = ed_dbl(p4);
@@ -1352,15 +1352,15 @@ fn ed_small_order(p: const EdPoint&) -> bool {
 }
 
 fn ed25519_public_key(pk: const u8[:]) -> Ed25519PublicKey {
-    let id = EdCached { yp: fe_one(), ym: fe_one(), z: fe_one(), t2d: fe_zero() };
+    let id = bignum_detail::EdCached { yp: bignum_detail::fe_one(), ym: bignum_detail::fe_one(), z: bignum_detail::fe_one(), t2d: bignum_detail::fe_zero() };
     var key = Ed25519PublicKey { pk: [0; 32], neg_a: [id; 8], ok: false, small_order: false };
     if pk.len != 32 { return key; }
     let a, ok = ed_decode(pk);
     if !ok { return key; }
     for i in 32 { key.pk[i] = pk[i]; }
     let na = ed_neg(a);
-    key.neg_a = ed_odd_multiples(na);
-    key.small_order = ed_small_order(a);
+    key.neg_a = bignum_detail::ed_odd_multiples(na);
+    key.small_order = bignum_detail::ed_small_order(a);
     key.ok = true;
     return key;
 }
@@ -1368,7 +1368,7 @@ fn ed25519_public_key(pk: const u8[:]) -> Ed25519PublicKey {
 // [8](S B - k A - R) == O with full-size k and S, given the odd multiples
 // of -A: the definition, which ed_check_halves_vartime replaces, kept for
 // a reduction that does not finish (none seen).
-fn ed_check_full_vartime(k: const u8[:], neg_a: const EdCached[8]&, r: const EdPoint&, s: const u8[:]) -> bool {
+fn bignum_detail::ed_check_full_vartime(k: const u8[:], neg_a: const EdCached[8]&, r: const bignum::EdPoint&, s: const u8[:]) -> bool {
     let q = ed_double_mul_tab_vartime(k, neg_a, s);
     let rc = ed_cached(r);
     let d = ed_sub_p1p1(q, rc);
@@ -1385,14 +1385,14 @@ fn ed_check_full_vartime(k: const u8[:], neg_a: const EdCached[8]&, r: const EdP
 
 // [8][S]B == [8]R + [8][k]A, with A and R decoded strictly and S < L. All
 // of it is public: the key, the signature, the message and k = H(R, A, M).
-fn ed_verify_key_dom(key: const Ed25519PublicKey&, dom: const u8[:], msg: const u8[:], sig: const u8[:]) -> bool {
+fn bignum_detail::ed_verify_key_dom(key: const bignum::Ed25519PublicKey&, dom: const u8[:], msg: const u8[:], sig: const u8[:]) -> bool {
     if !key.ok || sig.len != 64 { return false; }
-    let r, okr = ed_decode(sig[..32]);
+    let r, okr = bignum::ed_decode(sig[..32]);
     if !okr { return false; }
     let s = le_limbs(sig[32..]);
-    if ct_lt(s, ED_L) == 0 { return false; }
+    if bignum::ct_lt(s, ED_L) == 0 { return false; }
     let k = ed_hram(dom, sig[..32], key.pk, msg);
-    let nr = ed_neg(r);
+    let nr = bignum::ed_neg(r);
     let neg_r = ed_odd_multiples(nr);
     let res, done = ed_check_halves_vartime(k, key.neg_a, neg_r, sig[32..]);
     if done { return res; }
@@ -1403,30 +1403,30 @@ fn ed_verify_key_dom(key: const Ed25519PublicKey&, dom: const u8[:], msg: const 
 // of small order, S < L, and [S]B - [k]A == R itself (cofactorless). It
 // refuses what the cofactored check lets through for small-order keys and
 // R, such as any message under a small-order A with S = 0.
-fn ed_verify_strict_key_dom(key: const Ed25519PublicKey&, dom: const u8[:], msg: const u8[:], sig: const u8[:]) -> bool {
+fn bignum_detail::ed_verify_strict_key_dom(key: const bignum::Ed25519PublicKey&, dom: const u8[:], msg: const u8[:], sig: const u8[:]) -> bool {
     if !key.ok || key.small_order || sig.len != 64 { return false; }
-    let r, okr = ed_decode(sig[..32]);
+    let r, okr = bignum::ed_decode(sig[..32]);
     if !okr || ed_small_order(r) { return false; }
     let s = le_limbs(sig[32..]);
-    if ct_lt(s, ED_L) == 0 { return false; }
+    if bignum::ct_lt(s, ED_L) == 0 { return false; }
     let k = ed_hram(dom, sig[..32], key.pk, msg);
     let q = ed_double_mul_tab_vartime(k, key.neg_a, sig[32..]);
-    return ed_encode(q)[..] == sig[..32];
+    return bignum::ed_encode(q)[..] == sig[..32];
 }
 
-fn ed_verify_dom(pk: const u8[:], dom: const u8[:], msg: const u8[:], sig: const u8[:]) -> bool {
-    let key = ed25519_public_key(pk);
+fn bignum_detail::ed_verify_dom(pk: const u8[:], dom: const u8[:], msg: const u8[:], sig: const u8[:]) -> bool {
+    let key = bignum::ed25519_public_key(pk);
     return ed_verify_key_dom(key, dom, msg, sig);
 }
 
 fn ed25519_verify(pk: const u8[:], msg: const u8[:], sig: const u8[:]) -> bool {
-    ed_verify_dom(pk, "", msg, sig)
+    bignum_detail::ed_verify_dom(pk, "", msg, sig)
 }
 
 // The same check under a key made by ed25519_public_key: A is not decoded
 // again.
 fn ed25519_verify_key(key: const Ed25519PublicKey&, msg: const u8[:], sig: const u8[:]) -> bool {
-    ed_verify_key_dom(key, "", msg, sig)
+    bignum_detail::ed_verify_key_dom(key, "", msg, sig)
 }
 
 // RFC 8032's cofactored check, which ed25519_verify is, accepts what
@@ -1435,21 +1435,21 @@ fn ed25519_verify_key(key: const Ed25519PublicKey&, msg: const u8[:], sig: const
 // verify anything.
 fn ed25519_verify_strict(pk: const u8[:], msg: const u8[:], sig: const u8[:]) -> bool {
     let key = ed25519_public_key(pk);
-    return ed_verify_strict_key_dom(key, "", msg, sig);
+    return bignum_detail::ed_verify_strict_key_dom(key, "", msg, sig);
 }
 
 fn ed25519_verify_key_strict(key: const Ed25519PublicKey&, msg: const u8[:], sig: const u8[:]) -> bool {
-    ed_verify_strict_key_dom(key, "", msg, sig)
+    bignum_detail::ed_verify_strict_key_dom(key, "", msg, sig)
 }
 
 fn ed25519_verify_ctx(pk: const u8[:], msg: const u8[:], sig: const u8[:], ctx: const u8[:]) -> bool {
     if ctx.len < 1 || ctx.len > 255 { return false; }
-    let d = ed_dom2(false, ctx);
-    return ed_verify_dom(pk, d, msg, sig);
+    let d = bignum_detail::ed_dom2(false, ctx);
+    return bignum_detail::ed_verify_dom(pk, d, msg, sig);
 }
 
 fn ed25519_verify_ph(pk: const u8[:], digest: const u8[:], sig: const u8[:], ctx: const u8[:] = "") -> bool {
     if digest.len != 64 || ctx.len > 255 { return false; }
-    let d = ed_dom2(true, ctx);
-    return ed_verify_dom(pk, d, digest, sig);
+    let d = bignum_detail::ed_dom2(true, ctx);
+    return bignum_detail::ed_verify_dom(pk, d, digest, sig);
 }

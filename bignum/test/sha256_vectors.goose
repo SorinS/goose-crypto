@@ -44,7 +44,7 @@ fn main() {
     }
     // MGF1: block i of the mask is SHA-256(seed || i as 4 big-endian bytes).
     var mask: u8[70] = [0; 70];
-    bignum::mgf1_xor(mask, "seed");
+    bignum_detail::mgf1_xor(mask, "seed");
     for i in 3 {
         var buf: u8[>..] = [];
         buf.append("seed");

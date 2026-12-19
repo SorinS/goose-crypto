@@ -38,7 +38,7 @@ fn encode(v) -> u8[32] {
 }
 
 // The value of raw limbs: sum v[i] 2^(51 i) mod p.
-fn limbs_value(f: const bignum::Fe&) -> bignum::BigInt {
+fn limbs_value(f: const bignum_detail::Fe&) -> bignum::BigInt {
     var v = bignum::zero();
     var i = 5;
     while i > 0 {
@@ -55,7 +55,7 @@ fn u64_le(x: u64) -> u8[8] {
     return b;
 }
 
-fn reduced(what: const u8[:], f: const bignum::Fe&) {
+fn reduced(what: const u8[:], f: const bignum_detail::Fe&) {
     checks++;
     for i in 5 {
         if f.v[i] >= (1 << 51) + (1 << 18) {
@@ -70,80 +70,80 @@ fn limb_edges() {
     let p = p25519();
     let m51: u64 = (1 << 51) - 1;
     let edges: u64[6] = [0, 1, m51, 1 << 51, (1 << 52) - 1, (1 << 54) - 1];
-    var raw: bignum::Fe[>..] = [];
+    var raw: bignum_detail::Fe[>..] = [];
     for e in edges {
-        raw.push(bignum::Fe { v: [e, e, e, e, e] });
+        raw.push(bignum_detail::Fe { v: [e, e, e, e, e] });
         for i in 5 {                                // one limb at the edge, the others 2^51 - 1
-            var f = bignum::Fe { v: [m51, m51, m51, m51, m51] };
+            var f = bignum_detail::Fe { v: [m51, m51, m51, m51, m51] };
             f.v[i] = e;
             raw.push(f);
         }
     }
     var r = rng { 20261124 };
     for i in 20 {                                   // random limbs below 2^54
-        var f = bignum::fe_zero();
+        var f = bignum_detail::fe_zero();
         for j in 5 { f.v[j] = r.rand_u64() >> 10; }
         raw.push(f);
     }
     for fa in raw {
         let va = limbs_value(fa);
-        expect("raw canonical", bignum::fe_to_bytes(fa), va);
-        let sq = bignum::fe_sq(fa);
+        expect("raw canonical", bignum_detail::fe_to_bytes(fa), va);
+        let sq = bignum_detail::fe_sq(fa);
         reduced("raw sq", sq);
-        expect("raw sq", bignum::fe_to_bytes(sq), bignum::mod_floor(bignum::mul(va, va), p));
-        let a24 = bignum::fe_mul_a24(fa);
+        expect("raw sq", bignum_detail::fe_to_bytes(sq), bignum::mod_floor(bignum::mul(va, va), p));
+        let a24 = bignum_detail::fe_mul_a24(fa);
         reduced("raw a24", a24);
-        expect("raw a24", bignum::fe_to_bytes(a24), bignum::mod_floor(bignum::mul(va, bignum::big(121665)), p));
+        expect("raw a24", bignum_detail::fe_to_bytes(a24), bignum::mod_floor(bignum::mul(va, bignum::big(121665)), p));
         var c = fa;
-        bignum::fe_carry(c);
+        bignum_detail::fe_carry(c);
         reduced("raw carry", c);
-        expect("raw carry", bignum::fe_to_bytes(c), va);
+        expect("raw carry", bignum_detail::fe_to_bytes(c), va);
         for fb in raw {
             let vb = limbs_value(fb);
-            let m = bignum::fe_mul(fa, fb);
+            let m = bignum_detail::fe_mul(fa, fb);
             reduced("raw mul", m);
-            expect("raw mul", bignum::fe_to_bytes(m), bignum::mod_floor(bignum::mul(va, vb), p));
+            expect("raw mul", bignum_detail::fe_to_bytes(m), bignum::mod_floor(bignum::mul(va, vb), p));
         }
     }
     // A subtrahend's limbs may reach 2^55 - 304, 16 p's smallest limb.
     let top: u64 = (1 << 55) - 304;
-    var subs: bignum::Fe[>..] = [];
-    subs.push(bignum::Fe { v: [top, top, top, top, top] });
-    subs.push(bignum::Fe { v: [top, 0, top, 0, top] });
-    subs.push(bignum::Fe { v: [0, top, 0, top, 0] });
-    subs.push(bignum::fe_zero());
+    var subs: bignum_detail::Fe[>..] = [];
+    subs.push(bignum_detail::Fe { v: [top, top, top, top, top] });
+    subs.push(bignum_detail::Fe { v: [top, 0, top, 0, top] });
+    subs.push(bignum_detail::Fe { v: [0, top, 0, top, 0] });
+    subs.push(bignum_detail::fe_zero());
     for fa in raw {
         let va = limbs_value(fa);
         for fb in subs {
-            let d = bignum::fe_sub(fa, fb);
+            let d = bignum_detail::fe_sub(fa, fb);
             reduced("raw sub", d);
-            expect("raw sub", bignum::fe_to_bytes(d), bignum::mod_floor(bignum::sub(va, limbs_value(fb)), p));
+            expect("raw sub", bignum_detail::fe_to_bytes(d), bignum::mod_floor(bignum::sub(va, limbs_value(fb)), p));
         }
     }
     // fe_sub_lazy on reduced limbs, up to 2^51 + 2^18 - 1, then multiplied.
     let rt: u64 = (1 << 51) + (1 << 18) - 1;
-    var red: bignum::Fe[>..] = [];
-    red.push(bignum::Fe { v: [rt, rt, rt, rt, rt] });
-    red.push(bignum::Fe { v: [rt, 0, rt, 0, rt] });
-    red.push(bignum::Fe { v: [0, rt, 0, rt, 0] });
-    red.push(bignum::fe_zero());
-    for fa in raw[..30] { red.push(bignum::fe_sq(fa)); }
+    var red: bignum_detail::Fe[>..] = [];
+    red.push(bignum_detail::Fe { v: [rt, rt, rt, rt, rt] });
+    red.push(bignum_detail::Fe { v: [rt, 0, rt, 0, rt] });
+    red.push(bignum_detail::Fe { v: [0, rt, 0, rt, 0] });
+    red.push(bignum_detail::fe_zero());
+    for fa in raw[..30] { red.push(bignum_detail::fe_sq(fa)); }
     for fa in red {
         let va = limbs_value(fa);
         for fb in red {
             let vd = bignum::mod_floor(bignum::sub(va, limbs_value(fb)), p);
-            let d = bignum::fe_sub_lazy(fa, fb);
-            expect("lazy sub", bignum::fe_to_bytes(d), vd);
-            expect("lazy sub, squared", bignum::fe_to_bytes(bignum::fe_sq(d)), bignum::mod_floor(bignum::mul(vd, vd), p));
+            let d = bignum_detail::fe_sub_lazy(fa, fb);
+            expect("lazy sub", bignum_detail::fe_to_bytes(d), vd);
+            expect("lazy sub, squared", bignum_detail::fe_to_bytes(bignum_detail::fe_sq(d)), bignum::mod_floor(bignum::mul(vd, vd), p));
         }
     }
     // Reduced values summed (limbs below 2^53 + 2^20), then multiplied.
     for fa in raw[..30] {
-        let a = bignum::fe_sq(fa);
-        let b = bignum::fe_sub(bignum::fe_zero(), a);
-        let s = bignum::fe_add(bignum::fe_add(a, b), bignum::fe_add(a, a));
+        let a = bignum_detail::fe_sq(fa);
+        let b = bignum_detail::fe_sub(bignum_detail::fe_zero(), a);
+        let s = bignum_detail::fe_add(bignum_detail::fe_add(a, b), bignum_detail::fe_add(a, a));
         let vs = bignum::mod_floor(bignum::mul(limbs_value(a), bignum::big(2)), p);
-        expect("sum of four, squared", bignum::fe_to_bytes(bignum::fe_sq(s)), bignum::mod_floor(bignum::mul(vs, vs), p));
+        expect("sum of four, squared", bignum_detail::fe_to_bytes(bignum_detail::fe_sq(s)), bignum::mod_floor(bignum::mul(vs, vs), p));
     }
 }
 
@@ -166,24 +166,24 @@ fn main() {
     }
     let pm2 = bignum::sub(p, bignum::big(2));
     for sa in samples {
-        let fa = bignum::fe_from_bytes(sa);
+        let fa = bignum_detail::fe_from_bytes(sa);
         let va = value(sa);
-        expect("canonical", bignum::fe_to_bytes(fa), va);
-        expect("sq", bignum::fe_to_bytes(bignum::fe_sq(fa)), bignum::mod_floor(bignum::mul(va, va), p));
-        expect("a24", bignum::fe_to_bytes(bignum::fe_mul_a24(fa)), bignum::mod_floor(bignum::mul(va, bignum::big(121665)), p));
-        expect("invert", bignum::fe_to_bytes(bignum::fe_invert(fa)), bignum::modpow(va, pm2, p));
+        expect("canonical", bignum_detail::fe_to_bytes(fa), va);
+        expect("sq", bignum_detail::fe_to_bytes(bignum_detail::fe_sq(fa)), bignum::mod_floor(bignum::mul(va, va), p));
+        expect("a24", bignum_detail::fe_to_bytes(bignum_detail::fe_mul_a24(fa)), bignum::mod_floor(bignum::mul(va, bignum::big(121665)), p));
+        expect("invert", bignum_detail::fe_to_bytes(bignum_detail::fe_invert(fa)), bignum::modpow(va, pm2, p));
         for sb in samples[..12] {
-            let fb = bignum::fe_from_bytes(sb);
+            let fb = bignum_detail::fe_from_bytes(sb);
             let vb = value(sb);
-            expect("mul", bignum::fe_to_bytes(bignum::fe_mul(fa, fb)), bignum::mod_floor(bignum::mul(va, vb), p));
-            expect("add", bignum::fe_to_bytes(bignum::fe_add(fa, fb)), bignum::mod_floor(bignum::add(va, vb), p));
-            expect("sub", bignum::fe_to_bytes(bignum::fe_sub(fa, fb)), bignum::mod_floor(bignum::sub(va, vb), p));
+            expect("mul", bignum_detail::fe_to_bytes(bignum_detail::fe_mul(fa, fb)), bignum::mod_floor(bignum::mul(va, vb), p));
+            expect("add", bignum_detail::fe_to_bytes(bignum_detail::fe_add(fa, fb)), bignum::mod_floor(bignum::add(va, vb), p));
+            expect("sub", bignum_detail::fe_to_bytes(bignum_detail::fe_sub(fa, fb)), bignum::mod_floor(bignum::sub(va, vb), p));
             // The ladder multiplies sums and differences of products.
-            let s = bignum::fe_add(bignum::fe_mul(fa, fb), bignum::fe_sq(fb));
-            let d = bignum::fe_sub(bignum::fe_sq(fa), bignum::fe_mul(fb, fa));
+            let s = bignum_detail::fe_add(bignum_detail::fe_mul(fa, fb), bignum_detail::fe_sq(fb));
+            let d = bignum_detail::fe_sub(bignum_detail::fe_sq(fa), bignum_detail::fe_mul(fb, fa));
             let vs = bignum::add(bignum::mul(va, vb), bignum::mul(vb, vb));
             let vd = bignum::sub(bignum::mul(va, va), bignum::mul(vb, va));
-            expect("mul(sum, diff)", bignum::fe_to_bytes(bignum::fe_mul(s, d)), bignum::mod_floor(bignum::mul(vs, vd), p));
+            expect("mul(sum, diff)", bignum_detail::fe_to_bytes(bignum_detail::fe_mul(s, d)), bignum::mod_floor(bignum::mul(vs, vd), p));
         }
     }
     limb_edges();

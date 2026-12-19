@@ -282,7 +282,7 @@ fn main() {
             let c = (r.rand_u64() & 1) as! u8;
             let which = if c == 0 { 0 } else { 1 + (r.rand_u64() % 7) as! i64 };
             let t0 = clock_ns();
-            let k2, ok = bignum::rsa_key_from_limbs(keys[which].n, keys[which].e, keys[which].d, keys[which].p,
+            let k2, ok = bignum_detail::rsa_key_from_limbs(keys[which].n, keys[which].e, keys[which].d, keys[which].p,
                                                     keys[which].q);
             sample(s, c, clock_ns() - t0);
             assert(ok);
@@ -454,7 +454,7 @@ fn main() {
     // The AES and GCM cases run on both paths: the CPU's instructions where it
     // has them (cpu::aes_enc, clmul), then the bitsliced code.
     for soft in [false, true] {
-        bignum::aes_soft_only = soft;
+        bignum_detail::aes_soft_only = soft;
         // AES-128's key schedule and one block (a single-lane pass of the
         // fixsliced core): one key against random ones.
         block {
@@ -501,7 +501,7 @@ fn main() {
                 random_bytes_into(r, other);
                 if c == 0 { blk = fixed; } else { blk = other; }
                 let t0 = clock_ns();
-                for j in 10 { bignum::aes_decrypt_n(k, blk, 4); }
+                for j in 10 { bignum_detail::aes_decrypt_n(k, blk, 4); }
                 sample(s, c, clock_ns() - t0);
                 acc ^= blk[0];
             }
@@ -562,7 +562,7 @@ fn main() {
             if acc == 1 && failures == 12345 { print(""); }
         }
     }
-    bignum::aes_soft_only = false;
+    bignum_detail::aes_soft_only = false;
 
     // ChaCha20-Poly1305 over 256 bytes: one key and message against random
     // ones (the four-lane ChaCha20 and the 64-bit-limb Poly1305).
@@ -642,7 +642,7 @@ fn main() {
         var rho: u8[32] = [0; 32];
         random_bytes_into(r, rho);
         var a: i16[2304] = [0; 2304];
-        bignum::mlkem_matrix(a, rho, 3, false);
+        bignum_detail::mlkem_matrix(a, rho, 3, false);
         var fixed: u8[32] = [0; 32];
         random_bytes_into(r, fixed);
         var sigma: u8[32] = [0; 32];
@@ -652,7 +652,7 @@ fn main() {
             let cl = (r.rand_u64() & 1) as! u8;
             if cl == 0 { sigma = fixed; } else { random_bytes_into(r, sigma); }
             let t0 = clock_ns();
-            let ek, dk = bignum::kpke_keygen_with(a, rho, sigma, 3);
+            let ek, dk = bignum_detail::kpke_keygen_with(a, rho, sigma, 3);
             sample(s, cl, clock_ns() - t0);
             acc ^= dk[0];
         }

@@ -33,15 +33,15 @@ fn cipher_block_len(k: const Des3&) -> i64 { 8 }
 fn cipher_encrypt(k: const Des3&, b: const u8[:]) -> u8[8] { des3_encrypt_block(k, b) }
 fn cipher_decrypt(k: const Des3&, b: const u8[:]) -> u8[8] { des3_decrypt_block(k, b) }
 
-fn mode_check<K>(k: const K&, iv: const u8[:]) -> i64 {
-    let bs = cipher_block_len(k);
+fn bignum_detail::mode_check<K>(k: const K&, iv: const u8[:]) -> i64 {
+    let bs = bignum::cipher_block_len(k);
     assert(iv.len == bs);
     return bs;
 }
 
 // CBC: each block is XORed with the previous ciphertext (the IV first),
 // then encrypted. data.len must be a multiple of the block length.
-fn cbc_encrypt_impl<K>(k: const K&, iv: const u8[:], data: u8[:]) {
+fn bignum_detail::cbc_encrypt_impl<K>(k: const K&, iv: const u8[:], data: u8[:]) {
     let bs = mode_check(k, iv);
     assert(data.len % bs == 0);
     var x: u8[16] = [0; 16];
@@ -49,15 +49,15 @@ fn cbc_encrypt_impl<K>(k: const K&, iv: const u8[:], data: u8[:]) {
     var off = 0;
     while off < data.len {
         for i in bs { x[i] ^= data[off + i]; }
-        let e = cipher_encrypt(k, x[..bs]);
+        let e = bignum::cipher_encrypt(k, x[..bs]);
         for i in bs { data[off + i] = e[i]; x[i] = e[i]; }
         off += bs;
     }
 }
 
-fn cbc_encrypt<K>(k: const K&, iv: const u8[:], data: u8[:]) { cbc_encrypt_impl(k, iv, data); }
+fn cbc_encrypt<K>(k: const K&, iv: const u8[:], data: u8[:]) { bignum_detail::cbc_encrypt_impl(k, iv, data); }
 
-fn cbc_decrypt_impl<K>(k: const K&, iv: const u8[:], data: u8[:]) {
+fn bignum_detail::cbc_decrypt_impl<K>(k: const K&, iv: const u8[:], data: u8[:]) {
     let bs = mode_check(k, iv);
     assert(data.len % bs == 0);
     var prev: u8[16] = [0; 16];
@@ -66,24 +66,24 @@ fn cbc_decrypt_impl<K>(k: const K&, iv: const u8[:], data: u8[:]) {
     var off = 0;
     while off < data.len {
         for i in bs { c[i] = data[off + i]; }
-        let d = cipher_decrypt(k, c[..bs]);
+        let d = bignum::cipher_decrypt(k, c[..bs]);
         for i in bs { data[off + i] = d[i] ^ prev[i]; prev[i] = c[i]; }
         off += bs;
     }
 }
 
-fn cbc_decrypt<K>(k: const K&, iv: const u8[:], data: u8[:]) { cbc_decrypt_impl(k, iv, data); }
+fn cbc_decrypt<K>(k: const K&, iv: const u8[:], data: u8[:]) { bignum_detail::cbc_decrypt_impl(k, iv, data); }
 
 // CFB with segments of a whole block: the keystream is the encryption of
 // the previous ciphertext block (the IV first). A short last block takes
 // as much keystream as it needs.
-fn cfb_crypt_impl<K>(k: const K&, iv: const u8[:], data: u8[:], decrypt: bool) {
+fn bignum_detail::cfb_crypt_impl<K>(k: const K&, iv: const u8[:], data: u8[:], decrypt: bool) {
     let bs = mode_check(k, iv);
     var x: u8[16] = [0; 16];
     for i in bs { x[i] = iv[i]; }
     var off = 0;
     while off < data.len {
-        let ks = cipher_encrypt(k, x[..bs]);
+        let ks = bignum::cipher_encrypt(k, x[..bs]);
         let n = ::min(bs, data.len - off);
         for i in n {
             let c = if decrypt { data[off + i] } else { data[off + i] ^ ks[i] };
@@ -94,19 +94,19 @@ fn cfb_crypt_impl<K>(k: const K&, iv: const u8[:], data: u8[:], decrypt: bool) {
     }
 }
 
-fn cfb_crypt<K>(k: const K&, iv: const u8[:], data: u8[:], decrypt: bool) { cfb_crypt_impl(k, iv, data, decrypt); }
-fn cfb_encrypt<K>(k: const K&, iv: const u8[:], data: u8[:]) { cfb_crypt_impl(k, iv, data, false); }
-fn cfb_decrypt<K>(k: const K&, iv: const u8[:], data: u8[:]) { cfb_crypt_impl(k, iv, data, true); }
+fn cfb_crypt<K>(k: const K&, iv: const u8[:], data: u8[:], decrypt: bool) { bignum_detail::cfb_crypt_impl(k, iv, data, decrypt); }
+fn cfb_encrypt<K>(k: const K&, iv: const u8[:], data: u8[:]) { bignum_detail::cfb_crypt_impl(k, iv, data, false); }
+fn cfb_decrypt<K>(k: const K&, iv: const u8[:], data: u8[:]) { bignum_detail::cfb_crypt_impl(k, iv, data, true); }
 
 // OFB: the keystream is the IV encrypted again and again. Encryption and
 // decryption are the same.
-fn ofb_xor_impl<K>(k: const K&, iv: const u8[:], data: u8[:]) {
+fn bignum_detail::ofb_xor_impl<K>(k: const K&, iv: const u8[:], data: u8[:]) {
     let bs = mode_check(k, iv);
     var x: u8[16] = [0; 16];
     for i in bs { x[i] = iv[i]; }
     var off = 0;
     while off < data.len {
-        let ks = cipher_encrypt(k, x[..bs]);
+        let ks = bignum::cipher_encrypt(k, x[..bs]);
         let n = ::min(bs, data.len - off);
         for i in bs { x[i] = ks[i]; }
         for i in n { data[off + i] ^= ks[i]; }
@@ -114,18 +114,18 @@ fn ofb_xor_impl<K>(k: const K&, iv: const u8[:], data: u8[:]) {
     }
 }
 
-fn ofb_xor<K>(k: const K&, iv: const u8[:], data: u8[:]) { ofb_xor_impl(k, iv, data); }
+fn ofb_xor<K>(k: const K&, iv: const u8[:], data: u8[:]) { bignum_detail::ofb_xor_impl(k, iv, data); }
 
 // CTR: the keystream is the encryption of the IV, then of the IV plus one,
 // and so on, the whole block counted as one big-endian number. For AES,
 // aes_ctr gives the same bytes faster.
-fn ctr_xor_impl<K>(k: const K&, iv: const u8[:], data: u8[:]) {
+fn bignum_detail::ctr_xor_impl<K>(k: const K&, iv: const u8[:], data: u8[:]) {
     let bs = mode_check(k, iv);
     var x: u8[16] = [0; 16];
     for i in bs { x[i] = iv[i]; }
     var off = 0;
     while off < data.len {
-        let ks = cipher_encrypt(k, x[..bs]);
+        let ks = bignum::cipher_encrypt(k, x[..bs]);
         let n = ::min(bs, data.len - off);
         for i in n { data[off + i] ^= ks[i]; }
         var carry: u32 = 1;
@@ -140,22 +140,22 @@ fn ctr_xor_impl<K>(k: const K&, iv: const u8[:], data: u8[:]) {
     }
 }
 
-fn ctr_xor<K>(k: const K&, iv: const u8[:], data: u8[:]) { ctr_xor_impl(k, iv, data); }
+fn ctr_xor<K>(k: const K&, iv: const u8[:], data: u8[:]) { bignum_detail::ctr_xor_impl(k, iv, data); }
 
 // XTS (IEEE 1619, SP 800-38E) for a 16-byte block cipher: k1 encrypts
 // the data and k2 the tweak, which starts as the sector number in 16
 // little-endian bytes and is multiplied by x in GF(2^128) each block.
 // Whole blocks only, as in Go (no ciphertext stealing).
-fn xts_crypt_impl<K>(k1: const K&, k2: const K&, sector: u64, data: u8[:], decrypt: bool) {
-    assert(cipher_block_len(k1) == 16 && data.len % 16 == 0);
+fn bignum_detail::xts_crypt_impl<K>(k1: const K&, k2: const K&, sector: u64, data: u8[:], decrypt: bool) {
+    assert(bignum::cipher_block_len(k1) == 16 && data.len % 16 == 0);
     var t: u8[16] = [0; 16];
     for i in 8 { t[i] = (sector >> (8 * i)) as! u8; }
-    var tw = cipher_encrypt(k2, t);
+    var tw = bignum::cipher_encrypt(k2, t);
     var off = 0;
     var x: u8[16] = [0; 16];
     while off < data.len {
         for i in 16 { x[i] = data[off + i] ^ tw[i]; }
-        let e = if decrypt { cipher_decrypt(k1, x) } else { cipher_encrypt(k1, x) };
+        let e = if decrypt { bignum::cipher_decrypt(k1, x) } else { bignum::cipher_encrypt(k1, x) };
         for i in 16 { data[off + i] = e[i] ^ tw[i]; }
         var carry: u8 = 0;
         for i in 16 {
@@ -168,8 +168,8 @@ fn xts_crypt_impl<K>(k1: const K&, k2: const K&, sector: u64, data: u8[:], decry
     }
 }
 
-fn xts_encrypt<K>(k1: const K&, k2: const K&, sector: u64, data: u8[:]) { xts_crypt_impl(k1, k2, sector, data, false); }
-fn xts_decrypt<K>(k1: const K&, k2: const K&, sector: u64, data: u8[:]) { xts_crypt_impl(k1, k2, sector, data, true); }
+fn xts_encrypt<K>(k1: const K&, k2: const K&, sector: u64, data: u8[:]) { bignum_detail::xts_crypt_impl(k1, k2, sector, data, false); }
+fn xts_decrypt<K>(k1: const K&, k2: const K&, sector: u64, data: u8[:]) { bignum_detail::xts_crypt_impl(k1, k2, sector, data, true); }
 
 // AES's own forms of the modes, which the entry points above call for an
 // Aes key (a concrete overload is chosen over a generic one that matches
@@ -178,7 +178,7 @@ fn xts_decrypt<K>(k1: const K&, k2: const K&, sector: u64, data: u8[:]) { xts_cr
 // a pass does (CBC decryption, CTR, XTS); CBC encryption, CFB and OFB
 // need each block's output before the next one starts, so they run a pass
 // per block.
-fn cbc_encrypt_impl(k: const Aes&, iv: const u8[:], data: u8[:]) {
+fn bignum_detail::cbc_encrypt_impl(k: const bignum::Aes&, iv: const u8[:], data: u8[:]) {
     assert(iv.len == 16 && data.len % 16 == 0);
     if k.hw { aes_hw_cbc_encrypt(k, iv, data); return; }
     var x0 = aes_ld64(iv, 0);
@@ -194,7 +194,7 @@ fn cbc_encrypt_impl(k: const Aes&, iv: const u8[:], data: u8[:]) {
     }
 }
 
-fn cbc_decrypt_impl(k: const Aes&, iv: const u8[:], data: u8[:]) {
+fn bignum_detail::cbc_decrypt_impl(k: const bignum::Aes&, iv: const u8[:], data: u8[:]) {
     assert(iv.len == 16 && data.len % 16 == 0);
     if k.hw { aes_hw_cbc_decrypt(k, iv, data); return; }
     var p0 = aes_ld64(iv, 0);
@@ -220,7 +220,7 @@ fn cbc_decrypt_impl(k: const Aes&, iv: const u8[:], data: u8[:]) {
     }
 }
 
-fn cfb_crypt_impl(k: const Aes&, iv: const u8[:], data: u8[:], decrypt: bool) {
+fn bignum_detail::cfb_crypt_impl(k: const bignum::Aes&, iv: const u8[:], data: u8[:], decrypt: bool) {
     assert(iv.len == 16);
     if k.hw {
         if decrypt { aes_hw_cfb_decrypt(k, iv, data); } else { aes_hw_cfb_encrypt(k, iv, data); }
@@ -249,7 +249,7 @@ fn cfb_crypt_impl(k: const Aes&, iv: const u8[:], data: u8[:], decrypt: bool) {
     }
 }
 
-fn ofb_xor_impl(k: const Aes&, iv: const u8[:], data: u8[:]) {
+fn bignum_detail::ofb_xor_impl(k: const bignum::Aes&, iv: const u8[:], data: u8[:]) {
     assert(iv.len == 16);
     if k.hw { aes_hw_ofb_xor(k, iv, data); return; }
     var x0 = aes_ld64(iv, 0);
@@ -272,11 +272,11 @@ fn ofb_xor_impl(k: const Aes&, iv: const u8[:], data: u8[:]) {
     }
 }
 
-fn ctr_xor_impl(k: const Aes&, iv: const u8[:], data: u8[:]) { aes_ctr(k, iv, data); }
+fn bignum_detail::ctr_xor_impl(k: const bignum::Aes&, iv: const u8[:], data: u8[:]) { bignum::aes_ctr(k, iv, data); }
 
 // XTS four blocks to a pass: the four tweaks (little-endian words, times x
 // in GF(2^128) from one to the next) are made first.
-fn xts_crypt_impl(k1: const Aes&, k2: const Aes&, sector: u64, data: u8[:], decrypt: bool) {
+fn bignum_detail::xts_crypt_impl(k1: const bignum::Aes&, k2: const bignum::Aes&, sector: u64, data: u8[:], decrypt: bool) {
     assert(data.len % 16 == 0);
     if k1.hw { aes_hw_xts(k1, k2, sector, data, decrypt); return; }
     var t0, t1 = aes_encrypt_words(k2, sector, 0);
@@ -326,7 +326,7 @@ fn xts_crypt_impl(k1: const Aes&, k2: const Aes&, sector: u64, data: u8[:], decr
 // rounds, so that no branch on the key size breaks the chain either; m and
 // the folded keys come from k (lk) or a variable carried from the pass
 // before, where clang cannot regroup their XORs with the chain's.
-fn aes_hw_cbc_encrypt(k: const Aes&, iv: const u8[:], data: u8[:]) {
+fn bignum_detail::aes_hw_cbc_encrypt(k: const bignum::Aes&, iv: const u8[:], data: u8[:]) {
     if cpu::aes_modes() && cpu::aes_cbc_encrypt_mode(k.ek, k.rounds, iv, data) == data.len { return; }
     let kf = cpu::hardware_aes_key_first();
     if k.rounds == 10 { if kf { aes_hw_cbc_encrypt_r(k, iv, data, 10, true); } else { aes_hw_cbc_encrypt_r(k, iv, data, 10, false); } }
@@ -334,7 +334,7 @@ fn aes_hw_cbc_encrypt(k: const Aes&, iv: const u8[:], data: u8[:]) {
     else if kf { aes_hw_cbc_encrypt_r(k, iv, data, 14, true); } else { aes_hw_cbc_encrypt_r(k, iv, data, 14, false); }
 }
 
-inline fn aes_hw_cbc_encrypt_r(k: const Aes&, iv: const u8[:], data: u8[:], rounds: i64, key_first: bool) {
+inline fn bignum_detail::aes_hw_cbc_encrypt_r(k: const bignum::Aes&, iv: const u8[:], data: u8[:], rounds: i64, key_first: bool) {
     let rk = k.ek;
     let kl = rk[rounds];
     let k0 = rk[0];
@@ -363,7 +363,7 @@ inline fn aes_hw_cbc_encrypt_r(k: const Aes&, iv: const u8[:], data: u8[:], roun
     }
 }
 
-fn aes_hw_cfb_encrypt(k: const Aes&, iv: const u8[:], data: u8[:]) {
+fn bignum_detail::aes_hw_cfb_encrypt(k: const bignum::Aes&, iv: const u8[:], data: u8[:]) {
     if cpu::aes_modes() && cpu::aes_cfb_mode(k.ek, k.rounds, iv, data, false) == data.len { return; }
     let kf = cpu::hardware_aes_key_first();
     if k.rounds == 10 { if kf { aes_hw_cfb_encrypt_r(k, iv, data, 10, true); } else { aes_hw_cfb_encrypt_r(k, iv, data, 10, false); } }
@@ -372,7 +372,7 @@ fn aes_hw_cfb_encrypt(k: const Aes&, iv: const u8[:], data: u8[:]) {
 }
 
 // c = p ^ E(c before), and the next input is c ^ k0.
-inline fn aes_hw_cfb_encrypt_r(k: const Aes&, iv: const u8[:], data: u8[:], rounds: i64, key_first: bool) {
+inline fn bignum_detail::aes_hw_cfb_encrypt_r(k: const bignum::Aes&, iv: const u8[:], data: u8[:], rounds: i64, key_first: bool) {
     let rk = k.ek;
     let kl = rk[rounds];
     let k0 = rk[0];
@@ -411,7 +411,7 @@ inline fn aes_hw_cfb_encrypt_r(k: const Aes&, iv: const u8[:], data: u8[:], roun
     }
 }
 
-fn aes_hw_ofb_xor(k: const Aes&, iv: const u8[:], data: u8[:]) {
+fn bignum_detail::aes_hw_ofb_xor(k: const bignum::Aes&, iv: const u8[:], data: u8[:]) {
     if cpu::aes_modes() && cpu::aes_ofb_mode(k.ek, k.rounds, iv, data) == data.len { return; }
     let kf = cpu::hardware_aes_key_first();
     if k.rounds == 10 { if kf { aes_hw_ofb_xor_r(k, iv, data, 10, true); } else { aes_hw_ofb_xor_r(k, iv, data, 10, false); } }
@@ -420,7 +420,7 @@ fn aes_hw_ofb_xor(k: const Aes&, iv: const u8[:], data: u8[:]) {
 }
 
 // The keystream block is the next one's input: y ^ kl, or x ^ k0.
-inline fn aes_hw_ofb_xor_r(k: const Aes&, iv: const u8[:], data: u8[:], rounds: i64, key_first: bool) {
+inline fn bignum_detail::aes_hw_ofb_xor_r(k: const bignum::Aes&, iv: const u8[:], data: u8[:], rounds: i64, key_first: bool) {
     let rk = k.ek;
     let kl = rk[rounds];
     let k0 = rk[0];
@@ -452,7 +452,7 @@ inline fn aes_hw_ofb_xor_r(k: const Aes&, iv: const u8[:], data: u8[:], rounds: 
 
 // Eight blocks of d (128 bytes) decrypted in place, prev the ciphertext
 // block before them; returns the last one.
-inline fn aes_hw_cbc_decrypt8(rk: const u64[2][15]&, rounds: i64, d: u8[:], prev: u64[2]) -> u64[2] {
+inline fn bignum_detail::aes_hw_cbc_decrypt8(rk: const u64[2][15]&, rounds: i64, d: u8[:], prev: u64[2]) -> u64[2] {
     let c0 = aes_ld128(d, 0);
     let c1 = aes_ld128(d, 16);
     let c2 = aes_ld128(d, 32);
@@ -481,7 +481,7 @@ inline fn aes_hw_cbc_decrypt8(rk: const u64[2][15]&, rounds: i64, d: u8[:], prev
     return c7;
 }
 
-fn aes_hw_cbc_decrypt(k: const Aes&, iv: const u8[:], data: u8[:]) {
+fn bignum_detail::aes_hw_cbc_decrypt(k: const bignum::Aes&, iv: const u8[:], data: u8[:]) {
     if cpu::aes_modes() && cpu::aes_cbc_decrypt_mode(k.dk, k.rounds, iv, data) == data.len { return; }
     let rk = k.dk;
     let rounds = k.rounds;
@@ -503,7 +503,7 @@ fn aes_hw_cbc_decrypt(k: const Aes&, iv: const u8[:], data: u8[:]) {
 // Eight blocks of d decrypted in place: the keystream is the encryption
 // of the ciphertext before each, prev for the first. Returns the last
 // ciphertext block.
-inline fn aes_hw_cfb_decrypt8(rk: const u64[2][15]&, rounds: i64, d: u8[:], prev: u64[2]) -> u64[2] {
+inline fn bignum_detail::aes_hw_cfb_decrypt8(rk: const u64[2][15]&, rounds: i64, d: u8[:], prev: u64[2]) -> u64[2] {
     var b0 = prev;
     var b1 = aes_ld128(d, 0);
     var b2 = aes_ld128(d, 16);
@@ -525,7 +525,7 @@ inline fn aes_hw_cfb_decrypt8(rk: const u64[2][15]&, rounds: i64, d: u8[:], prev
     return last;
 }
 
-fn aes_hw_cfb_decrypt(k: const Aes&, iv: const u8[:], data: u8[:]) {
+fn bignum_detail::aes_hw_cfb_decrypt(k: const bignum::Aes&, iv: const u8[:], data: u8[:]) {
     if cpu::aes_modes() && cpu::aes_cfb_mode(k.ek, k.rounds, iv, data, true) == data.len { return; }
     let rk = k.ek;
     let rounds = k.rounds;
@@ -545,7 +545,7 @@ fn aes_hw_cfb_decrypt(k: const Aes&, iv: const u8[:], data: u8[:]) {
 }
 
 // Eight blocks of d (128 bytes) through XTS in place, with tweaks tw0..tw7.
-inline fn aes_hw_xts8(rk: const u64[2][15]&, rounds: i64, d: u8[:], tw0: u64[2], tw1: u64[2], tw2: u64[2], tw3: u64[2], tw4: u64[2], tw5: u64[2], tw6: u64[2], tw7: u64[2], decrypt: bool) {
+inline fn bignum_detail::aes_hw_xts8(rk: const u64[2][15]&, rounds: i64, d: u8[:], tw0: u64[2], tw1: u64[2], tw2: u64[2], tw3: u64[2], tw4: u64[2], tw5: u64[2], tw6: u64[2], tw7: u64[2], decrypt: bool) {
     var b0 = aes_x128(aes_ld128(d, 0), tw0);
     var b1 = aes_x128(aes_ld128(d, 16), tw1);
     var b2 = aes_x128(aes_ld128(d, 32), tw2);
@@ -568,7 +568,7 @@ inline fn aes_hw_xts8(rk: const u64[2][15]&, rounds: i64, d: u8[:], tw0: u64[2],
 // XTS eight blocks to a pass: the tweaks (little-endian words, times x in
 // GF(2^128) from one block to the next) made first, a short last pass on
 // a copy padded to eight blocks.
-fn aes_hw_xts(k1: const Aes&, k2: const Aes&, sector: u64, data: u8[:], decrypt: bool) {
+fn bignum_detail::aes_hw_xts(k1: const bignum::Aes&, k2: const bignum::Aes&, sector: u64, data: u8[:], decrypt: bool) {
     var t0, t1 = aes_encrypt_words(k2, sector, 0);
     if cpu::aes_modes() && cpu::aes_xts_mode(if decrypt { k1.dk } else { k1.ek }, k1.rounds, t0, t1, data, decrypt) == data.len {
         return;
@@ -608,7 +608,7 @@ fn aes_hw_xts(k1: const Aes&, k2: const Aes&, sector: u64, data: u8[:], decrypt:
 }
 
 // t1:t0 times x in GF(2^128), XTS's little-endian order.
-inline fn xts_double(t0: u64&, t1: u64&) {
+inline fn bignum_detail::xts_double(t0: u64&, t1: u64&) {
     let carry = t1 >> 63;
     t1 = (t1 << 1) | (t0 >> 63);
     t0 = (t0 << 1) ^ (0x87 & (0 - carry));

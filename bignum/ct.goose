@@ -163,7 +163,7 @@ fn ct_is_one(a: const u32[:]) -> u32 {
 }
 
 // r = r - (b & mask), returning the borrow.
-fn ct_sub_masked(r: u32[:], b: const u32[:], mask: u32) -> u32 {
+fn bignum_detail::ct_sub_masked(r: u32[:], b: const u32[:], mask: u32) -> u32 {
     assert(r.len == b.len);
     var borrow: u64 = 0;
     for i in r.len {
@@ -176,7 +176,7 @@ fn ct_sub_masked(r: u32[:], b: const u32[:], mask: u32) -> u32 {
 }
 
 // r = r + (b & mask), returning the carry.
-fn ct_add_masked(r: u32[:], b: const u32[:], mask: u32) -> u32 {
+fn bignum_detail::ct_add_masked(r: u32[:], b: const u32[:], mask: u32) -> u32 {
     assert(r.len == b.len);
     var carry: u64 = 0;
     for i in r.len {
@@ -208,14 +208,14 @@ fn ct_mod_small(a: const u32[:], d: u32) -> u32 {
     var i = a.len;
     while i > 0 {
         i--;
-        r = ct_mod_small_step(r, a[i] >> 16, dd, inv);
-        r = ct_mod_small_step(r, a[i] & 0xffff, dd, inv);
+        r = bignum_detail::ct_mod_small_step(r, a[i] >> 16, dd, inv);
+        r = bignum_detail::ct_mod_small_step(r, a[i] & 0xffff, dd, inv);
     }
     return r as! u32;
 }
 
 // (r 2^16 + chunk) mod d, for r < d.
-fn ct_mod_small_step(r: u64, chunk: u64, d: u64, inv: u64) -> u64 {
+fn bignum_detail::ct_mod_small_step(r: u64, chunk: u64, d: u64, inv: u64) -> u64 {
     let x = (r << 16) | chunk;                   // < 2^32
     let y = x - ((x * inv) >> 32) * d;           // < 2d
     let t = y - d;

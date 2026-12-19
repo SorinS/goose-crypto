@@ -38,10 +38,10 @@ import bignum.rsa;
 
 // --- GF(2^8) and GF(2^16) ---------------------------------------------------------
 
-let GF8_POLY: u32 = 0x11D;
-let GF16_M: u8 = 0x3A;
+let bignum_detail::GF8_POLY: u32 = 0x11D;
+let bignum_detail::GF16_M: u8 = 0x3A;
 
-fn gf8_mul(a: u8, b: u8) -> u8 {
+fn bignum_detail::gf8_mul(a: u8, b: u8) -> u8 {
     var r: u32 = 0;
     var x: u32 = a;
     let bb: u32 = b;
@@ -54,7 +54,7 @@ fn gf8_mul(a: u8, b: u8) -> u8 {
 }
 
 // a^254 = a^-1 (0 for 0), by a fixed chain of squarings and products.
-fn gf8_inv(a: u8) -> u8 {
+fn bignum_detail::gf8_inv(a: u8) -> u8 {
     var r: u8 = 1;
     var p = a;
     for i in 8 {
@@ -66,7 +66,7 @@ fn gf8_inv(a: u8) -> u8 {
 }
 
 // uy + v as u << 8 | v.
-fn gf16_mul(a: u16, b: u16) -> u16 {
+fn bignum_detail::gf16_mul(a: u16, b: u16) -> u16 {
     let r = (a >> 8) as! u8;
     let s = (a & 0xff) as! u8;
     let u = (b >> 8) as! u8;
@@ -78,7 +78,7 @@ fn gf16_mul(a: u16, b: u16) -> u16 {
 }
 
 // (uy + v)^-1 = u d^-1 y + (u + v) d^-1, d = (u + v) v + m u^2.
-fn gf16_inv(a: u16) -> u16 {
+fn bignum_detail::gf16_inv(a: u16) -> u16 {
     let u = (a >> 8) as! u8;
     let v = (a & 0xff) as! u8;
     let d = gf8_mul(u ^ v, v) ^ gf8_mul(GF16_M, gf8_mul(u, u));
@@ -89,10 +89,10 @@ fn gf16_inv(a: u16) -> u16 {
 // --- Checks on the public values ---------------------------------------------------
 
 // n parts, any t of them enough, x running 1..n below the field's size.
-fn shares_ok(n: i64, t: i64, field: i64) -> bool { t >= 1 && n >= t && n < field }
+fn bignum_detail::shares_ok(n: i64, t: i64, field: i64) -> bool { t >= 1 && n >= t && n < field }
 
 // Distinct part numbers from 1 to below the field's size.
-fn xs_ok(xs: const i64[:], field: i64) -> bool {
+fn bignum_detail::xs_ok(xs: const i64[:], field: i64) -> bool {
     if xs.len == 0 { return false; }
     for i in xs.len {
         if xs[i] < 1 || xs[i] >= field { return false; }
@@ -101,7 +101,7 @@ fn xs_ok(xs: const i64[:], field: i64) -> bool {
     return true;
 }
 
-fn coefficients(len: i64) -> u8[>..] {
+fn bignum_detail::coefficients(len: i64) -> u8[>..] {
     var r: u8[>..] = [];
     r.resize(len, 0);
     assert(::random_bytes(r));
@@ -126,7 +126,7 @@ fn split_xor_with(secret: const u8[:], n: i64, rand: const u8[:], out: u8[>..]&)
 
 fn split_xor(secret: const u8[:], n: i64, out: u8[>..]&) -> bool {
     if n < 1 { return false; }
-    let r = coefficients((n - 1) * secret.len);
+    let r = bignum_detail::coefficients((n - 1) * secret.len);
     return split_xor_with(secret, n, r, out);
 }
 
@@ -151,7 +151,7 @@ fn join_xor(parts: const u8[:], len: i64, out: u8[>..]&) -> bool {
 // coefficient of x^j for byte k at (j - 1) * secret.len + k.
 fn split_gf8_with(secret: const u8[:], n: i64, t: i64, rand: const u8[:], out: u8[>..]&) -> bool {
     let len = secret.len;
-    if !shares_ok(n, t, 256) || rand.len != (t - 1) * len { return false; }
+    if !bignum_detail::shares_ok(n, t, 256) || rand.len != (t - 1) * len { return false; }
     out.clear();
     out.resize(n * len, 0);
     for i in n {
@@ -160,16 +160,16 @@ fn split_gf8_with(secret: const u8[:], n: i64, t: i64, rand: const u8[:], out: u
             // Horner, from the top coefficient down to the secret.
             var acc: u8 = 0;
             var j = t - 1;
-            while j >= 1 { acc = gf8_mul(acc, x) ^ rand[(j - 1) * len + k]; j--; }
-            out[i * len + k] = gf8_mul(acc, x) ^ secret[k];
+            while j >= 1 { acc = bignum_detail::gf8_mul(acc, x) ^ rand[(j - 1) * len + k]; j--; }
+            out[i * len + k] = bignum_detail::gf8_mul(acc, x) ^ secret[k];
         }
     }
     return true;
 }
 
 fn split_gf8(secret: const u8[:], n: i64, t: i64, out: u8[>..]&) -> bool {
-    if !shares_ok(n, t, 256) { return false; }
-    let r = coefficients((t - 1) * secret.len);
+    if !bignum_detail::shares_ok(n, t, 256) { return false; }
+    let r = bignum_detail::coefficients((t - 1) * secret.len);
     return split_gf8_with(secret, n, t, r, out);
 }
 
@@ -177,7 +177,7 @@ fn split_gf8(secret: const u8[:], n: i64, t: i64, out: u8[>..]&) -> bool {
 // same order. As many parts as were needed or more; with fewer, what comes
 // out is not the secret (nothing here can tell).
 fn join_gf8(xs: const i64[:], parts: const u8[:], len: i64, out: u8[>..]&) -> bool {
-    if !xs_ok(xs, 256) || len <= 0 || parts.len != xs.len * len { return false; }
+    if !bignum_detail::xs_ok(xs, 256) || len <= 0 || parts.len != xs.len * len { return false; }
     out.clear();
     out.resize(len, 0);
     for i in xs.len {
@@ -187,21 +187,21 @@ fn join_gf8(xs: const i64[:], parts: const u8[:], len: i64, out: u8[>..]&) -> bo
         var den: u8 = 1;
         for j in xs.len {
             if j != i {
-                num = gf8_mul(num, xs[j] as! u8);
-                den = gf8_mul(den, (xs[j] ^ xs[i]) as! u8);
+                num = bignum_detail::gf8_mul(num, xs[j] as! u8);
+                den = bignum_detail::gf8_mul(den, (xs[j] ^ xs[i]) as! u8);
             }
         }
-        let l = gf8_mul(num, gf8_inv(den));
-        for k in len { out[k] = out[k] ^ gf8_mul(parts[i * len + k], l); }
+        let l = bignum_detail::gf8_mul(num, bignum_detail::gf8_inv(den));
+        for k in len { out[k] = out[k] ^ bignum_detail::gf8_mul(parts[i * len + k], l); }
     }
     return true;
 }
 
 // --- Polynomial sharing in GF(2^16) --------------------------------------------------
 
-fn get16(b: const u8[:], at: i64) -> u16 { (b[at] as u16) << 8 | b[at + 1] }
+fn bignum_detail::get16(b: const u8[:], at: i64) -> u16 { (b[at] as u16) << 8 | b[at + 1] }
 
-fn put16(b: u8[:], at: i64, v: u16) {
+fn bignum_detail::put16(b: u8[:], at: i64, v: u16) {
     b[at] = (v >> 8) as! u8;
     b[at + 1] = (v & 0xff) as! u8;
 }
@@ -210,7 +210,7 @@ fn put16(b: u8[:], at: i64, v: u16) {
 // is of an even length, and so is each part.
 fn split_gf16_with(secret: const u8[:], n: i64, t: i64, rand: const u8[:], out: u8[>..]&) -> bool {
     let len = secret.len;
-    if !shares_ok(n, t, 65536) || len % 2 != 0 || rand.len != (t - 1) * len { return false; }
+    if !bignum_detail::shares_ok(n, t, 65536) || len % 2 != 0 || rand.len != (t - 1) * len { return false; }
     out.clear();
     out.resize(n * len, 0);
     for i in n {
@@ -219,8 +219,8 @@ fn split_gf16_with(secret: const u8[:], n: i64, t: i64, rand: const u8[:], out: 
         while k < len {
             var acc: u16 = 0;
             var j = t - 1;
-            while j >= 1 { acc = gf16_mul(acc, x) ^ get16(rand, (j - 1) * len + k); j--; }
-            put16(out[i * len..], k, gf16_mul(acc, x) ^ get16(secret, k));
+            while j >= 1 { acc = bignum_detail::gf16_mul(acc, x) ^ bignum_detail::get16(rand, (j - 1) * len + k); j--; }
+            bignum_detail::put16(out[i * len..], k, bignum_detail::gf16_mul(acc, x) ^ bignum_detail::get16(secret, k));
             k += 2;
         }
     }
@@ -228,13 +228,13 @@ fn split_gf16_with(secret: const u8[:], n: i64, t: i64, rand: const u8[:], out: 
 }
 
 fn split_gf16(secret: const u8[:], n: i64, t: i64, out: u8[>..]&) -> bool {
-    if !shares_ok(n, t, 65536) || secret.len % 2 != 0 { return false; }
-    let r = coefficients((t - 1) * secret.len);
+    if !bignum_detail::shares_ok(n, t, 65536) || secret.len % 2 != 0 { return false; }
+    let r = bignum_detail::coefficients((t - 1) * secret.len);
     return split_gf16_with(secret, n, t, r, out);
 }
 
 fn join_gf16(xs: const i64[:], parts: const u8[:], len: i64, out: u8[>..]&) -> bool {
-    if !xs_ok(xs, 65536) || len <= 0 || len % 2 != 0 || parts.len != xs.len * len { return false; }
+    if !bignum_detail::xs_ok(xs, 65536) || len <= 0 || len % 2 != 0 || parts.len != xs.len * len { return false; }
     out.clear();
     out.resize(len, 0);
     for i in xs.len {
@@ -242,14 +242,14 @@ fn join_gf16(xs: const i64[:], parts: const u8[:], len: i64, out: u8[>..]&) -> b
         var den: u16 = 1;
         for j in xs.len {
             if j != i {
-                num = gf16_mul(num, xs[j] as! u16);
-                den = gf16_mul(den, (xs[j] ^ xs[i]) as! u16);
+                num = bignum_detail::gf16_mul(num, xs[j] as! u16);
+                den = bignum_detail::gf16_mul(den, (xs[j] ^ xs[i]) as! u16);
             }
         }
-        let l = gf16_mul(num, gf16_inv(den));
+        let l = bignum_detail::gf16_mul(num, bignum_detail::gf16_inv(den));
         var k = 0;
         while k < len {
-            put16(out, k, get16(out, k) ^ gf16_mul(get16(parts, i * len + k), l));
+            bignum_detail::put16(out, k, bignum_detail::get16(out, k) ^ bignum_detail::gf16_mul(bignum_detail::get16(parts, i * len + k), l));
             k += 2;
         }
     }
@@ -263,27 +263,27 @@ fn join_gf16(xs: const i64[:], parts: const u8[:], len: i64, out: u8[>..]&) -> b
 fn prime_field_ok(prime: const u8[:], len: i64) -> bool {
     let p = from_bytes_be(prime);
     if cmp_i64(p, 5) < 0 || !is_odd(p) || bit_len(p) <= 8 * len { return false; }
-    return miller_rabin_vartime(p, 40);
+    return bignum_detail::miller_rabin_vartime(p, 40);
 }
 
 // The prime field's pieces: the modulus's limbs, its Montgomery constants.
-struct Field { n: i64, m0i: u32, m: u32[>..] }
+struct bignum_detail::Field { n: i64, m0i: u32, m: u32[>..] }
 
-fn field_of(prime: const u8[:]) -> Field {
+fn bignum_detail::field_of(prime: const u8[:]) -> Field {
     var f = Field { n: (prime.len + 3) / 4, m0i: 0, m: [] };
     f.m.resize(f.n, 0);
-    limbs_from_be(f.m, prime);
-    f.m0i = mont_m0i(f.m[0]);
+    bignum::limbs_from_be(f.m, prime);
+    f.m0i = bignum::mont_m0i(f.m[0]);
     return f;
 }
 
 // r = a * b mod m: a * b / R, then times R^2 / R.
-fn field_mul(f: const Field&, r: u32[:], a: const u32[:], b: const u32[:], r2: const u32[:], t: u32[:], tmp: u32[:]) {
-    mont_mul(tmp, a, b, f.m, f.m0i, t);
-    mont_mul(r, tmp, r2, f.m, f.m0i, t);
+fn bignum_detail::field_mul(f: const Field&, r: u32[:], a: const u32[:], b: const u32[:], r2: const u32[:], t: u32[:], tmp: u32[:]) {
+    bignum::mont_mul(tmp, a, b, f.m, f.m0i, t);
+    bignum::mont_mul(r, tmp, r2, f.m, f.m0i, t);
 }
 
-fn small_limbs(n: i64, v: i64) -> u32[>..] {
+fn bignum_detail::small_limbs(n: i64, v: i64) -> u32[>..] {
     var r: u32[>..] = [];
     r.resize(n, 0);
     r[0] = v as! u32;
@@ -296,15 +296,15 @@ fn small_limbs(n: i64, v: i64) -> u32[>..] {
 // prime.len + 8 bytes, reduced mod the prime: (t - 1) * (prime.len + 8).
 fn split_prime_with(secret: const u8[:], prime: const u8[:], n: i64, t: i64, rand: const u8[:], out: u8[>..]&) -> bool {
     let w = prime.len;
-    if !shares_ok(n, t, 1 << 31) || secret.len > w || rand.len != (t - 1) * (w + 8) { return false; }
+    if !bignum_detail::shares_ok(n, t, 1 << 31) || secret.len > w || rand.len != (t - 1) * (w + 8) { return false; }
     if cmp_i64(from_bytes_be(prime), n) <= 0 { return false; }
-    let f = field_of(prime);
+    let f = bignum_detail::field_of(prime);
     let nl = f.n;
-    var r2 = small_limbs(nl, 0);
+    var r2 = bignum_detail::small_limbs(nl, 0);
     mont_r2(r2, f.m);
-    var t2 = small_limbs(nl + 2, 0);
-    var tmp = small_limbs(nl, 0);
-    var s = small_limbs(nl, 0);
+    var t2 = bignum_detail::small_limbs(nl + 2, 0);
+    var tmp = bignum_detail::small_limbs(nl, 0);
+    var s = bignum_detail::small_limbs(nl, 0);
     limbs_from_be(s, secret);
     if ct_lt(s, f.m) == 0 { return false; }
     // The coefficients, each reduced into the field.
@@ -318,18 +318,18 @@ fn split_prime_with(secret: const u8[:], prime: const u8[:], n: i64, t: i64, ran
     }
     out.clear();
     out.resize(n * w, 0);
-    var acc = small_limbs(nl, 0);
-    var prod = small_limbs(nl, 0);
+    var acc = bignum_detail::small_limbs(nl, 0);
+    var prod = bignum_detail::small_limbs(nl, 0);
     for i in n {
-        let x = small_limbs(nl, i + 1);
+        let x = bignum_detail::small_limbs(nl, i + 1);
         for &a in acc { a = 0; }
         var j = t - 1;
         while j >= 1 {
-            field_mul(f, prod, acc, x, r2, t2, tmp);
+            bignum_detail::field_mul(f, prod, acc, x, r2, t2, tmp);
             ct_mod_add(acc, prod, coef[(j - 1) * nl..j * nl], f.m);
             j--;
         }
-        field_mul(f, prod, acc, x, r2, t2, tmp);
+        bignum_detail::field_mul(f, prod, acc, x, r2, t2, tmp);
         ct_mod_add(acc, prod, s, f.m);
         be_from_limbs(out[i * w..(i + 1) * w], acc);
     }
@@ -337,8 +337,8 @@ fn split_prime_with(secret: const u8[:], prime: const u8[:], n: i64, t: i64, ran
 }
 
 fn split_prime(secret: const u8[:], prime: const u8[:], n: i64, t: i64, out: u8[>..]&) -> bool {
-    if !shares_ok(n, t, 1 << 31) { return false; }
-    let r = coefficients((t - 1) * (prime.len + 8));
+    if !bignum_detail::shares_ok(n, t, 1 << 31) { return false; }
+    let r = bignum_detail::coefficients((t - 1) * (prime.len + 8));
     return split_prime_with(secret, prime, n, t, r, out);
 }
 
@@ -347,22 +347,22 @@ fn split_prime(secret: const u8[:], prime: const u8[:], n: i64, t: i64, out: u8[
 // which parts that are not the secret's (too few, or others) mostly give.
 fn join_prime(xs: const i64[:], parts: const u8[:], prime: const u8[:], len: i64, out: u8[>..]&) -> bool {
     let w = prime.len;
-    if !xs_ok(xs, 1 << 31) || len <= 0 || len > w || parts.len != xs.len * w { return false; }
+    if !bignum_detail::xs_ok(xs, 1 << 31) || len <= 0 || len > w || parts.len != xs.len * w { return false; }
     let pb = from_bytes_be(prime);
     for x in xs { if cmp_i64(pb, x) <= 0 { return false; } }
-    let f = field_of(prime);
+    let f = bignum_detail::field_of(prime);
     let nl = f.n;
-    var r2 = small_limbs(nl, 0);
+    var r2 = bignum_detail::small_limbs(nl, 0);
     mont_r2(r2, f.m);
-    var t2 = small_limbs(nl + 2, 0);
-    var tmp = small_limbs(nl, 0);
-    var sum = small_limbs(nl, 0);
-    var y = small_limbs(nl, 0);
-    var num = small_limbs(nl, 0);
-    var den = small_limbs(nl, 0);
-    var prod = small_limbs(nl, 0);
-    var inv = small_limbs(nl, 0);
-    var diff = small_limbs(nl, 0);
+    var t2 = bignum_detail::small_limbs(nl + 2, 0);
+    var tmp = bignum_detail::small_limbs(nl, 0);
+    var sum = bignum_detail::small_limbs(nl, 0);
+    var y = bignum_detail::small_limbs(nl, 0);
+    var num = bignum_detail::small_limbs(nl, 0);
+    var den = bignum_detail::small_limbs(nl, 0);
+    var prod = bignum_detail::small_limbs(nl, 0);
+    var inv = bignum_detail::small_limbs(nl, 0);
+    var diff = bignum_detail::small_limbs(nl, 0);
     for i in xs.len {
         limbs_from_be(y, parts[i * w..(i + 1) * w]);
         if ct_lt(y, f.m) == 0 { return false; }
@@ -370,20 +370,20 @@ fn join_prime(xs: const i64[:], parts: const u8[:], prime: const u8[:], len: i64
         num[0] = 1;
         for &a in den { a = 0; }
         den[0] = 1;
-        let xi = small_limbs(nl, xs[i]);
+        let xi = bignum_detail::small_limbs(nl, xs[i]);
         for j in xs.len {
             if j != i {
-                let xj = small_limbs(nl, xs[j]);
-                field_mul(f, prod, num, xj, r2, t2, tmp);
+                let xj = bignum_detail::small_limbs(nl, xs[j]);
+                bignum_detail::field_mul(f, prod, num, xj, r2, t2, tmp);
                 for k in nl { num[k] = prod[k]; }
                 ct_mod_sub(diff, xj, xi, f.m);
-                field_mul(f, prod, den, diff, r2, t2, tmp);
+                bignum_detail::field_mul(f, prod, den, diff, r2, t2, tmp);
                 for k in nl { den[k] = prod[k]; }
             }
         }
         if ct_mod_inv(inv, den, f.m) == 0 { return false; }
-        field_mul(f, prod, num, inv, r2, t2, tmp);       // the coefficient
-        field_mul(f, inv, y, prod, r2, t2, tmp);         // times the part
+        bignum_detail::field_mul(f, prod, num, inv, r2, t2, tmp);       // the coefficient
+        bignum_detail::field_mul(f, inv, y, prod, r2, t2, tmp);         // times the part
         ct_mod_add(prod, sum, inv, f.m);
         for k in nl { sum[k] = prod[k]; }
     }

@@ -19,16 +19,16 @@ import bignum.ct;
 import bignum.sha3;
 import os;
 
-let MLKEM_Q: i16 = 3329;
+let bignum_detail::MLKEM_Q: i16 = 3329;
 
 // q^-1 mod 2^16, for Montgomery reduction.
-let MLKEM_QINV: u16 = 62209;
+let bignum_detail::MLKEM_QINV: u16 = 62209;
 
 // zeta^BitRev7(i) R mod q for zeta = 17 (FIPS 203 §4.3), centered, and
 // gamma_i = zeta^(2 BitRev7(i) + 1) R mod q: the NTT's twiddles in
 // Montgomery form, so that a Montgomery multiplication by one is a plain
 // multiplication by the root.
-let MLKEM_ZETAS: i16[128] = [
+let bignum_detail::MLKEM_ZETAS: i16[128] = [
     -1044, -758, -359, -1517, 1493, 1422, 287, 202, -171, 622, 1577, 182, 962, -1202, -1474, 1468,
     573, -1325, 264, 383, -829, 1458, -1602, -130, -681, 1017, 732, 608, -1542, 411, -205, -1571,
     1223, 652, -552, 1015, -1293, 1491, -282, -1544, 516, -8, -320, -666, -1618, -1162, 126, 1469,
@@ -38,7 +38,7 @@ let MLKEM_ZETAS: i16[128] = [
     817, 1097, 603, 610, 1322, -1285, -1465, 384, -1215, -136, 1218, -1335, -874, 220, -1187, -1659,
     -1185, -1530, -1278, 794, -1510, -854, -870, 478, -108, -308, 996, 991, 958, -1460, 1522, 1628
 ];
-let MLKEM_GAMMAS: i16[128] = [
+let bignum_detail::MLKEM_GAMMAS: i16[128] = [
     -1103, 1103, 430, -430, 555, -555, 843, -843, -1251, 1251, 871, -871, 1550, -1550, 105, -105,
     422, -422, 587, -587, 177, -177, -235, 235, -291, 291, -460, 460, 1574, -1574, 1653, -1653,
     -246, 246, 778, -778, 1159, -1159, -147, 147, -777, 777, 1483, -1483, -602, 602, 1119, -1119,
@@ -50,17 +50,17 @@ let MLKEM_GAMMAS: i16[128] = [
 ];
 
 // The parameter sets, by k.
-fn mlkem_eta1(k: i64) -> i64 { if k == 2 { 3 } else { 2 } }
-fn mlkem_du(k: i64) -> i64 { if k == 4 { 11 } else { 10 } }
-fn mlkem_dv(k: i64) -> i64 { if k == 4 { 5 } else { 4 } }
+fn bignum_detail::mlkem_eta1(k: i64) -> i64 { if k == 2 { 3 } else { 2 } }
+fn bignum_detail::mlkem_du(k: i64) -> i64 { if k == 4 { 11 } else { 10 } }
+fn bignum_detail::mlkem_dv(k: i64) -> i64 { if k == 4 { 5 } else { 4 } }
 fn mlkem_ek_len(k: i64) -> i64 { 384 * k + 32 }
 fn mlkem_dk_len(k: i64) -> i64 { 768 * k + 96 }
-fn mlkem_ct_len(k: i64) -> i64 { 32 * (mlkem_du(k) * k + mlkem_dv(k)) }
+fn mlkem_ct_len(k: i64) -> i64 { 32 * (bignum_detail::mlkem_du(k) * k + bignum_detail::mlkem_dv(k)) }
 
 // a R^-1 mod q, in (-q, q), for |a| < q 2^15 (Montgomery reduction): t =
 // a q^-1 mod 2^16 makes a - t q a multiple of 2^16. The low half wraps in
 // a u16 multiply, as the reference's int16_t cast does.
-inline fn mlkem_mont(a: i32) -> i16 {
+inline fn bignum_detail::mlkem_mont(a: i32) -> i16 {
     let t = ((a as! u16) * MLKEM_QINV) as! i16;
     return ((a - (t as i32) * 3329) >> 16) as! i16;
 }
@@ -70,24 +70,24 @@ inline fn mlkem_mont(a: i32) -> i16 {
 // clang keeps unsigned 32-bit arithmetic 32 bits wide when it vectorizes,
 // where the signed form's widened operations cost a scalar multiply per
 // lane.
-inline fn mlkem_barrett(a: i16) -> i16 {
+inline fn bignum_detail::mlkem_barrett(a: i16) -> i16 {
     let x = ((a as i32) + 33290) as! u32;
     let t = (x * 20159 + (1 << 25)) >> 26;
     return (x - t * 3329) as! i16;
 }
 
 // a b R^-1 mod q, in (-q, q).
-inline fn mlkem_fqmul(a: i16, b: i16) -> i16 { mlkem_mont((a as i32) * b) }
+inline fn bignum_detail::mlkem_fqmul(a: i16, b: i16) -> i16 { mlkem_mont((a as i32) * b) }
 
 // x mod q in [0, q) for x in (-q, q), with a mask from the sign.
-inline fn mlkem_canon(x: i16) -> i16 { x + ((x >> 15) & 3329) }
+inline fn bignum_detail::mlkem_canon(x: i16) -> i16 { x + ((x >> 15) & 3329) }
 
 // One layer of the NTT (Algorithm 9), blocks of 2 len coefficients from
 // twiddle k. Each call has a constant len, so that clang vectorizes the
 // butterflies within a block (len 8 and up) with no overlap to rule out.
 // No reduction: a layer adds less than q to the largest |coefficient|, so
 // inputs below q stay below 8q < 2^15.
-inline fn mlkem_ntt_layer(f: i16[:], len: i64, k: i64) {
+inline fn bignum_detail::mlkem_ntt_layer(f: i16[:], len: i64, k: i64) {
     for b in 128 / len {
         let z = MLKEM_ZETAS[k + b];
         let s = 2 * len * b;
@@ -101,7 +101,7 @@ inline fn mlkem_ntt_layer(f: i16[:], len: i64, k: i64) {
 }
 
 // The NTT of f (|coefficients| < q), reduced: centered, below q/2.
-fn mlkem_ntt(f: i16[:]) {
+fn bignum_detail::mlkem_ntt(f: i16[:]) {
     assert(f.len == 256);
     mlkem_ntt_layer(f, 128, 1);
     mlkem_ntt_layer(f, 64, 2);
@@ -116,7 +116,7 @@ fn mlkem_ntt(f: i16[:]) {
 // One layer of the inverse NTT (Algorithm 10): the sum reduced, the
 // difference (taken the other way round, which the twiddle's sign absorbs)
 // multiplied by the twiddle, so every coefficient stays below q.
-inline fn mlkem_ntt_inv_layer(f: i16[:], len: i64, k: i64) {
+inline fn bignum_detail::mlkem_ntt_inv_layer(f: i16[:], len: i64, k: i64) {
     for b in 128 / len {
         let z = MLKEM_ZETAS[k - b];
         let s = 2 * len * b;
@@ -132,7 +132,7 @@ inline fn mlkem_ntt_inv_layer(f: i16[:], len: i64, k: i64) {
 // The inverse NTT of f (|coefficients| < q), times R (from the factor
 // 1441 = R^2 / 128): it undoes the R^-1 a product in the NTT domain
 // carries. Coefficients end in (-q, q).
-fn mlkem_ntt_inv(f: i16[:]) {
+fn bignum_detail::mlkem_ntt_inv(f: i16[:]) {
     assert(f.len == 256);
     mlkem_ntt_inv_layer(f, 2, 127);
     mlkem_ntt_inv_layer(f, 4, 63);
@@ -149,7 +149,7 @@ fn mlkem_ntt_inv(f: i16[:]) {
 // polynomials each, a's coefficients below 2^12 and b's below q/2 in
 // absolute value. Each pair's products are added up across the k terms in
 // i32s, below 2^26 < q 2^15, and reduced once.
-fn mlkem_basemul_acc(r: i16[:], a: const i16[:], b: const i16[:], k: i64) {
+fn bignum_detail::mlkem_basemul_acc(r: i16[:], a: const i16[:], b: const i16[:], k: i64) {
     assert(r.len == 256 && a.len == 256 * k && b.len == 256 * k);
     var c0: i16[128] = [0; 128];
     var c1: i16[128] = [0; 128];
@@ -173,7 +173,7 @@ fn mlkem_basemul_acc(r: i16[:], a: const i16[:], b: const i16[:], k: i64) {
 // ByteEncode_d (Algorithm 5) of 256 values below 2^d into out's 32 d
 // bytes: eight values make d bytes, gathered in two words. Each call has a
 // constant d, so the shifts are constants once clang unrolls.
-inline fn mlkem_pack(out: u8[:], v: const u16[256]&, d: i64) {
+inline fn bignum_detail::mlkem_pack(out: u8[:], v: const u16[256]&, d: i64) {
     assert(out.len == 32 * d);
     for g in 32 {
         var lo: u64 = 0;
@@ -189,7 +189,7 @@ inline fn mlkem_pack(out: u8[:], v: const u16[256]&, d: i64) {
 }
 
 // ByteDecode_d (Algorithm 6): the 256 d-bit values of b's 32 d bytes.
-inline fn mlkem_unpack(v: u16[256]&, b: const u8[:], d: i64) {
+inline fn bignum_detail::mlkem_unpack(v: u16[256]&, b: const u8[:], d: i64) {
     assert(b.len == 32 * d);
     let mask: u64 = (1 << d) - 1;
     for g in 32 {
@@ -212,19 +212,19 @@ inline fn mlkem_unpack(v: u16[256]&, b: const u8[:], d: i64) {
 // Compress_d(x) = round(2^d x / q) mod 2^d for x in [0, q): the division
 // by q is a multiply by ceil(2^33 / q) and a shift, exact for the
 // numerators below 2^23 that occur (KyberSlash: never a division).
-inline fn mlkem_compress(x: i16, d: i64) -> u16 {
+inline fn bignum_detail::mlkem_compress(x: i16, d: i64) -> u16 {
     let n = ((x as! u64) << d) + 1664;
     return (((n * 2580335) >> 33) & ((1 << d) - 1)) as! u16;
 }
 
 // Decompress_d(y) = round(q y / 2^d).
-inline fn mlkem_decompress(y: u16, d: i64) -> i16 {
+inline fn bignum_detail::mlkem_decompress(y: u16, d: i64) -> i16 {
     ((y as u32 * 3329 + (1 << (d - 1))) >> d) as! i16
 }
 
 // The 12-bit encoding of a polynomial with coefficients in (-q, q), as
 // their representatives in [0, q).
-fn mlkem_encode12(out: u8[:], f: const i16[:]) {
+fn bignum_detail::mlkem_encode12(out: u8[:], f: const i16[:]) {
     assert(f.len == 256);
     var v: u16[256] = [0; 256];
     for i in 256 { v[i] = mlkem_canon(f[i]) as! u16; }
@@ -232,7 +232,7 @@ fn mlkem_encode12(out: u8[:], f: const i16[:]) {
 }
 
 // f's 12-bit coefficients from b (not reduced: they may be q or more).
-fn mlkem_decode12(f: i16[:], b: const u8[:]) {
+fn bignum_detail::mlkem_decode12(f: i16[:], b: const u8[:]) {
     assert(f.len == 256);
     var v: u16[256] = [0; 256];
     mlkem_unpack(v, b, 12);
@@ -240,7 +240,7 @@ fn mlkem_decode12(f: i16[:], b: const u8[:]) {
 }
 
 // Compress_d and ByteEncode_d of f (coefficients in (-q, q)) into out.
-fn mlkem_compress_poly(out: u8[:], f: const i16[:], d: i64) {
+fn bignum_detail::mlkem_compress_poly(out: u8[:], f: const i16[:], d: i64) {
     assert(f.len == 256);
     var v: u16[256] = [0; 256];
     for i in 256 { v[i] = mlkem_compress(mlkem_canon(f[i]), d); }
@@ -251,7 +251,7 @@ fn mlkem_compress_poly(out: u8[:], f: const i16[:], d: i64) {
 }
 
 // ByteDecode_d and Decompress_d of b into f.
-fn mlkem_decompress_poly(f: i16[:], b: const u8[:], d: i64) {
+fn bignum_detail::mlkem_decompress_poly(f: i16[:], b: const u8[:], d: i64) {
     assert(f.len == 256);
     var v: u16[256] = [0; 256];
     if d == 4 { mlkem_unpack(v, b, 4); }
@@ -262,7 +262,7 @@ fn mlkem_decompress_poly(f: i16[:], b: const u8[:], d: i64) {
 }
 
 // The SHAKE128 state of rho || x || y (34 bytes, one block), absorbed.
-fn mlkem_xof_init(st: u64[25]&, rho: const u8[:], x: u8, y: u8) {
+fn bignum_detail::mlkem_xof_init(st: u64[25]&, rho: const u8[:], x: u8, y: u8) {
     for l in 25 { st[l] = 0; }
     for l in 4 { st[l] = keccak_ld64(rho, 8 * l); }
     st[4] = x | (y as u64) << 8 | 0x1f << 16;
@@ -274,7 +274,7 @@ fn mlkem_xof_init(st: u64[25]&, rho: const u8[:], x: u8, y: u8) {
 // by its comparison with q, so there is no branch on it (the matrix is
 // public; one candidate in five is rejected, at random, which a branch
 // would mispredict). t has room for 16 past n.
-inline fn mlkem_rej16(t: i16[272]&, n0: i64, w0: u64, w1: u64, w2: u64) -> i64 {
+inline fn bignum_detail::mlkem_rej16(t: i16[272]&, n0: i64, w0: u64, w1: u64, w2: u64) -> i64 {
     var n = n0;
     let d: u64[16] = [w0, w0 >> 12, w0 >> 24, w0 >> 36, w0 >> 48, w0 >> 60 | w1 << 4,
                       w1 >> 8, w1 >> 20, w1 >> 32, w1 >> 44, w1 >> 56 | w2 << 8,
@@ -289,7 +289,7 @@ inline fn mlkem_rej16(t: i16[272]&, n0: i64, w0: u64, w1: u64, w2: u64) -> i64 {
 
 // A squeezed SHAKE128 block's candidates (seven groups of three lanes)
 // into t, until it holds 256.
-inline fn mlkem_rej_block(t: i16[272]&, n0: i64, st: const u64[25]&) -> i64 {
+inline fn bignum_detail::mlkem_rej_block(t: i16[272]&, n0: i64, st: const u64[25]&) -> i64 {
     var n = n0;
     for g in 7 {
         if n < 256 { n = mlkem_rej16(t, n, st[3 * g], st[3 * g + 1], st[3 * g + 2]); }
@@ -301,7 +301,7 @@ inline fn mlkem_rej_block(t: i16[272]&, n0: i64, st: const u64[25]&) -> i64 {
 // SHAKE128(rho || x0 || y0) and g from SHAKE128(rho || x1 || y1), squeezed
 // straight from the Keccak states: their permutations run together
 // (keccak_f2) while both need more, then one at a time.
-fn mlkem_sample_ntt2(f: i16[:], g: i16[:], rho: const u8[:], x0: u8, y0: u8, x1: u8, y1: u8) {
+fn bignum_detail::mlkem_sample_ntt2(f: i16[:], g: i16[:], rho: const u8[:], x0: u8, y0: u8, x1: u8, y1: u8) {
     assert(f.len == 256 && g.len == 256);
     var a: u64[25] = [0; 25];
     var b: u64[25] = [0; 25];
@@ -329,7 +329,7 @@ fn mlkem_sample_ntt2(f: i16[:], g: i16[:], rho: const u8[:], x0: u8, y0: u8, x1:
 }
 
 // SampleNTT (Algorithm 7) for one entry.
-fn mlkem_sample_ntt(f: i16[:], rho: const u8[:], x: u8, y: u8) {
+fn bignum_detail::mlkem_sample_ntt(f: i16[:], rho: const u8[:], x: u8, y: u8) {
     assert(f.len == 256);
     var a: u64[25] = [0; 25];
     mlkem_xof_init(a, rho, x, y);
@@ -345,7 +345,7 @@ fn mlkem_sample_ntt(f: i16[:], rho: const u8[:], x: u8, y: u8) {
 // The matrix A (transpose false) or its transpose in the NTT domain, k * k
 // polynomials row by row: A[i][j] = SampleNTT(rho || j || i), two entries
 // at a time.
-fn mlkem_matrix(a: i16[:], rho: const u8[:], k: i64, transpose: bool) {
+fn bignum_detail::mlkem_matrix(a: i16[:], rho: const u8[:], k: i64, transpose: bool) {
     let n = k * k;
     assert(a.len == 256 * n);
     var e = 0;
@@ -366,7 +366,7 @@ fn mlkem_matrix(a: i16[:], rho: const u8[:], k: i64, transpose: bool) {
 }
 
 // The SHAKE256 state of s || nonce (33 bytes, one block), absorbed.
-fn mlkem_prf_init(st: u64[25]&, s: const u8[:], nonce: u8) {
+fn bignum_detail::mlkem_prf_init(st: u64[25]&, s: const u8[:], nonce: u8) {
     for l in 25 { st[l] = 0; }
     for l in 4 { st[l] = keccak_ld64(s, 8 * l); }
     st[4] = (nonce as u64) | 0x1f << 8;
@@ -377,7 +377,7 @@ fn mlkem_prf_init(st: u64[25]&, s: const u8[:], nonce: u8) {
 // coefficients a lane: each the difference of two 2-bit popcounts, added
 // up for a whole word at a time with masks (as the reference
 // implementation does), no branch, no table.
-inline fn mlkem_cbd_eta2(f: i16[:], w: const u64[25]&) {
+inline fn bignum_detail::mlkem_cbd_eta2(f: i16[:], w: const u64[25]&) {
     for l in 16 {
         let x = w[l];
         let d = (x & 0x5555555555555555) + ((x >> 1) & 0x5555555555555555);
@@ -389,7 +389,7 @@ inline fn mlkem_cbd_eta2(f: i16[:], w: const u64[25]&) {
 
 // SamplePolyCBD_3 of 192 bytes in 24 lanes: three lanes are four 48-bit
 // groups of 8 coefficients, three bits for x and three for y.
-inline fn mlkem_cbd_eta3(f: i16[:], w: const u64[24]&) {
+inline fn bignum_detail::mlkem_cbd_eta3(f: i16[:], w: const u64[24]&) {
     for g in 8 {
         let w0 = w[3 * g]; let w1 = w[3 * g + 1]; let w2 = w[3 * g + 2];
         let q: u64[4] = [w0, w0 >> 48 | w1 << 16, w1 >> 32 | w2 << 32, w2 >> 16];
@@ -407,7 +407,7 @@ inline fn mlkem_cbd_eta3(f: i16[:], w: const u64[24]&) {
 // SamplePolyCBD_eta (Algorithm 8) of PRF_eta(s, b) = SHAKE256(s || b),
 // squeezed straight from the Keccak state: eta 2 takes 128 bytes, one
 // block; eta 3 takes 192, 17 lanes of the first block and 7 of the next.
-fn mlkem_cbd(f: i16[:], s: const u8[:], b: u8, eta: i64) {
+fn bignum_detail::mlkem_cbd(f: i16[:], s: const u8[:], b: u8, eta: i64) {
     assert(f.len == 256);
     var a: u64[25] = [0; 25];
     mlkem_prf_init(a, s, b);
@@ -425,7 +425,7 @@ fn mlkem_cbd(f: i16[:], s: const u8[:], b: u8, eta: i64) {
 
 // mlkem_cbd for nonces b0 and b1 at once, the two streams' permutations
 // run together.
-fn mlkem_cbd2(f: i16[:], g: i16[:], s: const u8[:], b0: u8, b1: u8, eta: i64) {
+fn bignum_detail::mlkem_cbd2(f: i16[:], g: i16[:], s: const u8[:], b0: u8, b1: u8, eta: i64) {
     assert(f.len == 256 && g.len == 256);
     var a: u64[25] = [0; 25];
     var b: u64[25] = [0; 25];
@@ -450,7 +450,7 @@ fn mlkem_cbd2(f: i16[:], g: i16[:], s: const u8[:], b0: u8, b1: u8, eta: i64) {
 // SamplePolyCBD_eta(PRF_eta(seed, i)) in out[256 (i - n0)..], with eta1
 // for the first `first` of them and 2 after. Two at a time where both
 // have the same eta.
-fn mlkem_noise(out: i16[:], seed: const u8[:], count: i64, first: i64, eta1: i64) {
+fn bignum_detail::mlkem_noise(out: i16[:], seed: const u8[:], count: i64, first: i64, eta1: i64) {
     assert(out.len == 256 * count);
     var i = 0;
     while i < count {
@@ -469,11 +469,11 @@ fn mlkem_noise(out: i16[:], seed: const u8[:], count: i64, first: i64, eta1: i64
 
 // K-PKE.KeyGen (Algorithm 13): the encryption key and the secret s in NTT
 // form.
-fn kpke_keygen(d: const u8[:], k: i64) -> u8[>..], u8[>..] {
+fn bignum_detail::kpke_keygen(d: const u8[:], k: i64) -> u8[>..], u8[>..] {
     var seed: u8[33] = [0; 33];
     for i in 32 { seed[i] = d[i]; }
     seed[32] = k as! u8;
-    let g = sha3(512, seed);
+    let g = bignum::sha3(512, seed);
     var a: i16[4096] = [0; 4096];
     mlkem_matrix(a[..256 * k * k], g[..32], k, false);
     return kpke_keygen_with(a[..256 * k * k], g[..32], g[32..], k);
@@ -482,7 +482,7 @@ fn kpke_keygen(d: const u8[:], k: i64) -> u8[>..], u8[>..] {
 // K-PKE.KeyGen from the matrix A (public, from rho; its rejection sampling
 // takes a time that depends on rho) on: everything that touches the secret
 // sigma, s and e, which takes the same time for every sigma.
-fn kpke_keygen_with(a: const i16[:], rho: const u8[:], sigma: const u8[:], k: i64) -> u8[>..], u8[>..] {
+fn bignum_detail::kpke_keygen_with(a: const i16[:], rho: const u8[:], sigma: const u8[:], k: i64) -> u8[>..], u8[>..] {
     let n = 256 * k;
     assert(a.len == k * n && rho.len == 32);
     // s and then e, from nonces 0 .. 2k - 1.
@@ -510,7 +510,7 @@ fn kpke_keygen_with(a: const i16[:], rho: const u8[:], sigma: const u8[:], k: i6
 
 // K-PKE.Encrypt (Algorithm 14). ek's coefficients may be q or more (a
 // decapsulation key is not checked for that); the arithmetic allows it.
-fn kpke_encrypt(ek: const u8[:], m: const u8[:], r: const u8[:], k: i64) -> u8[>..] {
+fn bignum_detail::kpke_encrypt(ek: const u8[:], m: const u8[:], r: const u8[:], k: i64) -> u8[>..] {
     let rho = ek[384 * k..384 * k + 32];
     let n = 256 * k;
     let du = mlkem_du(k);
@@ -548,7 +548,7 @@ fn kpke_encrypt(ek: const u8[:], m: const u8[:], r: const u8[:], k: i64) -> u8[>
 }
 
 // K-PKE.Decrypt (Algorithm 15).
-fn kpke_decrypt(dk: const u8[:], c: const u8[:], k: i64) -> u8[>..] {
+fn bignum_detail::kpke_decrypt(dk: const u8[:], c: const u8[:], k: i64) -> u8[>..] {
     let du = mlkem_du(k);
     let dv = mlkem_dv(k);
     let n = 256 * k;
@@ -582,7 +582,7 @@ fn kpke_decrypt(dk: const u8[:], c: const u8[:], k: i64) -> u8[>..] {
 // 16): the encapsulation key, and the expanded decapsulation key.
 fn mlkem_keys_from_seed(k: i64, seed: const u8[:]) -> u8[>..], u8[>..] {
     assert((k == 2 || k == 3 || k == 4) && seed.len == 64);
-    let ek, dkp = kpke_keygen(seed[..32], k);
+    let ek, dkp = bignum_detail::kpke_keygen(seed[..32], k);
     var dk: u8[>..] = [];
     dk.append(dkp);
     dk.append(ek);
@@ -607,8 +607,8 @@ fn mlkem_ek_ok(k: i64, ek: const u8[:]) -> bool {
     if ek.len != mlkem_ek_len(k) { return false; }
     var f: i16[256] = [0; 256];
     for i in k {
-        mlkem_decode12(f, ek[384 * i..384 * (i + 1)]);
-        for x in f { if x >= MLKEM_Q { return false; } }
+        bignum_detail::mlkem_decode12(f, ek[384 * i..384 * (i + 1)]);
+        for x in f { if x >= bignum_detail::MLKEM_Q { return false; } }
     }
     return true;
 }
@@ -622,7 +622,7 @@ fn mlkem_encaps_with(k: i64, ek: const u8[:], m: const u8[:]) -> u8[>..], u8[>..
     g_in.append(m);
     g_in.append(sha3(256, ek));
     let g = sha3(512, g_in);
-    let c = kpke_encrypt(ek, m, g[32..], k);
+    let c = bignum_detail::kpke_encrypt(ek, m, g[32..], k);
     key.append(g[..32]);
     return key, c, true;
 }
@@ -679,7 +679,7 @@ fn mlkem_decaps_dk(k: i64, dk: const u8[:], c: const u8[:]) -> u8[>..], bool {
     let h = dk[768 * k + 32..768 * k + 64];
     let z = dk[768 * k + 64..];
     if sha3(256, ek) != h { return out, false; }
-    let m2 = kpke_decrypt(dkp, c, k);
+    let m2 = bignum_detail::kpke_decrypt(dkp, c, k);
     var g_in: u8[>..] = [];
     g_in.append(m2);
     g_in.append(h);
@@ -688,7 +688,7 @@ fn mlkem_decaps_dk(k: i64, dk: const u8[:], c: const u8[:]) -> u8[>..], bool {
     jz.append(z);
     jz.append(c);
     let reject = shake(256, jz, 32);
-    let c2 = kpke_encrypt(ek, m2, g[32..], k);
+    let c2 = bignum_detail::kpke_encrypt(ek, m2, g[32..], k);
     let same = ct_eq_bytes(c, c2);
     let mask: u8 = (0 - same) as! u8;                  // 0xff when they match
     out.resize(32, 0);

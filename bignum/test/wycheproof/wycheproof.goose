@@ -330,13 +330,13 @@ fn run(w: const u8[:][:]) -> bool {
         var rnd: u8[32] = [0; 32];
         let r = unhex(w[9]);
         if r.len == 32 { for i in 32 { rnd[i] = r[i]; } } else if r.len != 0 { return false; }
-        return bignum::mldsa_sign_internal(set, seed, mu, rnd) == unhex(w[10]);
+        return bignum_detail::mldsa_sign_internal(set, seed, mu, rnd) == unhex(w[10]);
     }
     if k == "prime" {
         let v = unhex(w[3]);
         if v.len > 0 && v[0] >= 0x80 { return false; }            // negative (two's complement)
-        let primes = bignum::small_primes();
-        return bignum::dsa_probably_prime(bignum::from_bytes_be(v), primes);
+        let primes = bignum_detail::small_primes();
+        return bignum_detail::dsa_probably_prime(bignum::from_bytes_be(v), primes);
     }
     print("unknown kind ", k);
     assert(false);
@@ -348,10 +348,10 @@ fn main() {
     if a.len != 2 && !(a.len == 3 && a[2] == "soft") { print("usage: wycheproof <converted file> [soft]"); exit(2); }
     // "soft": the software paths, not the CPU's AES, GHASH and SHA instructions.
     if a.len == 3 {
-        bignum::aes_soft_only = true;
-        bignum::sha1_soft_only = true;
-        bignum::sha256_soft_only = true;
-        bignum::sha512_soft_only = true;
+        bignum_detail::aes_soft_only = true;
+        bignum_detail::sha1_soft_only = true;
+        bignum_detail::sha256_soft_only = true;
+        bignum_detail::sha512_soft_only = true;
     }
     var text: u8[>..] = [];
     if !read_file(a[1], text) { print("cannot read ", a[1]); exit(2); }

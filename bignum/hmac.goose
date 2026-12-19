@@ -33,14 +33,14 @@ let HASH_BLAKE2B_384: i64 = 2384;
 let HASH_BLAKE2B_512: i64 = 2512;
 let HASH_BLAKE2S_256: i64 = 1256;
 
-fn is_blake2b(bits: i64) -> bool { bits == HASH_BLAKE2B_256 || bits == HASH_BLAKE2B_384 || bits == HASH_BLAKE2B_512 }
+fn bignum_detail::is_blake2b(bits: i64) -> bool { bits == bignum::HASH_BLAKE2B_256 || bits == bignum::HASH_BLAKE2B_384 || bits == bignum::HASH_BLAKE2B_512 }
 
 fn hash_len(bits: i64) -> i64 {
     if bits == HASH_SHA512_224 || bits == HASH_SHA3_224 { return 28; }
     if bits == HASH_SHA512_256 || bits == HASH_SHA3_256 { return 32; }
     if bits == HASH_SHA3_384 { return 48; }
     if bits == HASH_SHA3_512 { return 64; }
-    if is_blake2b(bits) { return (bits - 2000) / 8; }
+    if bignum_detail::is_blake2b(bits) { return (bits - 2000) / 8; }
     if bits == HASH_BLAKE2S_256 { return 32; }
     return bits / 8;
 }
@@ -75,7 +75,7 @@ fn hash2(bits: i64, a: const u8[:], b: const u8[:]) -> u8[>..] {
         sha3_update(s, a);
         sha3_update(s, b);
         out = sha3_final(s);
-    } else if is_blake2b(bits) {
+    } else if bignum_detail::is_blake2b(bits) {
         var s = blake2b_init(hash_len(bits));
         blake2b_update(s, a);
         blake2b_update(s, b);
@@ -159,7 +159,7 @@ fn hmac_prefix_ct(bits: i64, key: const u8[:], prefix: const u8[:], data: const 
     let nw = bits / 32;
     let k0 = m_min / 64;
     for j in k0 {
-        if bits == 160 { sha1_blocks(s1.h, st[64 * j..64 * j + 64]); } else { sha256_blocks(s2.h, st[64 * j..64 * j + 64]); }
+        if bits == 160 { bignum_detail::sha1_blocks(s1.h, st[64 * j..64 * j + 64]); } else { bignum_detail::sha256_blocks(s2.h, st[64 * j..64 * j + 64]); }
     }
     var h: u32[8] = [0; 8];
     var blk: u8[64] = [0; 64];
@@ -173,10 +173,10 @@ fn hmac_prefix_ct(bits: i64, key: const u8[:], prefix: const u8[:], data: const 
             blk[i] = v as! u8;
         }
         if bits == 160 {
-            sha1_blocks(s1.h, blk);
+            bignum_detail::sha1_blocks(s1.h, blk);
             for w in 5 { h[w] = ct_select_u32(mask_last, s1.h[w], h[w]); }
         } else {
-            sha256_blocks(s2.h, blk);
+            bignum_detail::sha256_blocks(s2.h, blk);
             for w in 8 { h[w] = ct_select_u32(mask_last, s2.h[w], h[w]); }
         }
     }
@@ -193,10 +193,10 @@ fn hmac_sha384(key: const u8[:], msg: const u8[:]) -> u8[>..] { hmac(384, key, m
 fn hmac_sha512(key: const u8[:], msg: const u8[:]) -> u8[>..] { hmac(512, key, msg) }
 
 // Fixed-size, zero-allocation HMAC helpers for TLS 1.3, QUIC and JWT hot paths.
-fn hmac_sha256_3(key: const u8[:], a: const u8[:], b: const u8[:], c: const u8[:]) -> u8[32] {
+fn bignum_detail::hmac_sha256_3(key: const u8[:], a: const u8[:], b: const u8[:], c: const u8[:]) -> u8[32] {
     var kpad: u8[64] = [0; 64];
     if key.len > 64 {
-        let kh = sha256(key);
+        let kh = bignum::sha256(key);
         for i in 32 { kpad[i] = kh[i]; }
     } else {
         for i in key.len { kpad[i] = key[i]; }
@@ -207,24 +207,24 @@ fn hmac_sha256_3(key: const u8[:], a: const u8[:], b: const u8[:], c: const u8[:
         ipad[i] = kpad[i] ^ 0x36;
         opad[i] = kpad[i] ^ 0x5c;
     }
-    var inner = sha256_init();
-    sha256_update(inner, ipad);
-    sha256_update(inner, a);
-    sha256_update(inner, b);
-    sha256_update(inner, c);
-    var ih = sha256_final(inner);
-    var outer = sha256_init();
-    sha256_update(outer, opad);
-    sha256_update(outer, ih);
-    let out = sha256_final(outer);
-    ct_zeroize(kpad[..]);
-    ct_zeroize(ipad[..]);
-    ct_zeroize(opad[..]);
-    ct_zeroize(ih[..]);
+    var inner = bignum::sha256_init();
+    bignum::sha256_update(inner, ipad);
+    bignum::sha256_update(inner, a);
+    bignum::sha256_update(inner, b);
+    bignum::sha256_update(inner, c);
+    var ih = bignum::sha256_final(inner);
+    var outer = bignum::sha256_init();
+    bignum::sha256_update(outer, opad);
+    bignum::sha256_update(outer, ih);
+    let out = bignum::sha256_final(outer);
+    bignum::ct_zeroize(kpad[..]);
+    bignum::ct_zeroize(ipad[..]);
+    bignum::ct_zeroize(opad[..]);
+    bignum::ct_zeroize(ih[..]);
     return out;
 }
 
-fn hmac_sha512_3(bits: i64, key: const u8[:], a: const u8[:], b: const u8[:], c: const u8[:]) -> u8[64] {
+fn bignum_detail::hmac_sha512_3(bits: i64, key: const u8[:], a: const u8[:], b: const u8[:], c: const u8[:]) -> u8[64] {
     let hl = if bits == 384 { 48 } else { 64 };
     var kpad: u8[128] = [0; 128];
     if key.len > 128 {
@@ -244,36 +244,36 @@ fn hmac_sha512_3(bits: i64, key: const u8[:], a: const u8[:], b: const u8[:], c:
         ipad[i] = kpad[i] ^ 0x36;
         opad[i] = kpad[i] ^ 0x5c;
     }
-    var inner = if bits == 384 { sha384_init() } else { sha512_init() };
-    sha512_update(inner, ipad);
-    sha512_update(inner, a);
-    sha512_update(inner, b);
-    sha512_update(inner, c);
+    var inner = if bits == 384 { bignum::sha384_init() } else { bignum::sha512_init() };
+    bignum::sha512_update(inner, ipad);
+    bignum::sha512_update(inner, a);
+    bignum::sha512_update(inner, b);
+    bignum::sha512_update(inner, c);
     var ih = sha512_final_64(inner);
-    var outer = if bits == 384 { sha384_init() } else { sha512_init() };
-    sha512_update(outer, opad);
-    sha512_update(outer, ih[..hl]);
+    var outer = if bits == 384 { bignum::sha384_init() } else { bignum::sha512_init() };
+    bignum::sha512_update(outer, opad);
+    bignum::sha512_update(outer, ih[..hl]);
     let out = sha512_final_64(outer);
-    ct_zeroize(kpad[..]);
-    ct_zeroize(ipad[..]);
-    ct_zeroize(opad[..]);
-    ct_zeroize(ih[..]);
+    bignum::ct_zeroize(kpad[..]);
+    bignum::ct_zeroize(ipad[..]);
+    bignum::ct_zeroize(opad[..]);
+    bignum::ct_zeroize(ih[..]);
     return out;
 }
 
-fn hmac_sha256_32(key: const u8[:], msg: const u8[:]) -> u8[32] {
+fn bignum_detail::hmac_sha256_32(key: const u8[:], msg: const u8[:]) -> u8[32] {
     return hmac_sha256_3(key, msg, "", "");
 }
 
-fn hmac_sha384_48(key: const u8[:], msg: const u8[:]) -> u8[48] {
+fn bignum_detail::hmac_sha384_48(key: const u8[:], msg: const u8[:]) -> u8[48] {
     var full = hmac_sha512_3(384, key, msg, "", "");
     var out: u8[48] = [0; 48];
     for i in 48 { out[i] = full[i]; }
-    ct_zeroize(full[..]);
+    bignum::ct_zeroize(full[..]);
     return out;
 }
 
-fn hmac_sha512_64(key: const u8[:], msg: const u8[:]) -> u8[64] {
+fn bignum_detail::hmac_sha512_64(key: const u8[:], msg: const u8[:]) -> u8[64] {
     return hmac_sha512_3(512, key, msg, "", "");
 }
 
@@ -285,17 +285,17 @@ fn hkdf_extract_into(bits: i64, salt: const u8[:], ikm: const u8[:], out: u8[:])
     var z: u8[64] = [0; 64];
     let s = if salt.len == 0 { z[..hl] } else { salt };
     if bits == 256 {
-        let r = hmac_sha256_32(s, ikm);
+        let r = bignum_detail::hmac_sha256_32(s, ikm);
         for i in 32 { out[i] = r[i]; }
         return true;
     }
     if bits == 384 {
-        let r = hmac_sha384_48(s, ikm);
+        let r = bignum_detail::hmac_sha384_48(s, ikm);
         for i in 48 { out[i] = r[i]; }
         return true;
     }
     if bits == 512 {
-        let r = hmac_sha512_64(s, ikm);
+        let r = bignum_detail::hmac_sha512_64(s, ikm);
         for i in 64 { out[i] = r[i]; }
         return true;
     }
@@ -318,10 +318,10 @@ fn hkdf_expand_into(bits: i64, prk: const u8[:], info: const u8[:], out: u8[:]) 
         while pos < out.len {
             let ctr: u8[1] = [counter as! u8];
             if bits == 256 {
-                let blk = hmac_sha256_3(prk, prev[..prev_len], info, ctr);
+                let blk = bignum_detail::hmac_sha256_3(prk, prev[..prev_len], info, ctr);
                 for i in 32 { prev[i] = blk[i]; }
             } else {
-                let blk = hmac_sha512_3(bits, prk, prev[..prev_len], info, ctr);
+                let blk = bignum_detail::hmac_sha512_3(bits, prk, prev[..prev_len], info, ctr);
                 for i in hl { prev[i] = blk[i]; }
             }
             prev_len = hl;

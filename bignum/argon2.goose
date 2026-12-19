@@ -19,39 +19,39 @@ let ARGON2D: i64 = 0;
 let ARGON2I: i64 = 1;
 let ARGON2ID: i64 = 2;
 
-fn le32_bytes(out: u8[>..]&, x: i64) {
+fn bignum_detail::le32_bytes(out: u8[>..]&, x: i64) {
     for k in 4 { out.push((x >> (8 * k)) as! u8); }
 }
 
 // H' (RFC 9106 §3.3): a variable-length hash of x, len bytes.
-fn argon2_hash(x: const u8[:], len: i64) -> u8[>..] {
+fn bignum_detail::argon2_hash(x: const u8[:], len: i64) -> u8[>..] {
     var pre: u8[>..] = [];
     le32_bytes(pre, len);
-    var s = blake2b_init(::min(len, 64));
-    blake2b_update(s, pre);
-    blake2b_update(s, x);
+    var s = bignum::blake2b_init(::min(len, 64));
+    bignum::blake2b_update(s, pre);
+    bignum::blake2b_update(s, x);
     var out: u8[>..] = [];
     if len <= 64 {
-        out = blake2b_final(s);
+        out = bignum::blake2b_final(s);
         return out;
     }
-    var v = blake2b_final(s);
+    var v = bignum::blake2b_final(s);
     let r = (len + 31) / 32 - 2;
     out.append(v[..32]);
     for i in 1..r {
-        let nv = blake2b(v);
+        let nv = bignum::blake2b(v);
         v = copy(nv);
         out.append(v[..32]);
     }
-    let last = blake2b(v, len - 32 * r);
+    let last = bignum::blake2b(v, len - 32 * r);
     out.append(last);
     return out;
 }
 
-fn fbla(a: u64, b: u64) -> u64 { a + b + 2 * (a & 0xffffffff) * (b & 0xffffffff) }
+fn bignum_detail::fbla(a: u64, b: u64) -> u64 { a + b + 2 * (a & 0xffffffff) * (b & 0xffffffff) }
 
 // BLAKE2b's G with the multiplications Argon2 adds.
-fn argon2_gb(v: u64[:], a: i64, b: i64, c: i64, d: i64) {
+fn bignum_detail::argon2_gb(v: u64[:], a: i64, b: i64, c: i64, d: i64) {
     v[a] = fbla(v[a], v[b]); v[d] = b2_rotr64(v[d] ^ v[a], 32);
     v[c] = fbla(v[c], v[d]); v[b] = b2_rotr64(v[b] ^ v[c], 24);
     v[a] = fbla(v[a], v[b]); v[d] = b2_rotr64(v[d] ^ v[a], 16);
@@ -59,7 +59,7 @@ fn argon2_gb(v: u64[:], a: i64, b: i64, c: i64, d: i64) {
 }
 
 // The permutation P on the 16 words of q, at positions idx.
-fn argon2_p(q: u64[:], idx: const i64[:]) {
+fn bignum_detail::argon2_p(q: u64[:], idx: const i64[:]) {
     var v: u64[16] = [0; 16];
     for i in 16 { v[i] = q[idx[i]]; }
     argon2_gb(v, 0, 4, 8, 12); argon2_gb(v, 1, 5, 9, 13);
@@ -71,7 +71,7 @@ fn argon2_p(q: u64[:], idx: const i64[:]) {
 
 // out = G(x, y), or out ^= G(x, y) when xor (passes after the first). out
 // may be y (address blocks), not x.
-fn argon2_g(x: const u64[:], y: const u64[:], out: u64[:], xor: bool) {
+fn bignum_detail::argon2_g(x: const u64[:], y: const u64[:], out: u64[:], xor: bool) {
     var r: u64[128] = [0; 128];
     var q: u64[128] = [0; 128];
     for i in 128 { r[i] = x[i] ^ y[i]; q[i] = r[i]; }
@@ -91,7 +91,7 @@ fn argon2_g(x: const u64[:], y: const u64[:], out: u64[:], xor: bool) {
     }
 }
 
-fn argon2_block_from(mem: u64[:], at: i64, b: const u8[:]) {
+fn bignum_detail::argon2_block_from(mem: u64[:], at: i64, b: const u8[:]) {
     for i in 128 {
         var w: u64 = 0;
         for k in 8 { w = w | (b[8 * i + k] as u64) << (8 * k); }
@@ -107,19 +107,19 @@ fn argon2(kind: i64, password: const u8[:], salt: const u8[:], secret: const u8[
     assert(kind == ARGON2D || kind == ARGON2I || kind == ARGON2ID);
     assert(t >= 1 && p >= 1 && p < 1 << 24 && m >= 8 * p && len >= 4);
     var h0in: u8[>..] = [];
-    le32_bytes(h0in, p);
-    le32_bytes(h0in, len);
-    le32_bytes(h0in, m);
-    le32_bytes(h0in, t);
-    le32_bytes(h0in, 0x13);
-    le32_bytes(h0in, kind);
-    le32_bytes(h0in, password.len);
+    bignum_detail::le32_bytes(h0in, p);
+    bignum_detail::le32_bytes(h0in, len);
+    bignum_detail::le32_bytes(h0in, m);
+    bignum_detail::le32_bytes(h0in, t);
+    bignum_detail::le32_bytes(h0in, 0x13);
+    bignum_detail::le32_bytes(h0in, kind);
+    bignum_detail::le32_bytes(h0in, password.len);
     h0in.append(password);
-    le32_bytes(h0in, salt.len);
+    bignum_detail::le32_bytes(h0in, salt.len);
     h0in.append(salt);
-    le32_bytes(h0in, secret.len);
+    bignum_detail::le32_bytes(h0in, secret.len);
     h0in.append(secret);
-    le32_bytes(h0in, ad.len);
+    bignum_detail::le32_bytes(h0in, ad.len);
     h0in.append(ad);
     var h0 = blake2b(h0in);
     h0.resize(72, 0);
@@ -131,8 +131,8 @@ fn argon2(kind: i64, password: const u8[:], salt: const u8[:], secret: const u8[
     for l in p {
         for j in 2 {
             for k in 4 { h0[64 + k] = (j >> (8 * k)) as! u8; h0[68 + k] = (l >> (8 * k)) as! u8; }
-            let b = argon2_hash(h0, 1024);
-            argon2_block_from(mem, 128 * (l * lane_len + j), b);
+            let b = bignum_detail::argon2_hash(h0, 1024);
+            bignum_detail::argon2_block_from(mem, 128 * (l * lane_len + j), b);
         }
     }
     var zero: u64[128] = [0; 128];
@@ -152,8 +152,8 @@ fn argon2(kind: i64, password: const u8[:], salt: const u8[:], secret: const u8[
                     start = 2;
                     if indep {
                         input[6] += 1;
-                        argon2_g(zero, input, addr, false);
-                        argon2_g(zero, addr, addr, false);
+                        bignum_detail::argon2_g(zero, input, addr, false);
+                        bignum_detail::argon2_g(zero, addr, addr, false);
                     }
                 }
                 for i in start..seg {
@@ -163,8 +163,8 @@ fn argon2(kind: i64, password: const u8[:], salt: const u8[:], secret: const u8[
                     if indep {
                         if i % 128 == 0 {
                             input[6] += 1;
-                            argon2_g(zero, input, addr, false);
-                            argon2_g(zero, addr, addr, false);
+                            bignum_detail::argon2_g(zero, input, addr, false);
+                            bignum_detail::argon2_g(zero, addr, addr, false);
                         }
                         rnd = addr[i % 128];
                     } else {
@@ -189,7 +189,7 @@ fn argon2(kind: i64, password: const u8[:], salt: const u8[:], secret: const u8[
                     let startpos = if pass == 0 || slice == 3 { 0 } else { (slice + 1) * seg };
                     let refidx = ((startpos as! u64) + rel) % (lane_len as! u64);
                     let refb: i64 = ref_lane * lane_len + (refidx as! i64);
-                    argon2_g(mem[128 * prev..128 * prev + 128], mem[128 * refb..128 * refb + 128],
+                    bignum_detail::argon2_g(mem[128 * prev..128 * prev + 128], mem[128 * refb..128 * refb + 128],
                              mem[128 * cur..128 * cur + 128], pass > 0);
                 }
             }
@@ -202,7 +202,7 @@ fn argon2(kind: i64, password: const u8[:], salt: const u8[:], secret: const u8[
     }
     var cb: u8[1024] = [0; 1024];
     for i in 1024 { cb[i] = (c[i / 8] >> (8 * (i % 8))) as! u8; }
-    return argon2_hash(cb, len);
+    return bignum_detail::argon2_hash(cb, len);
 }
 
 // Go's argon2.IDKey: Argon2id with time t, memory m KiB and p threads.

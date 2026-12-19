@@ -7,7 +7,7 @@ namespace bignum;
 import std;
 
 // S1 to S8, 256 words each (RFC 2144 Appendix A).
-let CAST5_S: u32[2048] = [
+let bignum_detail::CAST5_S: u32[2048] = [
     0x30fb40d4, 0x9fa0ff0b, 0x6beccd2f, 0x3f258c7a, 0x1e213f2f, 0x9c004dd3, 0x6003e540, 0xcf9fc949,
     0xbfd4af27, 0x88bbbdb5, 0xe2034090, 0x98d09675, 0x6e63a0e0, 0x15c361d2, 0xc2e7661d, 0x22d4ff8e,
     0x28683b6f, 0xc07fd059, 0xff2379c8, 0x775f50e2, 0x43c340d3, 0xdf2f8656, 0x887ca41a, 0xa2d2bd2d,
@@ -271,13 +271,13 @@ let CAST5_S: u32[2048] = [
 // four bytes through S5..S8 and one through S5+x) and the four subkeys
 // taken (b: four bytes through S5..S8 and one through S5+j). Byte indices
 // 0-15 are x, 16-31 are z.
-let CAST5_A: u8[112] = [
+let bignum_detail::CAST5_A: u8[112] = [
     4, 0, 0xd, 0xf, 0xc, 0xe, 0x8,   5, 2, 16, 18, 17, 19, 0xa,   6, 3, 23, 22, 21, 20, 9,   7, 1, 26, 25, 27, 24, 0xb,
     0, 6, 21, 23, 20, 22, 16,        1, 4, 0, 2, 1, 3, 18,        2, 5, 7, 6, 5, 4, 17,      3, 7, 0xa, 9, 0xb, 8, 19,
     4, 0, 0xd, 0xf, 0xc, 0xe, 8,     5, 2, 16, 18, 17, 19, 0xa,   6, 3, 23, 22, 21, 20, 9,   7, 1, 26, 25, 27, 24, 0xb,
     0, 6, 21, 23, 20, 22, 16,        1, 4, 0, 2, 1, 3, 18,        2, 5, 7, 6, 5, 4, 17,      3, 7, 0xa, 9, 0xb, 8, 19
 ];
-let CAST5_B: u8[80] = [
+let bignum_detail::CAST5_B: u8[80] = [
     24, 25, 23, 22, 18,   26, 27, 21, 20, 22,   28, 29, 19, 18, 25,   30, 31, 17, 16, 28,
     3, 2, 0xc, 0xd, 8,    1, 0, 0xe, 0xf, 0xd,  7, 6, 8, 9, 3,        5, 4, 0xa, 0xb, 7,
     19, 18, 28, 29, 25,   17, 16, 30, 31, 28,   23, 22, 24, 25, 18,   21, 20, 26, 27, 22,
@@ -286,10 +286,10 @@ let CAST5_B: u8[80] = [
 
 struct Cast5 { km: u32[16], kr: u32[16] }
 
-fn cast5_sbox(i: i64, x: u32) -> u32 { CAST5_S[256 * i + (x & 255)] }
+fn bignum_detail::cast5_sbox(i: i64, x: u32) -> u32 { CAST5_S[256 * i + (x & 255)] }
 
 // Byte b (0-31) of the x || z words.
-fn cast5_byte(t: const u32[:], b: u8) -> u32 { (t[b >> 2] >> (24 - 8 * (b & 3) as u32)) & 255 }
+fn bignum_detail::cast5_byte(t: const u32[:], b: u8) -> u32 { (t[b >> 2] >> (24 - 8 * (b & 3) as u32)) & 255 }
 
 fn cast5_init(key: const u8[:]) -> Cast5 {
     assert(key.len == 16);
@@ -304,22 +304,22 @@ fn cast5_init(key: const u8[:]) -> Cast5 {
     for half in 2 {
         for round in 4 {
             for j in 4 {
-                let a = CAST5_A[(round * 4 + j) * 7..(round * 4 + j) * 7 + 7];
+                let a = bignum_detail::CAST5_A[(round * 4 + j) * 7..(round * 4 + j) * 7 + 7];
                 var w = t[a[1]];
-                w ^= cast5_sbox(4, cast5_byte(t, a[2]));
-                w ^= cast5_sbox(5, cast5_byte(t, a[3]));
-                w ^= cast5_sbox(6, cast5_byte(t, a[4]));
-                w ^= cast5_sbox(7, cast5_byte(t, a[5]));
-                w ^= cast5_sbox(xs[j], cast5_byte(t, a[6]));
+                w ^= bignum_detail::cast5_sbox(4, bignum_detail::cast5_byte(t, a[2]));
+                w ^= bignum_detail::cast5_sbox(5, bignum_detail::cast5_byte(t, a[3]));
+                w ^= bignum_detail::cast5_sbox(6, bignum_detail::cast5_byte(t, a[4]));
+                w ^= bignum_detail::cast5_sbox(7, bignum_detail::cast5_byte(t, a[5]));
+                w ^= bignum_detail::cast5_sbox(xs[j], bignum_detail::cast5_byte(t, a[6]));
                 t[a[0]] = w;
             }
             for j in 4 {
-                let b = CAST5_B[(round * 4 + j) * 5..(round * 4 + j) * 5 + 5];
-                var w = cast5_sbox(4, cast5_byte(t, b[0]));
-                w ^= cast5_sbox(5, cast5_byte(t, b[1]));
-                w ^= cast5_sbox(6, cast5_byte(t, b[2]));
-                w ^= cast5_sbox(7, cast5_byte(t, b[3]));
-                w ^= cast5_sbox(4 + j, cast5_byte(t, b[4]));
+                let b = bignum_detail::CAST5_B[(round * 4 + j) * 5..(round * 4 + j) * 5 + 5];
+                var w = bignum_detail::cast5_sbox(4, bignum_detail::cast5_byte(t, b[0]));
+                w ^= bignum_detail::cast5_sbox(5, bignum_detail::cast5_byte(t, b[1]));
+                w ^= bignum_detail::cast5_sbox(6, bignum_detail::cast5_byte(t, b[2]));
+                w ^= bignum_detail::cast5_sbox(7, bignum_detail::cast5_byte(t, b[3]));
+                w ^= bignum_detail::cast5_sbox(4 + j, bignum_detail::cast5_byte(t, b[4]));
                 k[ki] = w;
                 ki++;
             }
@@ -330,10 +330,10 @@ fn cast5_init(key: const u8[:]) -> Cast5 {
     return c;
 }
 
-fn cast5_rotl(x: u32, n: u32) -> u32 { if n == 0 { x } else { (x << n) | (x >> (32 - n)) } }
+fn bignum_detail::cast5_rotl(x: u32, n: u32) -> u32 { if n == 0 { x } else { (x << n) | (x >> (32 - n)) } }
 
 // The three round functions, by round number mod 3.
-fn cast5_f(kind: i64, d: u32, m: u32, r: u32) -> u32 {
+fn bignum_detail::cast5_f(kind: i64, d: u32, m: u32, r: u32) -> u32 {
     if kind == 0 {
         let i = cast5_rotl(m + d, r);
         return ((cast5_sbox(0, i >> 24) ^ cast5_sbox(1, i >> 16)) - cast5_sbox(2, i >> 8)) + cast5_sbox(3, i);
@@ -346,7 +346,7 @@ fn cast5_f(kind: i64, d: u32, m: u32, r: u32) -> u32 {
     return ((cast5_sbox(0, i >> 24) + cast5_sbox(1, i >> 16)) ^ cast5_sbox(2, i >> 8)) - cast5_sbox(3, i);
 }
 
-fn cast5_crypt(c: const Cast5&, b: const u8[:], decrypt: bool) -> u8[8] {
+fn bignum_detail::cast5_crypt(c: const bignum::Cast5&, b: const u8[:], decrypt: bool) -> u8[8] {
     let b0: u32 = b[0];
     let b4: u32 = b[4];
     var l = b0 << 24 | (b[1] as u32) << 16 | (b[2] as u32) << 8 | b[3];
@@ -362,8 +362,8 @@ fn cast5_crypt(c: const Cast5&, b: const u8[:], decrypt: bool) -> u8[8] {
     return out;
 }
 
-fn cast5_encrypt_block(c: const Cast5&, b: const u8[:]) -> u8[8] { cast5_crypt(c, b, false) }
-fn cast5_decrypt_block(c: const Cast5&, b: const u8[:]) -> u8[8] { cast5_crypt(c, b, true) }
+fn cast5_encrypt_block(c: const Cast5&, b: const u8[:]) -> u8[8] { bignum_detail::cast5_crypt(c, b, false) }
+fn cast5_decrypt_block(c: const Cast5&, b: const u8[:]) -> u8[8] { bignum_detail::cast5_crypt(c, b, true) }
 
 // For bignum.modes.
 fn cipher_block_len(k: const Cast5&) -> i64 { 8 }

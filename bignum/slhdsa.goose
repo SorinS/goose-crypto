@@ -50,12 +50,12 @@ let SLHDSA_PH_SHAKE256: i64 = 4256;
 // A parameter set (FIPS 205 Table 2): n, the hypertree's height h and
 // layers d, each XMSS tree's height hp = h/d, FORS's a and k, the digest
 // length m, WOTS+'s len = 2n + 3 (lg_w = 4).
-struct SlhParams { set: i64, n: i64, h: i64, d: i64, hp: i64, a: i64, k: i64, m: i64, len: i64, shake: bool }
+struct bignum_detail::SlhParams { set: i64, n: i64, h: i64, d: i64, hp: i64, a: i64, k: i64, m: i64, len: i64, shake: bool }
 
 fn slhdsa_valid(set: i64) -> bool { set >= 1 && set <= 12 }
 
-fn slhdsa_params(set: i64) -> SlhParams {
-    assert(slhdsa_valid(set));
+fn bignum_detail::slhdsa_params(set: i64) -> SlhParams {
+    assert(bignum::slhdsa_valid(set));
     let shake = set > 6;
     let s = (set - 1) % 6;
     var p = SlhParams { set: set, n: 16, h: 63, d: 7, hp: 9, a: 12, k: 14, m: 30, len: 35, shake: shake };
@@ -83,12 +83,12 @@ fn slhdsa_set_of_name(name: const u8[:]) -> i64 {
     return 0;
 }
 
-fn slhdsa_n(set: i64) -> i64 { slhdsa_params(set).n }
+fn slhdsa_n(set: i64) -> i64 { bignum_detail::slhdsa_params(set).n }
 fn slhdsa_pk_len(set: i64) -> i64 { 2 * slhdsa_n(set) }
 fn slhdsa_sk_len(set: i64) -> i64 { 4 * slhdsa_n(set) }
 fn slhdsa_seed_len(set: i64) -> i64 { 3 * slhdsa_n(set) }
 fn slhdsa_sig_len(set: i64) -> i64 {
-    let p = slhdsa_params(set);
+    let p = bignum_detail::slhdsa_params(set);
     return (1 + p.k * (1 + p.a) + p.h + p.d * p.len) * p.n;
 }
 
@@ -97,9 +97,9 @@ fn slhdsa_sig_len(set: i64) -> i64 {
 // What every hash of one key shares: the parameters, PK.seed, SK.seed (zero
 // when verifying), and SHA2's midstates after the block PK.seed ||
 // toByte(0, 64 - n) (SHA-256) and PK.seed || toByte(0, 128 - n) (SHA-512).
-struct SlhCtx { p: SlhParams, pk_seed: u8[32], sk_seed: u8[32], st256: u32[8], st512: u64[8] }
+struct bignum_detail::SlhCtx { p: SlhParams, pk_seed: u8[32], sk_seed: u8[32], st256: u32[8], st512: u64[8] }
 
-fn slh_ctx(set: i64, pk_seed: const u8[:], sk_seed: const u8[:]) -> SlhCtx {
+fn bignum_detail::slh_ctx(set: i64, pk_seed: const u8[:], sk_seed: const u8[:]) -> SlhCtx {
     let p = slhdsa_params(set);
     var c = SlhCtx { p: p, pk_seed: [0; 32], sk_seed: [0; 32], st256: [0; 8], st512: [0; 8] };
     for i in p.n { c.pk_seed[i] = pk_seed[i]; }
@@ -107,11 +107,11 @@ fn slh_ctx(set: i64, pk_seed: const u8[:], sk_seed: const u8[:]) -> SlhCtx {
     if !p.shake {
         var b: u8[128] = [0; 128];
         for i in p.n { b[i] = pk_seed[i]; }
-        var s = sha256_init();
+        var s = bignum::sha256_init();
         sha256_block(s, b[..64]);
         c.st256 = s.h;
         if p.n > 16 {
-            var t = sha512_init();
+            var t = bignum::sha512_init();
             sha512_block(t, b);
             c.st512 = t.h;
         }
@@ -121,15 +121,15 @@ fn slh_ctx(set: i64, pk_seed: const u8[:], sk_seed: const u8[:]) -> SlhCtx {
 
 // ADRS (§4.2) as eight big-endian words: layer, tree (three words, the top
 // one zero), type, key pair, chain or tree height, hash or tree index.
-let SLH_WOTS_HASH:  u32 = 0;
-let SLH_WOTS_PK:    u32 = 1;
-let SLH_TREE:       u32 = 2;
-let SLH_FORS_TREE:  u32 = 3;
-let SLH_FORS_ROOTS: u32 = 4;
-let SLH_WOTS_PRF:   u32 = 5;
-let SLH_FORS_PRF:   u32 = 6;
+let bignum_detail::SLH_WOTS_HASH:  u32 = 0;
+let bignum_detail::SLH_WOTS_PK:    u32 = 1;
+let bignum_detail::SLH_TREE:       u32 = 2;
+let bignum_detail::SLH_FORS_TREE:  u32 = 3;
+let bignum_detail::SLH_FORS_ROOTS: u32 = 4;
+let bignum_detail::SLH_WOTS_PRF:   u32 = 5;
+let bignum_detail::SLH_FORS_PRF:   u32 = 6;
 
-fn slh_adrs(layer: i64, tree: u64) -> u32[8] {
+fn bignum_detail::slh_adrs(layer: i64, tree: u64) -> u32[8] {
     var a: u32[8] = [0; 8];
     a[0] = layer as! u32;
     a[2] = (tree >> 32) as! u32;
@@ -138,10 +138,10 @@ fn slh_adrs(layer: i64, tree: u64) -> u32[8] {
 }
 
 // setTypeAndClear: the type, with key pair, chain and hash cleared.
-fn slh_set_type(a: u32[:], t: u32) { a[4] = t; a[5] = 0; a[6] = 0; a[7] = 0; }
+fn bignum_detail::slh_set_type(a: u32[:], t: u32) { a[4] = t; a[5] = 0; a[6] = 0; a[7] = 0; }
 
 // The 22-byte compressed ADRS of the SHA2 sets, into b.
-fn slh_adrsc(b: u8[:], a: const u32[:]) {
+fn bignum_detail::slh_adrsc(b: u8[:], a: const u32[:]) {
     b[0] = a[0] as! u8;
     for i in 4 { b[1 + i] = (a[2] >> (24 - 8 * i)) as! u8; b[5 + i] = (a[3] >> (24 - 8 * i)) as! u8; }
     b[9] = a[4] as! u8;
@@ -150,13 +150,13 @@ fn slh_adrsc(b: u8[:], a: const u32[:]) {
     }
 }
 
-fn slh_bswap32(x: u32) -> u64 {
+fn bignum_detail::slh_bswap32(x: u32) -> u64 {
     let v: u64 = (x >> 24) | ((x >> 8) & 0xff00) | ((x << 8) & 0xff0000) | (x << 24);
     return v;
 }
 
 // Eight bytes as a little-endian lane.
-fn slh_lane(b: const u8[:], at: i64) -> u64 {
+fn bignum_detail::slh_lane(b: const u8[:], at: i64) -> u64 {
     var v: u64 = 0;
     var i = 8;
     while i > 0 { i--; v = (v << 8) | b[at + i]; }
@@ -165,7 +165,7 @@ fn slh_lane(b: const u8[:], at: i64) -> u64 {
 
 // SHAKE256(PK.seed || ADRS || m) to out (n bytes): every part is a whole
 // number of lanes, so it is absorbed a lane at a time.
-fn slh_shake(c: const SlhCtx&, a: const u32[:], m: const u8[:], out: u8[:]) {
+fn bignum_detail::slh_shake(c: const SlhCtx&, a: const u32[:], m: const u8[:], out: u8[:]) {
     var st: u64[25] = [0; 25];
     let n = c.p.n;
     var pos = 0;                       // in lanes; the rate is 17
@@ -185,7 +185,7 @@ fn slh_shake(c: const SlhCtx&, a: const u32[:], m: const u8[:], out: u8[:]) {
 
 // ADRSc || m padded as SHA-2 pads it, after one bs of `bs` bytes
 // (PK.seed's), into b: how many bytes that takes, a whole number of blocks.
-fn slh_sha2_pad(b: u8[:], a: const u32[:], m: const u8[:], bs: i64) -> i64 {
+fn bignum_detail::slh_sha2_pad(b: u8[:], a: const u32[:], m: const u8[:], bs: i64) -> i64 {
     slh_adrsc(b, a);
     for i in m.len { b[22 + i] = m[i]; }
     b[22 + m.len] = 0x80;
@@ -197,7 +197,7 @@ fn slh_sha2_pad(b: u8[:], a: const u32[:], m: const u8[:], bs: i64) -> i64 {
 }
 
 // The SHA-256 of b's blocks from c's midstate, cut to out's length.
-fn slh_sha256_run(c: const SlhCtx&, b: const u8[:], out: u8[:]) {
+fn bignum_detail::slh_sha256_run(c: const SlhCtx&, b: const u8[:], out: u8[:]) {
     var st = c.st256;
     var w: u32[16] = [0; 16];
     for blk in b.len / 64 {
@@ -210,7 +210,7 @@ fn slh_sha256_run(c: const SlhCtx&, b: const u8[:], out: u8[:]) {
     for i in out.len { out[i] = (st[i / 4] >> (24 - 8 * (i % 4))) as! u8; }
 }
 
-fn slh_sha512_run(c: const SlhCtx&, b: const u8[:], out: u8[:]) {
+fn bignum_detail::slh_sha512_run(c: const SlhCtx&, b: const u8[:], out: u8[:]) {
     var st = c.st512;
     var w: u64[16] = [0; 16];
     for blk in b.len / 128 {
@@ -227,7 +227,7 @@ fn slh_sha512_run(c: const SlhCtx&, b: const u8[:], out: u8[:]) {
 // Trunc_n(SHA-256(PK.seed || toByte(0, 64 - n) || ADRSc || m)), and the
 // same with SHA-512 and 128 - n. F, PRF and H's inputs fit one bs,
 // T_l's take up to 2304 bytes (67 * 32 and the rest).
-fn slh_sha2(c: const SlhCtx&, a: const u32[:], m: const u8[:], out: u8[:], big: bool) {
+fn bignum_detail::slh_sha2(c: const SlhCtx&, a: const u32[:], m: const u8[:], out: u8[:], big: bool) {
     let bs = if big { 128 } else { 64 };
     if !big && m.len <= 33 {
         // One SHA-256 block, built as words: ADRSc's 22 bytes, m, the
@@ -268,7 +268,7 @@ fn slh_sha2(c: const SlhCtx&, a: const u32[:], m: const u8[:], out: u8[:], big: 
 // millions of them, and these run three to ten times faster than the
 // general ones. (Keccak-f is sha3's keccak_f, which keeps its state in
 // locals the same way.)
-fn slh_sha256_compress(st: u32[:], m: const u32[:]) {
+fn bignum_detail::slh_sha256_compress(st: u32[:], m: const u32[:]) {
     let w0 = m[0];
     let w1 = m[1];
     let w2 = m[2];
@@ -591,7 +591,7 @@ fn slh_sha256_compress(st: u32[:], m: const u32[:]) {
     st[7] += h;
 }
 
-fn slh_sha512_compress(st: u64[:], m: const u64[:]) {
+fn bignum_detail::slh_sha512_compress(st: u64[:], m: const u64[:]) {
     var w: u64[80] = [0; 80];
     for i in 16 { w[i] = m[i]; }
     for i in 16..80 {
@@ -649,56 +649,56 @@ fn slh_sha512_compress(st: u64[:], m: const u64[:]) {
 // F, H and T_l (and PRF, with m = SK.seed): out gets n bytes. The SHA2
 // sets at 192 and 256 bits take SHA-512 for H and T_l, SHA-256 for F and
 // PRF (§11.2.2).
-fn slh_hash(c: const SlhCtx&, a: const u32[:], m: const u8[:], out: u8[:]) {
+fn bignum_detail::slh_hash(c: const SlhCtx&, a: const u32[:], m: const u8[:], out: u8[:]) {
     if c.p.shake { slh_shake(c, a, m, out); }
     else { slh_sha2(c, a, m, out, c.p.n > 16 && m.len > c.p.n); }
 }
 
 // PRF(PK.seed, SK.seed, ADRS).
-fn slh_prf(c: const SlhCtx&, a: const u32[:], out: u8[:]) { slh_hash(c, a, c.sk_seed[..c.p.n], out); }
+fn bignum_detail::slh_prf(c: const SlhCtx&, a: const u32[:], out: u8[:]) { slh_hash(c, a, c.sk_seed[..c.p.n], out); }
 
 // PRF_msg(SK.prf, opt_rand, M) (n bytes).
-fn slh_prf_msg(p: const SlhParams&, sk_prf: const u8[:], opt_rand: const u8[:], msg: const u8[:]) -> u8[>..] {
+fn bignum_detail::slh_prf_msg(p: const SlhParams&, sk_prf: const u8[:], opt_rand: const u8[:], msg: const u8[:]) -> u8[>..] {
     var out: u8[>..] = [];
     if p.shake {
-        var s = shake_init(256);
-        sha3_update(s, sk_prf);
-        sha3_update(s, opt_rand);
-        sha3_update(s, msg);
+        var s = bignum::shake_init(256);
+        bignum::sha3_update(s, sk_prf);
+        bignum::sha3_update(s, opt_rand);
+        bignum::sha3_update(s, msg);
         out.resize(p.n, 0);
-        shake_read(s, out);
+        bignum::shake_read(s, out);
         return out;
     }
     var x: u8[>..] = [];
     x.append(opt_rand);
     x.append(msg);
-    let mac = hmac(if p.n == 16 { 256 } else { 512 }, sk_prf, x);
+    let mac = bignum::hmac(if p.n == 16 { 256 } else { 512 }, sk_prf, x);
     out.append(mac[..p.n]);
     return out;
 }
 
 // H_msg(R, PK.seed, PK.root, M) (m bytes).
-fn slh_h_msg(p: const SlhParams&, r: const u8[:], pk: const u8[:], msg: const u8[:]) -> u8[>..] {
+fn bignum_detail::slh_h_msg(p: const SlhParams&, r: const u8[:], pk: const u8[:], msg: const u8[:]) -> u8[>..] {
     var out: u8[>..] = [];
     out.resize(p.m, 0);
     if p.shake {
-        var s = shake_init(256);
-        sha3_update(s, r);
-        sha3_update(s, pk);
-        sha3_update(s, msg);
-        shake_read(s, out);
+        var s = bignum::shake_init(256);
+        bignum::sha3_update(s, r);
+        bignum::sha3_update(s, pk);
+        bignum::sha3_update(s, msg);
+        bignum::shake_read(s, out);
         return out;
     }
     let bits = if p.n == 16 { 256 } else { 512 };
     var x: u8[>..] = [];
     x.append(r);
     x.append(pk);
-    let inner = hash2(bits, x, msg);
+    let inner = bignum::hash2(bits, x, msg);
     var seed: u8[>..] = [];
     seed.append(r);
     seed.append(pk[..p.n]);
     seed.append(inner);
-    mgf1(bits, out, seed);
+    bignum::mgf1(bits, out, seed);
     return out;
 }
 
@@ -706,7 +706,7 @@ fn slh_h_msg(p: const SlhParams&, r: const u8[:], pk: const u8[:], msg: const u8
 
 // The len base-16 digits of an n-byte message and its checksum (Algorithm
 // 7's first steps).
-fn slh_wots_digits(p: const SlhParams&, msg: const u8[:], digits: u8[:]) {
+fn bignum_detail::slh_wots_digits(p: const SlhParams&, msg: const u8[:], digits: u8[:]) {
     var csum = 0;
     for i in p.n {
         digits[2 * i] = msg[i] >> 4;
@@ -720,7 +720,7 @@ fn slh_wots_digits(p: const SlhParams&, msg: const u8[:], digits: u8[:]) {
 }
 
 // chain (Algorithm 5): s steps of F from step i, in place on x (n bytes).
-fn slh_chain(c: const SlhCtx&, a: u32[:], x: u8[:], i: i64, s: i64) {
+fn bignum_detail::slh_chain(c: const SlhCtx&, a: u32[:], x: u8[:], i: i64, s: i64) {
     var t: u8[32] = [0; 32];
     let n = c.p.n;
     for j in i..i + s {
@@ -733,7 +733,7 @@ fn slh_chain(c: const SlhCtx&, a: u32[:], x: u8[:], i: i64, s: i64) {
 // wots_pkGen (Algorithm 6) for key pair `kp` of the tree at `a` (layer and
 // tree set), into out. With digits, also the WOTS+ signature of them
 // (Algorithm 7) into sig, from the same chains.
-fn slh_wots_leaf(c: const SlhCtx&, a: const u32[:], kp: i64, out: u8[:], digits: const u8[:], sig: u8[:]) {
+fn bignum_detail::slh_wots_leaf(c: const SlhCtx&, a: const u32[:], kp: i64, out: u8[:], digits: const u8[:], sig: u8[:]) {
     let n = c.p.n;
     var tmp: u8[2144] = [0; 2144];        // len * n, at most 67 * 32
     var ha:  u32[8]   = [0; 8];
@@ -765,7 +765,7 @@ fn slh_wots_leaf(c: const SlhCtx&, a: const u32[:], kp: i64, out: u8[:], digits:
 }
 
 // wots_pkFromSig (Algorithm 8).
-fn slh_wots_pk_from_sig(c: const SlhCtx&, a: const u32[:], kp: i64, sig: const u8[:], msg: const u8[:], out: u8[:]) {
+fn bignum_detail::slh_wots_pk_from_sig(c: const SlhCtx&, a: const u32[:], kp: i64, sig: const u8[:], msg: const u8[:], out: u8[:]) {
     let n = c.p.n;
     var digits: u8[67] = [0; 67];
     slh_wots_digits(c.p, msg, digits);
@@ -794,7 +794,7 @@ fn slh_wots_pk_from_sig(c: const SlhCtx&, a: const u32[:], kp: i64, sig: const u
 // the authentication path of leaf idx and the WOTS+ signature of msg by
 // it (Algorithm 10), appended to sig as the signature lays them out. buf
 // holds the 2^hp leaves.
-fn slh_xmss(c: const SlhCtx&, a: const u32[:], idx: i64, msg: const u8[:], buf: u8[:], sig: u8[>..]&, root: u8[:]) {
+fn bignum_detail::slh_xmss(c: const SlhCtx&, a: const u32[:], idx: i64, msg: const u8[:], buf: u8[:], sig: u8[>..]&, root: u8[:]) {
     let n = c.p.n;
     let leaves = 1 << c.p.hp;
     var digits: u8[67] = [0; 67];
@@ -831,7 +831,7 @@ fn slh_xmss(c: const SlhCtx&, a: const u32[:], idx: i64, msg: const u8[:], buf: 
 }
 
 // xmss_pkFromSig (Algorithm 11).
-fn slh_xmss_pk_from_sig(c: const SlhCtx&, a: const u32[:], idx: i64, sig: const u8[:], msg: const u8[:], out: u8[:]) {
+fn bignum_detail::slh_xmss_pk_from_sig(c: const SlhCtx&, a: const u32[:], idx: i64, sig: const u8[:], msg: const u8[:], out: u8[:]) {
     let n = c.p.n;
     var node: u8[64] = [0; 64];
     slh_wots_pk_from_sig(c, a, idx, sig[..c.p.len * n], msg, node[..n]);
@@ -859,7 +859,7 @@ fn slh_xmss_pk_from_sig(c: const SlhCtx&, a: const u32[:], idx: i64, sig: const 
 // --- FORS (§8) ---------------------------------------------------------------------
 
 // The k a-bit FORS indices of md (base_2b, Algorithm 4).
-fn slh_fors_indices(p: const SlhParams&, md: const u8[:], idx: i64[:]) {
+fn bignum_detail::slh_fors_indices(p: const SlhParams&, md: const u8[:], idx: i64[:]) {
     var at = 0;
     var bits = 0;
     var total: u64 = 0;
@@ -878,7 +878,7 @@ fn slh_fors_indices(p: const SlhParams&, md: const u8[:], idx: i64[:]) {
 // fors_sign (Algorithm 16) with the roots of the k trees, which
 // fors_pkFromSig would rebuild, hashed to the FORS public key. buf holds
 // one tree's 2^a leaves.
-fn slh_fors_sign(c: const SlhCtx&, a: const u32[:], md: const u8[:], buf: u8[:], sig: u8[>..]&, pk: u8[:]) {
+fn bignum_detail::slh_fors_sign(c: const SlhCtx&, a: const u32[:], md: const u8[:], buf: u8[:], sig: u8[>..]&, pk: u8[:]) {
     let n = c.p.n;
     let p = c.p;
     var idx: i64[35] = [0; 35];
@@ -928,7 +928,7 @@ fn slh_fors_sign(c: const SlhCtx&, a: const u32[:], md: const u8[:], buf: u8[:],
 }
 
 // fors_pkFromSig (Algorithm 17).
-fn slh_fors_pk_from_sig(c: const SlhCtx&, a: const u32[:], md: const u8[:], sig: const u8[:], pk: u8[:]) {
+fn bignum_detail::slh_fors_pk_from_sig(c: const SlhCtx&, a: const u32[:], md: const u8[:], sig: const u8[:], pk: u8[:]) {
     let n = c.p.n;
     let p = c.p;
     var idx: i64[35] = [0; 35];
@@ -969,7 +969,7 @@ fn slh_fors_pk_from_sig(c: const SlhCtx&, a: const u32[:], md: const u8[:], sig:
 }
 
 // The tree and leaf indices of a digest (Algorithm 19, steps 7 to 10).
-fn slh_indices(p: const SlhParams&, digest: const u8[:]) -> u64, i64 {
+fn bignum_detail::slh_indices(p: const SlhParams&, digest: const u8[:]) -> u64, i64 {
     let mdb = (p.k * p.a + 7) / 8;
     let tb = (p.h - p.hp + 7) / 8;
     let lb = (p.hp + 7) / 8;
@@ -988,15 +988,15 @@ fn slh_indices(p: const SlhParams&, digest: const u8[:]) -> u64, i64 {
 // slh_keygen_internal (Algorithm 18): the private and public keys of
 // SK.seed, SK.prf and PK.seed.
 fn slhdsa_keygen_internal(set: i64, sk_seed: const u8[:], sk_prf: const u8[:], pk_seed: const u8[:]) -> u8[>..], u8[>..] {
-    let p = slhdsa_params(set);
+    let p = bignum_detail::slhdsa_params(set);
     assert(sk_seed.len == p.n && sk_prf.len == p.n && pk_seed.len == p.n);
-    let c = slh_ctx(set, pk_seed, sk_seed);
+    let c = bignum_detail::slh_ctx(set, pk_seed, sk_seed);
     var buf: u8[>..] = [];
     buf.resize((1 << p.hp) * p.n, 0);
     var none: u8[>..] = [];
     var root: u8[32]  = [0; 32];
-    let a = slh_adrs(p.d - 1, 0);
-    slh_xmss(c, a, -1, "", buf, none, root[..p.n]);
+    let a = bignum_detail::slh_adrs(p.d - 1, 0);
+    bignum_detail::slh_xmss(c, a, -1, "", buf, none, root[..p.n]);
     var sk: u8[>..] = [];
     sk.append(sk_seed);
     sk.append(sk_prf);
@@ -1047,26 +1047,26 @@ fn slhdsa_check_key(set: i64, sk: const u8[:]) -> bool {
 // mp, with opt_rand = addrnd (n bytes; PK.seed for the deterministic
 // variant).
 fn slhdsa_sign_internal(set: i64, sk: const u8[:], mp: const u8[:], addrnd: const u8[:]) -> u8[>..] {
-    let p = slhdsa_params(set);
+    let p = bignum_detail::slhdsa_params(set);
     let n = p.n;
     assert(sk.len == 4 * n && addrnd.len == n);
-    let c = slh_ctx(set, sk[2 * n..3 * n], sk[..n]);
+    let c = bignum_detail::slh_ctx(set, sk[2 * n..3 * n], sk[..n]);
     var sig: u8[>..] = [];
-    let r = slh_prf_msg(p, sk[n..2 * n], addrnd, mp);
+    let r = bignum_detail::slh_prf_msg(p, sk[n..2 * n], addrnd, mp);
     sig.append(r);
-    let digest = slh_h_msg(p, r, sk[2 * n..], mp);
-    var tree, leaf = slh_indices(p, digest);
+    let digest = bignum_detail::slh_h_msg(p, r, sk[2 * n..], mp);
+    var tree, leaf = bignum_detail::slh_indices(p, digest);
     var buf: u8[>..] = [];
     buf.resize((1 << ::max(p.a, p.hp)) * n, 0);
-    var a = slh_adrs(0, tree);
+    var a = bignum_detail::slh_adrs(0, tree);
     a[5] = leaf as! u32;
     var root: u8[32] = [0; 32];
-    slh_fors_sign(c, a, digest[..(p.k * p.a + 7) / 8], buf, sig, root[..n]);
+    bignum_detail::slh_fors_sign(c, a, digest[..(p.k * p.a + 7) / 8], buf, sig, root[..n]);
     var msg: u8[32] = [0; 32];
     for j in p.d {
         for b in n { msg[b] = root[b]; }
-        let la = slh_adrs(j, tree);
-        slh_xmss(c, la, leaf, msg[..n], buf, sig, root[..n]);
+        let la = bignum_detail::slh_adrs(j, tree);
+        bignum_detail::slh_xmss(c, la, leaf, msg[..n], buf, sig, root[..n]);
         leaf = (tree & ((1 << p.hp) - 1)) as! i64;
         tree = tree >> p.hp;
     }
@@ -1076,24 +1076,24 @@ fn slhdsa_sign_internal(set: i64, sk: const u8[:], mp: const u8[:], addrnd: cons
 // slh_verify_internal (Algorithm 20).
 fn slhdsa_verify_internal(set: i64, pk: const u8[:], mp: const u8[:], sig: const u8[:]) -> bool {
     if !slhdsa_valid(set) || pk.len != slhdsa_pk_len(set) || sig.len != slhdsa_sig_len(set) { return false; }
-    let p = slhdsa_params(set);
+    let p = bignum_detail::slhdsa_params(set);
     let n = p.n;
-    let c = slh_ctx(set, pk[..n], "");
+    let c = bignum_detail::slh_ctx(set, pk[..n], "");
     let r = sig[..n];
-    let digest = slh_h_msg(p, r, pk, mp);
-    var tree, leaf = slh_indices(p, digest);
-    var a = slh_adrs(0, tree);
+    let digest = bignum_detail::slh_h_msg(p, r, pk, mp);
+    var tree, leaf = bignum_detail::slh_indices(p, digest);
+    var a = bignum_detail::slh_adrs(0, tree);
     a[5] = leaf as! u32;
     let fl = p.k * (1 + p.a) * n;
     var node: u8[32] = [0; 32];
-    slh_fors_pk_from_sig(c, a, digest[..(p.k * p.a + 7) / 8], sig[n..n + fl], node[..n]);
+    bignum_detail::slh_fors_pk_from_sig(c, a, digest[..(p.k * p.a + 7) / 8], sig[n..n + fl], node[..n]);
     var at = n + fl;
     let xl = (p.len + p.hp) * n;
     var msg: u8[32] = [0; 32];
     for j in p.d {
         for b in n { msg[b] = node[b]; }
-        let la = slh_adrs(j, tree);
-        slh_xmss_pk_from_sig(c, la, leaf, sig[at..at + xl], msg[..n], node[..n]);
+        let la = bignum_detail::slh_adrs(j, tree);
+        bignum_detail::slh_xmss_pk_from_sig(c, la, leaf, sig[at..at + xl], msg[..n], node[..n]);
         at += xl;
         leaf = (tree & ((1 << p.hp) - 1)) as! i64;
         tree = tree >> p.hp;
@@ -1105,7 +1105,7 @@ fn slhdsa_verify_internal(set: i64, pk: const u8[:], mp: const u8[:], sig: const
 
 // M' = toByte(0, 1) || toByte(|ctx|, 1) || ctx || M; false for a context
 // past 255 bytes.
-fn slh_pure_msg(msg: const u8[:], ctx: const u8[:]) -> u8[>..], bool {
+fn bignum_detail::slh_pure_msg(msg: const u8[:], ctx: const u8[:]) -> u8[>..], bool {
     var mp: u8[>..] = [];
     if ctx.len > 255 { return mp, false; }
     mp.push(0);
@@ -1132,7 +1132,7 @@ fn slhdsa_sign_deterministic(set: i64, sk: const u8[:], msg: const u8[:], ctx: c
 
 // Signing with the given n bytes of randomness, for tests.
 fn slhdsa_sign_with(set: i64, sk: const u8[:], msg: const u8[:], ctx: const u8[:], addrnd: const u8[:]) -> u8[>..] {
-    let mp, ok = slh_pure_msg(msg, ctx);
+    let mp, ok = bignum_detail::slh_pure_msg(msg, ctx);
     assert(ok);
     return slhdsa_sign_internal(set, sk, mp, addrnd);
 }
@@ -1140,7 +1140,7 @@ fn slhdsa_sign_with(set: i64, sk: const u8[:], msg: const u8[:], ctx: const u8[:
 // slh_verify (Algorithm 24): whether sig signs msg under ctx for pk.
 fn slhdsa_verify(set: i64, pk: const u8[:], msg: const u8[:], sig: const u8[:], ctx: const u8[:] = "") -> bool {
     if !slhdsa_valid(set) { return false; }
-    let mp, ok = slh_pure_msg(msg, ctx);
+    let mp, ok = bignum_detail::slh_pure_msg(msg, ctx);
     return ok && slhdsa_verify_internal(set, pk, mp, sig);
 }
 
@@ -1148,26 +1148,26 @@ fn slhdsa_verify(set: i64, pk: const u8[:], msg: const u8[:], sig: const u8[:], 
 
 // The DER OID of a pre-hash (2.16.840.1.101.3.4.2.x) and the digest of
 // msg; false for a hash HashSLH-DSA does not take.
-fn slh_prehash(ph: i64, msg: const u8[:]) -> u8[>..], u8[>..], bool {
+fn bignum_detail::slh_prehash(ph: i64, msg: const u8[:]) -> u8[>..], u8[>..], bool {
     var oid:  u8[>..] = [];
     var d:    u8[>..] = [];
     var last: u8      = 0;
-    if ph == HASH_SHA256 { last = 1; } else if ph == HASH_SHA384 { last = 2; } else if ph == HASH_SHA512 { last = 3; }
-    else if ph == HASH_SHA224 { last = 4; } else if ph == HASH_SHA512_224 { last = 5; } else if ph == HASH_SHA512_256 { last = 6; }
-    else if ph == HASH_SHA3_224 { last = 7; } else if ph == HASH_SHA3_256 { last = 8; } else if ph == HASH_SHA3_384 { last = 9; }
-    else if ph == HASH_SHA3_512 { last = 10; } else if ph == SLHDSA_PH_SHAKE128 { last = 11; } else if ph == SLHDSA_PH_SHAKE256 { last = 12; }
+    if ph == bignum::HASH_SHA256 { last = 1; } else if ph == bignum::HASH_SHA384 { last = 2; } else if ph == bignum::HASH_SHA512 { last = 3; }
+    else if ph == bignum::HASH_SHA224 { last = 4; } else if ph == bignum::HASH_SHA512_224 { last = 5; } else if ph == bignum::HASH_SHA512_256 { last = 6; }
+    else if ph == bignum::HASH_SHA3_224 { last = 7; } else if ph == bignum::HASH_SHA3_256 { last = 8; } else if ph == bignum::HASH_SHA3_384 { last = 9; }
+    else if ph == bignum::HASH_SHA3_512 { last = 10; } else if ph == bignum::SLHDSA_PH_SHAKE128 { last = 11; } else if ph == bignum::SLHDSA_PH_SHAKE256 { last = 12; }
     if last == 0 { return oid, d, false; }
     let prefix: u8[10] = [0x06, 0x09, 0x60, 0x86, 0x48, 0x01, 0x65, 0x03, 0x04, 0x02];
     oid.append(prefix);
     oid.push(last);
-    if ph == SLHDSA_PH_SHAKE128 { d = shake(128, msg, 32); }
-    else if ph == SLHDSA_PH_SHAKE256 { d = shake(256, msg, 64); }
-    else { d = hash_bits(ph, msg); }
+    if ph == bignum::SLHDSA_PH_SHAKE128 { d = bignum::shake(128, msg, 32); }
+    else if ph == bignum::SLHDSA_PH_SHAKE256 { d = bignum::shake(256, msg, 64); }
+    else { d = bignum::hash_bits(ph, msg); }
     return oid, d, true;
 }
 
 // M' = toByte(1, 1) || toByte(|ctx|, 1) || ctx || OID || PH(M).
-fn slh_hash_msg(msg: const u8[:], ph: i64, ctx: const u8[:]) -> u8[>..], bool {
+fn bignum_detail::slh_hash_msg(msg: const u8[:], ph: i64, ctx: const u8[:]) -> u8[>..], bool {
     var mp: u8[>..] = [];
     let oid, d, ok = slh_prehash(ph, msg);
     if !ok || ctx.len > 255 { return mp, false; }
@@ -1181,7 +1181,7 @@ fn slh_hash_msg(msg: const u8[:], ph: i64, ctx: const u8[:]) -> u8[>..], bool {
 
 // hash_slh_sign with the given n bytes of randomness.
 fn slhdsa_hash_sign_with(set: i64, sk: const u8[:], msg: const u8[:], ph: i64, ctx: const u8[:], addrnd: const u8[:]) -> u8[>..] {
-    let mp, ok = slh_hash_msg(msg, ph, ctx);
+    let mp, ok = bignum_detail::slh_hash_msg(msg, ph, ctx);
     assert(ok);
     return slhdsa_sign_internal(set, sk, mp, addrnd);
 }
@@ -1203,6 +1203,6 @@ fn slhdsa_hash_sign_deterministic(set: i64, sk: const u8[:], msg: const u8[:], p
 // hash_slh_verify (Algorithm 25).
 fn slhdsa_hash_verify(set: i64, pk: const u8[:], msg: const u8[:], sig: const u8[:], ph: i64, ctx: const u8[:] = "") -> bool {
     if !slhdsa_valid(set) { return false; }
-    let mp, ok = slh_hash_msg(msg, ph, ctx);
+    let mp, ok = bignum_detail::slh_hash_msg(msg, ph, ctx);
     return ok && slhdsa_verify_internal(set, pk, mp, sig);
 }

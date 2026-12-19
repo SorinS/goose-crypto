@@ -9,19 +9,19 @@ import bignum.cpu;
 
 struct Sha1 { h: u32[5], buf: u8[64], used: i64, total: u64 }
 
-fn rotl32_1(x: u32, n: u32) -> u32 { (x << n) | (x >> (32 - n)) }
+fn bignum_detail::rotl32_1(x: u32, n: u32) -> u32 { (x << n) | (x >> (32 - n)) }
 
 fn sha1_init() -> Sha1 {
     Sha1 { h: [0x67452301, 0xefcdab89, 0x98badcfe, 0x10325476, 0xc3d2e1f0], buf: [0; 64], used: 0, total: 0 }
 }
 
 // The 4 bytes of p from i as a big-endian word, and back.
-inline fn sha1_ld32be(p: const u8[:], i: i64) -> u32 {
+inline fn bignum_detail::sha1_ld32be(p: const u8[:], i: i64) -> u32 {
     let c = p[i..i + 4];
     (c[0] as u32) << 24 | (c[1] as u32) << 16 | (c[2] as u32) << 8 | c[3]
 }
 
-inline fn sha1_st32be(p: u8[:], i: i64, x: u32) {
+inline fn bignum_detail::sha1_st32be(p: u8[:], i: i64, x: u32) {
     let c = p[i..i + 4];
     c[0] = (x >> 24) as! u8; c[1] = (x >> 16) as! u8; c[2] = (x >> 8) as! u8; c[3] = x as! u8;
 }
@@ -34,24 +34,24 @@ inline fn sha1_st32be(p: u8[:], i: i64, x: u32) {
 // rotation and one addition on the critical path.
 // Ch(b, c, d) = d ^ (b & (c ^ d)); Maj(b, c, d) = (b & c) + (d & (b ^ c)),
 // the two terms having no bit in common.
-inline fn sha1_ch(a: u32, b: u32&, c: u32, d: u32, e: u32&, kw: u32) {
+inline fn bignum_detail::sha1_ch(a: u32, b: u32&, c: u32, d: u32, e: u32&, kw: u32) {
     e = (e + kw + (d ^ (b & (c ^ d)))) + rotl(a, 5);
     b = rotl(b, 30);
 }
 
-inline fn sha1_par(a: u32, b: u32&, c: u32, d: u32, e: u32&, kw: u32) {
+inline fn bignum_detail::sha1_par(a: u32, b: u32&, c: u32, d: u32, e: u32&, kw: u32) {
     e = (e + kw + (b ^ c ^ d)) + rotl(a, 5);
     b = rotl(b, 30);
 }
 
-inline fn sha1_maj(a: u32, b: u32&, c: u32, d: u32, e: u32&, kw: u32) {
+inline fn bignum_detail::sha1_maj(a: u32, b: u32&, c: u32, d: u32, e: u32&, kw: u32) {
     e = (e + kw + (b & c) + (d & (b ^ c))) + rotl(a, 5);
     b = rotl(b, 30);
 }
 
 // W[t] = rotl(W[t - 3] ^ W[t - 8] ^ W[t - 14] ^ W[t - 16], 1) in a window
 // of 16: w0 holds W[t - 16] and becomes W[t].
-inline fn sha1_sched(w0: u32&, w2: u32, w8: u32, w13: u32) { w0 = rotl(w13 ^ w8 ^ w2 ^ w0, 1); }
+inline fn bignum_detail::sha1_sched(w0: u32&, w2: u32, w8: u32, w13: u32) { w0 = rotl(w13 ^ w8 ^ w2 ^ w0, 1); }
 
 // The compression function over every 64-byte block of data (a whole
 // number of them); the one place SHA-1's blocks are compressed: on the
@@ -60,7 +60,7 @@ inline fn sha1_sched(w0: u32&, w2: u32, w8: u32, w13: u32) { w0 = rotl(w13 ^ w8 
 // 16-word window of the schedule in locals, all 80 rounds written out (80
 // being a multiple of both the five names' cycle and the window's 16), so
 // that every name and window word is fixed at each round.
-fn sha1_blocks(st: u32[5]&, data: const u8[:]) {
+fn bignum_detail::sha1_blocks(st: u32[5]&, data: const u8[:]) {
     assert(data.len % 64 == 0);
     if sha1_blocks_hw(st, data) { return; }
     var at = sha1_avx2(st, data);
@@ -159,7 +159,7 @@ fn sha1_blocks(st: u32[5]&, data: const u8[:]) {
 }
 
 // One block (the first 64 bytes of p).
-fn sha1_block(s: Sha1&, p: const u8[:]) { sha1_blocks(s.h, p[..64]); }
+fn bignum_detail::sha1_block(s: bignum::Sha1&, p: const u8[:]) { sha1_blocks(s.h, p[..64]); }
 
 // Bytes into the block buffer until it is full, then every whole block of
 // the input straight from the input, then the rest into the buffer.
@@ -173,12 +173,12 @@ fn sha1_update(s: Sha1&, data: const u8[:]) {
         i = n;
         if s.used < 64 { return; }
         let blk = s.buf;
-        sha1_blocks(s.h, blk);
+        bignum_detail::sha1_blocks(s.h, blk);
         s.used = 0;
     }
     let whole = (data.len - i) / 64 * 64;
     if whole > 0 {
-        sha1_blocks(s.h, data[i..i + whole]);
+        bignum_detail::sha1_blocks(s.h, data[i..i + whole]);
         i += whole;
     }
     for k in data.len - i { s.buf[k] = data[i + k]; }
@@ -191,12 +191,12 @@ fn sha1_final(s: Sha1&) -> u8[20] {
     tail[s.used] = 0x80;
     let n = if s.used < 56 { 64 } else { 128 };
     let bits = s.total * 8;
-    sha1_st32be(tail, n - 8, (bits >> 32) as! u32);
-    sha1_st32be(tail, n - 4, bits as! u32);
-    sha1_blocks(s.h, tail[..n]);
+    bignum_detail::sha1_st32be(tail, n - 8, (bits >> 32) as! u32);
+    bignum_detail::sha1_st32be(tail, n - 4, bits as! u32);
+    bignum_detail::sha1_blocks(s.h, tail[..n]);
     s.used = 0;
     var out: u8[20] = [0; 20];
-    for i in 5 { sha1_st32be(out, 4 * i, s.h[i]); }
+    for i in 5 { bignum_detail::sha1_st32be(out, 4 * i, s.h[i]); }
     return out;
 }
 
@@ -209,12 +209,12 @@ fn sha1(data: const u8[:]) -> u8[20] {
 // The CPU's SHA-1 instructions (cpu::sha1_blocks), where it has them:
 // sha1_blocks hands them its blocks first. Set sha1_soft_only to take the
 // software compression whatever the CPU has (tests).
-var sha1_soft_only = false;
+var bignum_detail::sha1_soft_only = false;
 
 // The blocks of p into st on the CPU's instructions (cpu::sha1_blocks,
 // named with :: so that bignum's own does not take the call), when it has
 // them; false, and nothing done, when it has not.
-fn sha1_blocks_hw(st: u32[5]&, p: const u8[:]) -> bool {
+fn bignum_detail::sha1_blocks_hw(st: u32[5]&, p: const u8[:]) -> bool {
     if !cpu::hardware_sha1() || sha1_soft_only { return false; }
     cpu::sha1_blocks(st, p);
     return true;
@@ -223,7 +223,7 @@ fn sha1_blocks_hw(st: u32[5]&, p: const u8[:]) -> bool {
 // The whole batches of eight blocks of p into st on AVX2
 // (cpu::sha1_blocks_avx2: x86-64 without the SHA instructions), and the
 // bytes done: 0 where the CPU has no AVX2, or with sha1_soft_only set.
-fn sha1_avx2(st: u32[5]&, p: const u8[:]) -> i64 {
+fn bignum_detail::sha1_avx2(st: u32[5]&, p: const u8[:]) -> i64 {
     if sha1_soft_only { return 0; }
     return cpu::sha1_blocks_avx2(st, p);
 }

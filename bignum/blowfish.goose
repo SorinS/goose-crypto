@@ -7,12 +7,12 @@ namespace bignum;
 
 import std;
 
-let BLOWFISH_P0: u32[18] = [
+let bignum_detail::BLOWFISH_P0: u32[18] = [
     0x243f6a88, 0x85a308d3, 0x13198a2e, 0x03707344, 0xa4093822, 0x299f31d0, 0x082efa98, 0xec4e6c89,
     0x452821e6, 0x38d01377, 0xbe5466cf, 0x34e90c6c, 0xc0ac29b7, 0xc97c50dd, 0x3f84d5b5, 0xb5470917,
     0x9216d5d9, 0x8979fb1b,
 ];
-let BLOWFISH_S0: u32[1024] = [
+let bignum_detail::BLOWFISH_S0: u32[1024] = [
     0xd1310ba6, 0x98dfb5ac, 0x2ffd72db, 0xd01adfb7, 0xb8e1afed, 0x6a267e96, 0xba7c9045, 0xf12c7f99,
     0x24a19947, 0xb3916cf7, 0x0801f2e2, 0x858efc16, 0x636920d8, 0x71574e69, 0xa458fea3, 0xf4933d7e,
     0x0d95748f, 0x728eb658, 0x718bcd58, 0x82154aee, 0x7b54a41d, 0xc25a59b5, 0x9c30d539, 0x2af26013,
@@ -145,11 +145,11 @@ let BLOWFISH_S0: u32[1024] = [
 
 struct Blowfish { p: u32[18], s: u32[1024] }
 
-fn bf_f(c: const Blowfish&, x: u32) -> u32 {
+fn bignum_detail::bf_f(c: const bignum::Blowfish&, x: u32) -> u32 {
     ((c.s[x >> 24] + c.s[256 + ((x >> 16) & 255)]) ^ c.s[512 + ((x >> 8) & 255)]) + c.s[768 + (x & 255)]
 }
 
-fn bf_encrypt_words(c: const Blowfish&, l0: u32, r0: u32) -> u32, u32 {
+fn bignum_detail::bf_encrypt_words(c: const bignum::Blowfish&, l0: u32, r0: u32) -> u32, u32 {
     var l = l0;
     var r = r0;
     for i in 8 {
@@ -163,7 +163,7 @@ fn bf_encrypt_words(c: const Blowfish&, l0: u32, r0: u32) -> u32, u32 {
     return r, l;
 }
 
-fn bf_decrypt_words(c: const Blowfish&, l0: u32, r0: u32) -> u32, u32 {
+fn bignum_detail::bf_decrypt_words(c: const bignum::Blowfish&, l0: u32, r0: u32) -> u32, u32 {
     var l = l0;
     var r = r0;
     for i in 8 {
@@ -178,7 +178,7 @@ fn bf_decrypt_words(c: const Blowfish&, l0: u32, r0: u32) -> u32, u32 {
 }
 
 // The next big-endian word of a key or salt read cyclically.
-fn bf_next_word(b: const u8[:], j: i64&) -> u32 {
+fn bignum_detail::bf_next_word(b: const u8[:], j: i64&) -> u32 {
     var w: u32 = 0;
     for i in 4 {
         w = (w << 8) | b[j];
@@ -187,11 +187,11 @@ fn bf_next_word(b: const u8[:], j: i64&) -> u32 {
     return w;
 }
 
-fn bf_initial() -> Blowfish { Blowfish { p: BLOWFISH_P0, s: BLOWFISH_S0 } }
+fn bignum_detail::bf_initial() -> bignum::Blowfish { bignum::Blowfish { p: BLOWFISH_P0, s: BLOWFISH_S0 } }
 
 // ExpandKey with a salt (an empty salt is all zeros): the key into the
 // P-array, then every P and S entry re-encrypted, the salt stirred in.
-fn blowfish_expand(c: Blowfish&, key: const u8[:], salt: const u8[:] = "") {
+fn bignum_detail::blowfish_expand(c: bignum::Blowfish&, key: const u8[:], salt: const u8[:] = "") {
     var j = 0;
     for i in 18 { c.p[i] ^= bf_next_word(key, j); }
     var l: u32 = 0;
@@ -214,41 +214,41 @@ fn blowfish_expand(c: Blowfish&, key: const u8[:], salt: const u8[:] = "") {
 // A cipher from a key of 1 to 56 bytes.
 fn blowfish_init(key: const u8[:]) -> Blowfish {
     assert(key.len >= 1 && key.len <= 56);
-    var c = bf_initial();
-    blowfish_expand(c, key);
+    var c = bignum_detail::bf_initial();
+    bignum_detail::blowfish_expand(c, key);
     return c;
 }
 
 // NewSaltedCipher: the initial state expanded once with key and salt.
-fn blowfish_init_salted(key: const u8[:], salt: const u8[:]) -> Blowfish {
+fn bignum_detail::blowfish_init_salted(key: const u8[:], salt: const u8[:]) -> bignum::Blowfish {
     assert(key.len >= 1);
     var c = bf_initial();
     blowfish_expand(c, key, salt);
     return c;
 }
 
-fn bf_load(b: const u8[:], i: i64) -> u32 {
+fn bignum_detail::bf_load(b: const u8[:], i: i64) -> u32 {
     let b0: u32 = b[i];
     return b0 << 24 | (b[i + 1] as u32) << 16 | (b[i + 2] as u32) << 8 | b[i + 3];
 }
 
-fn bf_store(out: u8[:], i: i64, v: u32) {
+fn bignum_detail::bf_store(out: u8[:], i: i64, v: u32) {
     for k in 4 { out[i + k] = (v >> (24 - 8 * k)) as! u8; }
 }
 
 fn blowfish_encrypt_block(c: const Blowfish&, b: const u8[:]) -> u8[8] {
-    let l, r = bf_encrypt_words(c, bf_load(b, 0), bf_load(b, 4));
+    let l, r = bignum_detail::bf_encrypt_words(c, bignum_detail::bf_load(b, 0), bignum_detail::bf_load(b, 4));
     var out: u8[8] = [0; 8];
-    bf_store(out, 0, l);
-    bf_store(out, 4, r);
+    bignum_detail::bf_store(out, 0, l);
+    bignum_detail::bf_store(out, 4, r);
     return out;
 }
 
 fn blowfish_decrypt_block(c: const Blowfish&, b: const u8[:]) -> u8[8] {
-    let l, r = bf_decrypt_words(c, bf_load(b, 0), bf_load(b, 4));
+    let l, r = bignum_detail::bf_decrypt_words(c, bignum_detail::bf_load(b, 0), bignum_detail::bf_load(b, 4));
     var out: u8[8] = [0; 8];
-    bf_store(out, 0, l);
-    bf_store(out, 4, r);
+    bignum_detail::bf_store(out, 0, l);
+    bignum_detail::bf_store(out, 4, r);
     return out;
 }
 

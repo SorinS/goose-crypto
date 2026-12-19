@@ -82,10 +82,10 @@ fn main() {
             check("md4", bignum::md4(unhex(w[1]))[..] == unhex(w[2]));
             // Streamed in two uneven pieces.
             let m = unhex(w[1]);
-            var s = bignum::md4_init();
-            bignum::md4_update(s, m[..m.len / 3]);
-            bignum::md4_update(s, m[m.len / 3..]);
-            check("md4 streamed", bignum::md4_final(s)[..] == unhex(w[2]));
+            var s = bignum_detail::md4_init();
+            bignum_detail::md4_update(s, m[..m.len / 3]);
+            bignum_detail::md4_update(s, m[m.len / 3..]);
+            check("md4 streamed", bignum_detail::md4_final(s)[..] == unhex(w[2]));
         } else if kind == "ripemd160" {
             let m = unhex(w[1]);
             check("ripemd160", bignum::ripemd160(m)[..] == unhex(w[2]));
@@ -153,7 +153,7 @@ fn main() {
             pw2.append(pw);
             if pw2.len < 72 { pw2.push('x'); } else { pw2[0] ^= 1; }
             check("bcrypt other password", !bignum::bcrypt_verify(h, pw2));
-            let minor, cost, salt, at, ok = bignum::bcrypt_parse(h);
+            let minor, cost, salt, at, ok = bignum_detail::bcrypt_parse(h);
             let again, oka = bignum::bcrypt_hash_with(pw, cost, salt);
             check("bcrypt from its salt", ok && oka && again == h);
         } else if kind == "bcrypt_pbkdf" {

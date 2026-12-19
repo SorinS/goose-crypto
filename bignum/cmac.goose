@@ -13,11 +13,11 @@ import bignum.modes;
 // One doubling in GF(2^n) (n = 8 bs): shift left by one, the reduction
 // constant (0x87 for 128-bit blocks, 0x1b for 64) XORed in under a mask
 // of the bit shifted out.
-fn cmac_double(v: u8[:], bs: i64) {
+fn bignum_detail::cmac_double(v: u8[:], bs: i64) {
     let top: u32 = v[0] >> 7;
     let rb: u32 = if bs == 16 { 0x87 } else { 0x1b };
     for i in bs - 1 { v[i] = v[i] << 1 | v[i + 1] >> 7; }
-    let low = (ct_mask(top) & rb) as! u8;
+    let low = (bignum::ct_mask(top) & rb) as! u8;
     v[bs - 1] = v[bs - 1] << 1 ^ low;
 }
 
@@ -29,10 +29,10 @@ fn cmac<K>(k: const K&, msg: const u8[:]) -> u8[>..] {
     let l = cipher_encrypt(k, zero[..bs]);
     var k1: u8[16] = [0; 16];
     for i in bs { k1[i] = l[i]; }
-    cmac_double(k1, bs);
+    bignum_detail::cmac_double(k1, bs);
     var k2: u8[16] = [0; 16];
     for i in bs { k2[i] = k1[i]; }
-    cmac_double(k2, bs);
+    bignum_detail::cmac_double(k2, bs);
 
     // All blocks but the last through CBC; the last, whole or padded with
     // 10*, XORed with K1 or K2.

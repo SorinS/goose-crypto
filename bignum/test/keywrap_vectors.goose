@@ -133,7 +133,7 @@ fn vectors() {
 // then the bitsliced code.
 fn main() {
     for soft in [false, true] {
-        bignum::aes_soft_only = soft;
+        bignum_detail::aes_soft_only = soft;
         vectors();
     }
     print("keywrap: ", checks, " checks, ", failures, " failed");

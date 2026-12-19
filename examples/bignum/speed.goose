@@ -219,10 +219,10 @@ fn main() {
     var i = 1;
     // --soft: the software AES, GHASH and SHA, whatever the CPU has.
     if a.len > i && a[i] == "--soft" {
-        bignum::aes_soft_only = true;
-        bignum::sha1_soft_only = true;
-        bignum::sha256_soft_only = true;
-        bignum::sha512_soft_only = true;
+        bignum_detail::aes_soft_only = true;
+        bignum_detail::sha1_soft_only = true;
+        bignum_detail::sha256_soft_only = true;
+        bignum_detail::sha512_soft_only = true;
         i++;
     }
     if a.len > i { only.append(a[i]); }

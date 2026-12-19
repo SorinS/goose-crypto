@@ -19,7 +19,7 @@ fn p448() -> bignum::BigInt {
 fn value(b: const u8[:]) -> bignum::BigInt { bignum::mod_floor(bignum::from_bytes_le(b), p448()) }
 
 // The value of limbs as they stand, reduced.
-fn limb_value(f: const bignum::Fe448&) -> bignum::BigInt {
+fn limb_value(f: const bignum_detail::Fe448&) -> bignum::BigInt {
     var v = bignum::zero();
     var i = 16;
     while i > 0 {
@@ -68,38 +68,38 @@ fn main() {
     let pm2 = bignum::sub(p, bignum::big(2));
     let p34 = bignum::shr(bignum::sub(p, bignum::big(3)), 2);
     for sa in samples {
-        let fa = bignum::fe448_from_bytes(sa);
+        let fa = bignum_detail::fe448_from_bytes(sa);
         let va = value(sa);
-        expect("canonical", bignum::fe448_to_bytes(fa), va);
-        expect("neg", bignum::fe448_to_bytes(bignum::fe448_neg(fa)), bignum::mod_floor(bignum::neg(va), p));
-        expect("sq", bignum::fe448_to_bytes(bignum::fe448_sq(fa)), bignum::mod_floor(bignum::mul(va, va), p));
-        expect("39081", bignum::fe448_to_bytes(bignum::fe448_mul_small(fa, 39081)), bignum::mod_floor(bignum::mul(va, bignum::big(39081)), p));
-        expect("invert", bignum::fe448_to_bytes(bignum::fe448_invert(fa)), bignum::modpow(va, pm2, p));
-        expect("pow (p-3)/4", bignum::fe448_to_bytes(bignum::fe448_pow_p34(fa)), bignum::modpow(va, p34, p));
+        expect("canonical", bignum_detail::fe448_to_bytes(fa), va);
+        expect("neg", bignum_detail::fe448_to_bytes(bignum_detail::fe448_neg(fa)), bignum::mod_floor(bignum::neg(va), p));
+        expect("sq", bignum_detail::fe448_to_bytes(bignum_detail::fe448_sq(fa)), bignum::mod_floor(bignum::mul(va, va), p));
+        expect("39081", bignum_detail::fe448_to_bytes(bignum_detail::fe448_mul_small(fa, 39081)), bignum::mod_floor(bignum::mul(va, bignum::big(39081)), p));
+        expect("invert", bignum_detail::fe448_to_bytes(bignum_detail::fe448_invert(fa)), bignum::modpow(va, pm2, p));
+        expect("pow (p-3)/4", bignum_detail::fe448_to_bytes(bignum_detail::fe448_pow_p34(fa)), bignum::modpow(va, p34, p));
         for sb in samples[..14] {
-            let fb = bignum::fe448_from_bytes(sb);
+            let fb = bignum_detail::fe448_from_bytes(sb);
             let vb = value(sb);
-            expect("mul", bignum::fe448_to_bytes(bignum::fe448_mul(fa, fb)), bignum::mod_floor(bignum::mul(va, vb), p));
-            expect("add", bignum::fe448_to_bytes(bignum::fe448_add(fa, fb)), bignum::mod_floor(bignum::add(va, vb), p));
-            expect("sub", bignum::fe448_to_bytes(bignum::fe448_sub(fa, fb)), bignum::mod_floor(bignum::sub(va, vb), p));
-            let s = bignum::fe448_add(bignum::fe448_mul(fa, fb), bignum::fe448_sq(fb));
-            let d = bignum::fe448_sub(bignum::fe448_sq(fa), bignum::fe448_mul(fb, fa));
+            expect("mul", bignum_detail::fe448_to_bytes(bignum_detail::fe448_mul(fa, fb)), bignum::mod_floor(bignum::mul(va, vb), p));
+            expect("add", bignum_detail::fe448_to_bytes(bignum_detail::fe448_add(fa, fb)), bignum::mod_floor(bignum::add(va, vb), p));
+            expect("sub", bignum_detail::fe448_to_bytes(bignum_detail::fe448_sub(fa, fb)), bignum::mod_floor(bignum::sub(va, vb), p));
+            let s = bignum_detail::fe448_add(bignum_detail::fe448_mul(fa, fb), bignum_detail::fe448_sq(fb));
+            let d = bignum_detail::fe448_sub(bignum_detail::fe448_sq(fa), bignum_detail::fe448_mul(fb, fa));
             let vs = bignum::add(bignum::mul(va, vb), bignum::mul(vb, vb));
             let vd = bignum::sub(bignum::mul(va, va), bignum::mul(vb, va));
-            expect("mul(sum, diff)", bignum::fe448_to_bytes(bignum::fe448_mul(s, d)), bignum::mod_floor(bignum::mul(vs, vd), p));
+            expect("mul(sum, diff)", bignum_detail::fe448_to_bytes(bignum_detail::fe448_mul(s, d)), bignum::mod_floor(bignum::mul(vs, vd), p));
             var x = fa;
             var y = fb;
-            bignum::fe448_cswap(x, y, 1);
-            expect("cswap", bignum::fe448_to_bytes(x), vb);
-            bignum::fe448_cswap(x, y, 0);
-            expect("no swap", bignum::fe448_to_bytes(y), va);
+            bignum_detail::fe448_cswap(x, y, 1);
+            expect("cswap", bignum_detail::fe448_to_bytes(x), vb);
+            bignum_detail::fe448_cswap(x, y, 0);
+            expect("no swap", bignum_detail::fe448_to_bytes(y), va);
         }
     }
     // Limbs at the carried bound, in every sign pattern of a few kinds.
     let top: i64 = (1 << 27) + 17;
-    var edges: bignum::Fe448[>..] = [];
+    var edges: bignum_detail::Fe448[>..] = [];
     for kind in 4 {
-        var f = bignum::fe448_zero();
+        var f = bignum_detail::fe448_zero();
         for i in 16 {
             f.v[i] = if kind == 0 { top } else if kind == 1 { 0 - top }
                      else if kind == 2 { if i % 2 == 0 { top } else { 0 - top } }
@@ -109,11 +109,11 @@ fn main() {
     }
     for ea in edges {
         let va = limb_value(ea);
-        expect("edge canonical", bignum::fe448_to_bytes(ea), va);
-        expect("edge sq", bignum::fe448_to_bytes(bignum::fe448_sq(ea)), bignum::mod_floor(bignum::mul(va, va), p));
+        expect("edge canonical", bignum_detail::fe448_to_bytes(ea), va);
+        expect("edge sq", bignum_detail::fe448_to_bytes(bignum_detail::fe448_sq(ea)), bignum::mod_floor(bignum::mul(va, va), p));
         for eb in edges {
             let vb = limb_value(eb);
-            expect("edge mul", bignum::fe448_to_bytes(bignum::fe448_mul(ea, eb)), bignum::mod_floor(bignum::mul(va, vb), p));
+            expect("edge mul", bignum_detail::fe448_to_bytes(bignum_detail::fe448_mul(ea, eb)), bignum::mod_floor(bignum::mul(va, vb), p));
         }
     }
     print("x448 field: ", checks, " checks, ", failures, " failed");

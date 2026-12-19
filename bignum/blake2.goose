@@ -26,16 +26,16 @@ struct Blake2b { h: u64[8], buf: u8[128], used: i64, t: u64, outlen: i64 }
 struct Blake2s { h: u32[8], buf: u8[64], used: i64, t: u64, outlen: i64 }
 
 // SHA-512's and SHA-256's initial values.
-let BLAKE2B_IV: u64[8] = [
+let bignum_detail::BLAKE2B_IV: u64[8] = [
     0x6a09e667f3bcc908, 0xbb67ae8584caa73b, 0x3c6ef372fe94f82b, 0xa54ff53a5f1d36f1,
     0x510e527fade682d1, 0x9b05688c2b3e6c1f, 0x1f83d9abfb41bd6b, 0x5be0cd19137e2179
 ];
-let BLAKE2S_IV: u32[8] = [
+let bignum_detail::BLAKE2S_IV: u32[8] = [
     0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a, 0x510e527f, 0x9b05688c, 0x1f83d9ab, 0x5be0cd19
 ];
 
 // The message word permutation of each round.
-let BLAKE2_SIGMA: u8[160] = [
+let bignum_detail::BLAKE2_SIGMA: u8[160] = [
     0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15,
     14, 10, 4, 8, 9, 15, 13, 6, 1, 12, 0, 2, 11, 7, 5, 3,
     11, 8, 12, 0, 5, 2, 15, 13, 10, 14, 3, 6, 7, 1, 9, 4,
@@ -48,30 +48,30 @@ let BLAKE2_SIGMA: u8[160] = [
     10, 2, 8, 4, 7, 6, 1, 5, 15, 11, 9, 14, 3, 12, 13, 0
 ];
 
-fn b2_rotr64(x: u64, n: u32) -> u64 { (x >> n) | (x << (64 - n)) }
-fn b2_rotr32(x: u32, n: u32) -> u32 { (x >> n) | (x << (32 - n)) }
+fn bignum_detail::b2_rotr64(x: u64, n: u32) -> u64 { (x >> n) | (x << (64 - n)) }
+fn bignum_detail::b2_rotr32(x: u32, n: u32) -> u32 { (x >> n) | (x << (32 - n)) }
 
 // The little-endian word of p at i (one load).
-inline fn b2_ld64(p: const u8[:], i: i64) -> u64 {
+inline fn bignum_detail::b2_ld64(p: const u8[:], i: i64) -> u64 {
     let c = p[i..i + 8];
     c[0] | (c[1] as u64) << 8 | (c[2] as u64) << 16 | (c[3] as u64) << 24 |
         (c[4] as u64) << 32 | (c[5] as u64) << 40 | (c[6] as u64) << 48 | (c[7] as u64) << 56
 }
 
-inline fn b2_ld32(p: const u8[:], i: i64) -> u32 {
+inline fn bignum_detail::b2_ld32(p: const u8[:], i: i64) -> u32 {
     let c = p[i..i + 4];
     c[0] | (c[1] as u32) << 8 | (c[2] as u32) << 16 | (c[3] as u32) << 24
 }
 
 // G on four of the sixteen state words, all of them locals of the caller.
-inline fn b2b_g(a: u64&, b: u64&, c: u64&, d: u64&, x: u64, y: u64) {
+inline fn bignum_detail::b2b_g(a: u64&, b: u64&, c: u64&, d: u64&, x: u64, y: u64) {
     a = a + b + x; d = rotr(d ^ a, 32);
     c = c + d;     b = rotr(b ^ c, 24);
     a = a + b + y; d = rotr(d ^ a, 16);
     c = c + d;     b = rotr(b ^ c, 63);
 }
 
-inline fn b2s_g(a: u32&, b: u32&, c: u32&, d: u32&, x: u32, y: u32) {
+inline fn bignum_detail::b2s_g(a: u32&, b: u32&, c: u32&, d: u32&, x: u32, y: u32) {
     a = a + b + x; d = rotr(d ^ a, 16);
     c = c + d;     b = rotr(b ^ c, 12);
     a = a + b + y; d = rotr(d ^ a, 8);
@@ -80,7 +80,7 @@ inline fn b2s_g(a: u32&, b: u32&, c: u32&, d: u32&, x: u32, y: u32) {
 
 // One round: the columns, then the diagonals, the message words given in
 // the round's sigma order (s0 to s15 are m[sigma[0]] to m[sigma[15]]).
-inline fn b2b_round(v0: u64&, v1: u64&, v2: u64&, v3: u64&, v4: u64&, v5: u64&, v6: u64&, v7: u64&,
+inline fn bignum_detail::b2b_round(v0: u64&, v1: u64&, v2: u64&, v3: u64&, v4: u64&, v5: u64&, v6: u64&, v7: u64&,
                     v8: u64&, v9: u64&, v10: u64&, v11: u64&, v12: u64&, v13: u64&, v14: u64&, v15: u64&,
                     s0: u64, s1: u64, s2: u64, s3: u64, s4: u64, s5: u64, s6: u64, s7: u64,
                     s8: u64, s9: u64, s10: u64, s11: u64, s12: u64, s13: u64, s14: u64, s15: u64) {
@@ -94,7 +94,7 @@ inline fn b2b_round(v0: u64&, v1: u64&, v2: u64&, v3: u64&, v4: u64&, v5: u64&, 
     b2b_g(v3, v4, v9, v14, s14, s15);
 }
 
-inline fn b2s_round(v0: u32&, v1: u32&, v2: u32&, v3: u32&, v4: u32&, v5: u32&, v6: u32&, v7: u32&,
+inline fn bignum_detail::b2s_round(v0: u32&, v1: u32&, v2: u32&, v3: u32&, v4: u32&, v5: u32&, v6: u32&, v7: u32&,
                     v8: u32&, v9: u32&, v10: u32&, v11: u32&, v12: u32&, v13: u32&, v14: u32&, v15: u32&,
                     s0: u32, s1: u32, s2: u32, s3: u32, s4: u32, s5: u32, s6: u32, s7: u32,
                     s8: u32, s9: u32, s10: u32, s11: u32, s12: u32, s13: u32, s14: u32, s15: u32) {
@@ -113,7 +113,7 @@ inline fn b2s_round(v0: u32&, v1: u32&, v2: u32&, v3: u32&, v4: u32&, v5: u32&, 
 // locals, the twelve rounds written out with each one's message order
 // (BLAKE2_SIGMA's rows) in its arguments, so that no word is read through
 // an index.
-fn blake2b_compress_h(h: u64[8]&, p: const u8[:], at: i64, t: u64, last: bool) {
+fn bignum_detail::blake2b_compress_h(h: u64[8]&, p: const u8[:], at: i64, t: u64, last: bool) {
     let q = p[at..at + 128];
     let m0 = b2_ld64(q, 0); let m1 = b2_ld64(q, 8); let m2 = b2_ld64(q, 16); let m3 = b2_ld64(q, 24);
     let m4 = b2_ld64(q, 32); let m5 = b2_ld64(q, 40); let m6 = b2_ld64(q, 48); let m7 = b2_ld64(q, 56);
@@ -155,7 +155,7 @@ fn blake2b_compress_h(h: u64[8]&, p: const u8[:], at: i64, t: u64, last: bool) {
 
 // The same for BLAKE2s: a 64-byte block, ten rounds, a 64-bit counter in
 // two words.
-fn blake2s_compress_h(h: u32[8]&, p: const u8[:], at: i64, t: u64, last: bool) {
+fn bignum_detail::blake2s_compress_h(h: u32[8]&, p: const u8[:], at: i64, t: u64, last: bool) {
     let q = p[at..at + 64];
     let m0 = b2_ld32(q, 0); let m1 = b2_ld32(q, 4); let m2 = b2_ld32(q, 8); let m3 = b2_ld32(q, 12);
     let m4 = b2_ld32(q, 16); let m5 = b2_ld32(q, 20); let m6 = b2_ld32(q, 24); let m7 = b2_ld32(q, 28);
@@ -190,15 +190,15 @@ fn blake2s_compress_h(h: u32[8]&, p: const u8[:], at: i64, t: u64, last: bool) {
     h[4] ^= v4 ^ v12; h[5] ^= v5 ^ v13; h[6] ^= v6 ^ v14; h[7] ^= v7 ^ v15;
 }
 
-fn blake2b_compress(s: Blake2b&, p: const u8[:], last: bool) { blake2b_compress_h(s.h, p, 0, s.t, last); }
+fn bignum_detail::blake2b_compress(s: bignum::Blake2b&, p: const u8[:], last: bool) { blake2b_compress_h(s.h, p, 0, s.t, last); }
 
-fn blake2s_compress(s: Blake2s&, p: const u8[:], last: bool) { blake2s_compress_h(s.h, p, 0, s.t, last); }
+fn bignum_detail::blake2s_compress(s: bignum::Blake2s&, p: const u8[:], last: bool) { blake2s_compress_h(s.h, p, 0, s.t, last); }
 
 // A digest of outlen bytes (1..64), keyed when key is not empty (at most
 // 64 bytes).
 fn blake2b_init(outlen: i64 = 64, key: const u8[:] = "") -> Blake2b {
     assert(outlen >= 1 && outlen <= 64 && key.len <= 64);
-    var s = Blake2b { h: BLAKE2B_IV, buf: [0; 128], used: 0, t: 0, outlen: outlen };
+    var s = Blake2b { h: bignum_detail::BLAKE2B_IV, buf: [0; 128], used: 0, t: 0, outlen: outlen };
     s.h[0] ^= 0x01010000 ^ ((key.len as u64) << 8) ^ (outlen as u64);
     if key.len > 0 {
         for i in key.len { s.buf[i] = key[i]; }
@@ -222,12 +222,12 @@ fn blake2b_update(s: Blake2b&, data: const u8[:]) {
         if i == data.len { return; }
         s.t += 128;
         let blk = s.buf;
-        blake2b_compress_h(s.h, blk, 0, s.t, false);
+        bignum_detail::blake2b_compress_h(s.h, blk, 0, s.t, false);
         s.used = 0;
     }
     while data.len - i > 128 {
         s.t += 128;
-        blake2b_compress_h(s.h, data, i, s.t, false);
+        bignum_detail::blake2b_compress_h(s.h, data, i, s.t, false);
         i += 128;
     }
     for k in data.len - i { s.buf[k] = data[i + k]; }
@@ -238,7 +238,7 @@ fn blake2b_final(s: Blake2b&) -> u8[>..] {
     s.t += s.used as u64;
     for k in s.used..128 { s.buf[k] = 0; }
     let blk = s.buf;
-    blake2b_compress(s, blk, true);
+    bignum_detail::blake2b_compress(s, blk, true);
     var out: u8[>..] = [];
     for i in s.outlen { out.push((s.h[i / 8] >> (8 * (i % 8))) as! u8); }
     return out;
@@ -251,8 +251,8 @@ fn blake2b(data: const u8[:], outlen: i64 = 64, key: const u8[:] = "") -> u8[>..
 }
 
 // A state from a whole parameter block (64 bytes), unkeyed.
-fn blake2b_init_cfg(cfg: const u8[:]) -> Blake2b {
-    var s = Blake2b { h: BLAKE2B_IV, buf: [0; 128], used: 0, t: 0, outlen: cfg[0] };
+fn bignum_detail::blake2b_init_cfg(cfg: const u8[:]) -> bignum::Blake2b {
+    var s = bignum::Blake2b { h: BLAKE2B_IV, buf: [0; 128], used: 0, t: 0, outlen: cfg[0] };
     for i in 8 {
         var w: u64 = 0;
         for k in 8 { w = w | (cfg[8 * i + k] as u64) << (8 * k); }
@@ -265,7 +265,7 @@ fn blake2b_init_cfg(cfg: const u8[:]) -> Blake2b {
 // 32 bytes).
 fn blake2s_init(outlen: i64 = 32, key: const u8[:] = "") -> Blake2s {
     assert(outlen >= 1 && outlen <= 32 && key.len <= 32);
-    var s = Blake2s { h: BLAKE2S_IV, buf: [0; 64], used: 0, t: 0, outlen: outlen };
+    var s = Blake2s { h: bignum_detail::BLAKE2S_IV, buf: [0; 64], used: 0, t: 0, outlen: outlen };
     s.h[0] ^= 0x01010000 ^ ((key.len as! u32) << 8) ^ (outlen as! u32);
     if key.len > 0 {
         for i in key.len { s.buf[i] = key[i]; }
@@ -285,12 +285,12 @@ fn blake2s_update(s: Blake2s&, data: const u8[:]) {
         if i == data.len { return; }
         s.t += 64;
         let blk = s.buf;
-        blake2s_compress_h(s.h, blk, 0, s.t, false);
+        bignum_detail::blake2s_compress_h(s.h, blk, 0, s.t, false);
         s.used = 0;
     }
     while data.len - i > 64 {
         s.t += 64;
-        blake2s_compress_h(s.h, data, i, s.t, false);
+        bignum_detail::blake2s_compress_h(s.h, data, i, s.t, false);
         i += 64;
     }
     for k in data.len - i { s.buf[k] = data[i + k]; }
@@ -301,7 +301,7 @@ fn blake2s_final(s: Blake2s&) -> u8[>..] {
     s.t += s.used as u64;
     for k in s.used..64 { s.buf[k] = 0; }
     let blk = s.buf;
-    blake2s_compress(s, blk, true);
+    bignum_detail::blake2s_compress(s, blk, true);
     var out: u8[>..] = [];
     for i in s.outlen { out.push((s.h[i / 4] >> (8 * (i % 4))) as! u8); }
     return out;
@@ -314,8 +314,8 @@ fn blake2s(data: const u8[:], outlen: i64 = 32, key: const u8[:] = "") -> u8[>..
 }
 
 // A state from a whole parameter block (32 bytes), unkeyed.
-fn blake2s_init_cfg(cfg: const u8[:]) -> Blake2s {
-    var s = Blake2s { h: BLAKE2S_IV, buf: [0; 64], used: 0, t: 0, outlen: cfg[0] };
+fn bignum_detail::blake2s_init_cfg(cfg: const u8[:]) -> bignum::Blake2s {
+    var s = bignum::Blake2s { h: BLAKE2S_IV, buf: [0; 64], used: 0, t: 0, outlen: cfg[0] };
     for i in 8 {
         let b0: u32 = cfg[4 * i];
         s.h[i] ^= b0 | (cfg[4 * i + 1] as u32) << 8 | (cfg[4 * i + 2] as u32) << 16 | (cfg[4 * i + 3] as u32) << 24;
@@ -331,14 +331,14 @@ fn blake2s_init_cfg(cfg: const u8[:]) -> Blake2s {
 struct Blake2xb { d: Blake2b, cfg: u8[64], root: u8[64], blk: u8[64], left: u64, off: i64, node: u32, reading: bool }
 struct Blake2xs { d: Blake2s, cfg: u8[32], root: u8[32], blk: u8[32], left: u64, off: i64, node: u32, reading: bool }
 
-let BLAKE2XB_UNKNOWN: u64 = 0xffffffff;
-let BLAKE2XS_UNKNOWN: u64 = 0xffff;
+let bignum_detail::BLAKE2XB_UNKNOWN: u64 = 0xffffffff;
+let bignum_detail::BLAKE2XS_UNKNOWN: u64 = 0xffff;
 
 // An XOF of n bytes, or of unknown length when n is 0, keyed when key is
 // not empty (at most 64 bytes).
 fn blake2xb_init(n: i64 = 0, key: const u8[:] = "") -> Blake2xb {
-    assert(n >= 0 && (n as! u64) < BLAKE2XB_UNKNOWN);
-    let len: u64 = if n == 0 { BLAKE2XB_UNKNOWN } else { n as! u64 };
+    assert(n >= 0 && (n as! u64) < bignum_detail::BLAKE2XB_UNKNOWN);
+    let len: u64 = if n == 0 { bignum_detail::BLAKE2XB_UNKNOWN } else { n as! u64 };
     var x = Blake2xb { d: blake2b_init(64, key), cfg: [0; 64], root: [0; 64], blk: [0; 64],
                        left: if n == 0 { 64 << 32 } else { len }, off: 64, node: 0, reading: false };
     x.d.h[1] ^= len << 32;
@@ -368,7 +368,7 @@ fn blake2xb_read(x: Blake2xb&, out: u8[:]) -> i64 {
             x.cfg[0] = if x.left < 64 { x.left as! u8 } else { 64 };
             for k in 4 { x.cfg[8 + k] = (x.node >> (8 * k)) as! u8; }
             x.node++;
-            var s = blake2b_init_cfg(x.cfg);
+            var s = bignum_detail::blake2b_init_cfg(x.cfg);
             blake2b_update(s, x.root);
             let b = blake2b_final(s);
             for k in b.len { x.blk[k] = b[k]; }
@@ -395,8 +395,8 @@ fn blake2xb(data: const u8[:], n: i64, key: const u8[:] = "") -> u8[>..] {
 // An XOF of n bytes, or of unknown length when n is 0, keyed when key is
 // not empty (at most 32 bytes).
 fn blake2xs_init(n: i64 = 0, key: const u8[:] = "") -> Blake2xs {
-    assert(n >= 0 && (n as! u64) < BLAKE2XS_UNKNOWN);
-    let len: u64 = if n == 0 { BLAKE2XS_UNKNOWN } else { n as! u64 };
+    assert(n >= 0 && (n as! u64) < bignum_detail::BLAKE2XS_UNKNOWN);
+    let len: u64 = if n == 0 { bignum_detail::BLAKE2XS_UNKNOWN } else { n as! u64 };
     var x = Blake2xs { d: blake2s_init(32, key), cfg: [0; 32], root: [0; 32], blk: [0; 32],
                        left: if n == 0 { 32 << 32 } else { len }, off: 32, node: 0, reading: false };
     x.d.h[3] ^= len as! u32;
@@ -425,7 +425,7 @@ fn blake2xs_read(x: Blake2xs&, out: u8[:]) -> i64 {
             x.cfg[0] = if x.left < 32 { x.left as! u8 } else { 32 };
             for k in 4 { x.cfg[8 + k] = (x.node >> (8 * k)) as! u8; }
             x.node++;
-            var s = blake2s_init_cfg(x.cfg);
+            var s = bignum_detail::blake2s_init_cfg(x.cfg);
             blake2s_update(s, x.root);
             let b = blake2s_final(s);
             for k in b.len { x.blk[k] = b[k]; }

@@ -22,7 +22,7 @@ fn mont_m0i(m0: u32) -> u32 {
 
 // -1/m mod 2^64 for odd m, from its low two limbs: Newton's iteration, as
 // mont_m0i, for the 64-bit limbs below.
-fn mont_m0i64(m: const u32[:]) -> u64 {
+fn bignum_detail::mont_m0i64(m: const u32[:]) -> u64 {
     let lo: u64 = m[0];
     let hi: u64 = m[1];
     let q = lo | hi << 32;
@@ -36,7 +36,7 @@ fn mont_m0i64(m: const u32[:]) -> u64 {
 // limbs is 128 bits wide (cpu::mul_wide) and the carries come from
 // add_carry, so a multiplication takes a quarter of the word products of
 // mont_mul's 32-bit limbs; with N known to the C compiler the loops unroll.
-fn mont_mul64<T>(r: T&, a: const T&, b: const T&, m: const T&, m0i: u64) {
+fn bignum_detail::mont_mul64<T>(r: T&, a: const T&, b: const T&, m: const T&, m0i: u64) {
     let n = m.len;
     var t = r;
     for &x in t { x = 0; }
@@ -78,7 +78,7 @@ fn mont_mul64<T>(r: T&, a: const T&, b: const T&, m: const T&, m0i: u64) {
 // square's own shape: the products a[i] a[j], i < j, once and doubled,
 // then the squares a[i]^2, then the reduction, about 3/4 of the word
 // products. W is u64[2 N], w zero, for the double-width square.
-fn mont_sqr64<T, W>(r: T&, a: const T&, m: const T&, m0i: u64, w: W) {
+fn bignum_detail::mont_sqr64<T, W>(r: T&, a: const T&, m: const T&, m0i: u64, w: W) {
     let n = m.len;
     var t = w;
     for i in n - 1 {
@@ -130,7 +130,7 @@ fn mont_sqr64<T, W>(r: T&, a: const T&, m: const T&, m0i: u64, w: W) {
 }
 
 // r = r - m when hi:r >= m, else r unchanged, in the same time either way.
-fn cond_sub64<T>(r: T&, hi: u64, m: const T&) {
+fn bignum_detail::cond_sub64<T>(r: T&, hi: u64, m: const T&) {
     var d = r;
     var borrow: u64 = 0;
     for i in r.len {
@@ -144,7 +144,7 @@ fn cond_sub64<T>(r: T&, hi: u64, m: const T&) {
 }
 
 // Pairs of 32-bit limbs into 64-bit ones and back, dst's width or src's.
-fn load64<T>(dst: T&, src: const u32[:]) {
+fn bignum_detail::load64<T>(dst: T&, src: const u32[:]) {
     for i in dst.len {
         let lo: u64 = src[2 * i];
         let hi: u64 = src[2 * i + 1];
@@ -152,7 +152,7 @@ fn load64<T>(dst: T&, src: const u32[:]) {
     }
 }
 
-fn store64<T>(dst: u32[:], src: const T&) {
+fn bignum_detail::store64<T>(dst: u32[:], src: const T&) {
     for i in src.len {
         dst[2 * i] = src[i] as! u32;
         dst[2 * i + 1] = (src[i] >> 32) as! u32;
@@ -197,14 +197,14 @@ fn mont_mul(r: u32[:], a: const u32[:], b: const u32[:], m: const u32[:], m0i: u
 }
 
 // r = 2r mod m, for r < m.
-fn ct_mod_double(r: u32[:], m: const u32[:]) {
+fn bignum_detail::ct_mod_double(r: u32[:], m: const u32[:]) {
     var hi: u32 = 0;
     for i in r.len {
         let x = r[i];
         r[i] = (x << 1) | hi;
         hi = x >> 31;
     }
-    ct_cond_sub(r, hi, m);
+    bignum::ct_cond_sub(r, hi, m);
 }
 
 // r = R^2 mod m, for m > 1. With m's top limb nonzero (the usual case),
@@ -218,15 +218,15 @@ fn mont_r2(r: u32[:], m: const u32[:]) {
     for &x in r { x = 0; }
     if m[n - 1] == 0 {
         r[0] = 1;
-        for i in 64 * n { ct_mod_double(r, m); }
+        for i in 64 * n { bignum_detail::ct_mod_double(r, m); }
         return;
     }
     r[n - 1] = 1;
-    for i in 32 { ct_mod_double(r, m); }                 // R mod m
+    for i in 32 { bignum_detail::ct_mod_double(r, m); }                 // R mod m
     var s = 0;
     var a = 32 * n;
     while a % 2 == 0 { a /= 2; s++; }
-    for i in a { ct_mod_double(r, m); }                  // R 2^a
+    for i in a { bignum_detail::ct_mod_double(r, m); }                  // R 2^a
     var sq: u32[>..] = [];
     sq.resize(2 * n + 2, 0);
     let x = sq[..n];
@@ -235,7 +235,7 @@ fn mont_r2(r: u32[:], m: const u32[:]) {
     const for <N> in [8, 16, 24, 32, 48, 64] {
         if n == 2 * N {
             let z: u64[N] = [0; N];
-            mont_square64(r, m, s, z);
+            bignum_detail::mont_square64(r, m, s, z);
             done = true;
         }
     }
@@ -249,7 +249,7 @@ fn mont_r2(r: u32[:], m: const u32[:]) {
 
 // r = r^(2^s) / R^(2^s - 1) mod m, s Montgomery squarings, on 64-bit limbs
 // of the type of z (R is the same with an even m.len).
-fn mont_square64<T>(r: u32[:], m: const u32[:], s: i64, z: T) {
+fn bignum_detail::mont_square64<T>(r: u32[:], m: const u32[:], s: i64, z: T) {
     var x = z;
     var mm = z;
     load64(x, r);
@@ -289,11 +289,11 @@ fn ct_reduce(r: u32[:], x: const u32[:], m: const u32[:]) {
 // mod m: x = lo + hi R, with lo mod m = (lo R^2 / R) / R and hi R mod m =
 // hi R^2 / R (Montgomery multiplications, each valid for an operand below
 // R and one below m), then a modular addition. Wider x take ct_reduce.
-fn mont_reduce(r: u32[:], x: const u32[:], m: const u32[:], m0i: u32, r2: const u32[:]) {
+fn bignum_detail::mont_reduce(r: u32[:], x: const u32[:], m: const u32[:], m0i: u32, r2: const u32[:]) {
     let n = m.len;
     assert(r.len == n && r2.len == n);
     if x.len > 2 * n {
-        ct_reduce(r, x, m);
+        bignum::ct_reduce(r, x, m);
         return;
     }
     var buf: u32[>..] = [];
@@ -307,10 +307,10 @@ fn mont_reduce(r: u32[:], x: const u32[:], m: const u32[:], m0i: u32, r2: const 
         if i < n { lo[i] = x[i]; } else { hi[i - n] = x[i]; }
     }
     one[0] = 1;
-    mont_mul(a, lo, r2, m, m0i, t);                      // lo R mod m
-    mont_mul(lo, a, one, m, m0i, t);                     // lo mod m
-    mont_mul(a, hi, r2, m, m0i, t);                      // hi R mod m
-    ct_mod_add(r, lo, a, m);
+    bignum::mont_mul(a, lo, r2, m, m0i, t);                      // lo R mod m
+    bignum::mont_mul(lo, a, one, m, m0i, t);                     // lo mod m
+    bignum::mont_mul(a, hi, r2, m, m0i, t);                      // hi R mod m
+    bignum::ct_mod_add(r, lo, a, m);
 }
 
 // r = a * b exactly, r.len == a.len + b.len; no data-dependent shortcuts.
@@ -334,7 +334,7 @@ fn ct_mul(r: u32[:], a: const u32[:], b: const u32[:]) {
 }
 
 // The window of 4 exponent bits at bit position 4 * w.
-fn exp_window(e: const u32[:], w: i64) -> u32 {
+fn bignum_detail::exp_window(e: const u32[:], w: i64) -> u32 {
     (e[w / 8] >> (4 * (w % 8))) & 15
 }
 
@@ -352,7 +352,7 @@ fn mont_modexp(r: u32[:], x: const u32[:], e: const u32[:], m: const u32[:], m0i
         if n == 2 * N {
             let z: u64[N] = [0; N];
             let w: u64[2 * N] = [0; 2 * N];
-            mont_modexp64(r, x, e, m, r2, z, w);
+            bignum_detail::mont_modexp64(r, x, e, m, r2, z, w);
             done = true;
         }
     }
@@ -380,7 +380,7 @@ fn mont_modexp(r: u32[:], x: const u32[:], e: const u32[:], m: const u32[:], m0i
             mont_mul(tmp, acc, acc, m, m0i, t);
             for i in n { acc[i] = tmp[i]; }
         }
-        let win = exp_window(e, w);
+        let win = bignum_detail::exp_window(e, w);
         for &v in sel { v = 0; }
         for k in 16 {
             let mask = ct_mask(ct_eq_u32(win, k as! u32));
@@ -396,7 +396,7 @@ fn mont_modexp(r: u32[:], x: const u32[:], e: const u32[:], m: const u32[:], m0i
 // r = x^e mod m for a public exponent e (RSA's e) and x < m, in normal
 // form: square and multiply from e's top bit, branching on e's bits only,
 // so the time does not depend on x. r2 = R^2 mod m.
-fn mont_modexp_public(r: u32[:], x: const u32[:], e: const u32[:], m: const u32[:], m0i: u32,
+fn bignum_detail::mont_modexp_public(r: u32[:], x: const u32[:], e: const u32[:], m: const u32[:], m0i: u32,
                       r2: const u32[:]) {
     let n = m.len;
     assert(r.len == n && x.len == n && r2.len == n);
@@ -417,20 +417,20 @@ fn mont_modexp_public(r: u32[:], x: const u32[:], e: const u32[:], m: const u32[
     let one = buf[3 * n..4 * n];
     let t = buf[4 * n..];
     one[0] = 1;
-    mont_mul(xm, x, r2, m, m0i, t);                      // x R
-    mont_mul(acc, r2, one, m, m0i, t);                   // R, for x^0
+    bignum::mont_mul(xm, x, r2, m, m0i, t);                      // x R
+    bignum::mont_mul(acc, r2, one, m, m0i, t);                   // R, for x^0
     var b = 32 * e.len;
     while b > 0 && (e[(b - 1) / 32] >> ((b - 1) % 32) as! u32) & 1 == 0 { b--; }
     while b > 0 {
         b--;
-        mont_mul(tmp, acc, acc, m, m0i, t);
-        if (e[b / 32] >> (b % 32) as! u32) & 1 == 1 { mont_mul(acc, tmp, xm, m, m0i, t); }
+        bignum::mont_mul(tmp, acc, acc, m, m0i, t);
+        if (e[b / 32] >> (b % 32) as! u32) & 1 == 1 { bignum::mont_mul(acc, tmp, xm, m, m0i, t); }
         else { for i in n { acc[i] = tmp[i]; } }
     }
-    mont_mul(r, acc, one, m, m0i, t);
+    bignum::mont_mul(r, acc, one, m, m0i, t);
 }
 
-fn mont_modexp_public64<T>(r: u32[:], x: const u32[:], e: const u32[:], m: const u32[:], r2: const u32[:],
+fn bignum_detail::mont_modexp_public64<T>(r: u32[:], x: const u32[:], e: const u32[:], m: const u32[:], r2: const u32[:],
                            z: T) {
     var mm = z;
     var xx = z;
@@ -466,7 +466,7 @@ fn mont_modexp_public64<T>(r: u32[:], x: const u32[:], e: const u32[:], m: const
 // mont_modexp on 64-bit limbs of the type of z (u64[m.len / 2]), wide u64[m.len]
 // for the squares: the same
 // windows and the same scan of the table, so the same constant time.
-fn mont_modexp64<T, W>(r: u32[:], x: const u32[:], e: const u32[:], m: const u32[:], r2: const u32[:], z: T,
+fn bignum_detail::mont_modexp64<T, W>(r: u32[:], x: const u32[:], e: const u32[:], m: const u32[:], r2: const u32[:], z: T,
                       wide: W) {
     var mm = z;
     var xx = z;
@@ -493,7 +493,7 @@ fn mont_modexp64<T, W>(r: u32[:], x: const u32[:], e: const u32[:], m: const u32
         let win = exp_window(e, w);
         var sel = z;
         for k in 16 {
-            let bit: u64 = ct_eq_u32(win, k as! u32);
+            let bit: u64 = bignum::ct_eq_u32(win, k as! u32);
             let mask = 0 - bit;
             for i in sel.len { sel[i] = sel[i] | (tab[k][i] & mask); }
         }
@@ -553,12 +553,12 @@ fn ct_mod_inv(r: u32[:], a: const u32[:], m: const u32[:]) -> u32 {
         ct_cswap(swap, x, y);
         ct_cswap(swap, u, v);
         let take = ct_mask(odd);
-        ct_sub_masked(x, y, take);               // x >= y here: no borrow
-        ct_add_masked(u, m, ct_mask(ct_sub_masked(u, v, take)));
+        bignum_detail::ct_sub_masked(x, y, take);               // x >= y here: no borrow
+        bignum_detail::ct_add_masked(u, m, ct_mask(bignum_detail::ct_sub_masked(u, v, take)));
         ct_shr1(x);
         let uodd = ct_mask(u[0] & 1);
         ct_shr1(u);
-        ct_add_masked(u, half, uodd);            // u/2 mod m: (u - 1)/2 + (m + 1)/2
+        bignum_detail::ct_add_masked(u, half, uodd);            // u/2 mod m: (u - 1)/2 + (m + 1)/2
     }
     let ok = ct_is_one(y);
     ct_select(r, ct_mask(ok), v, x);             // x is 0 by now

@@ -29,11 +29,11 @@ fn eq_slice(a: const u8[:], b: const u8[:]) -> bool {
 fn test_sha_hmac_hkdf() {
     let inputs: const u8[:][3] = ["", "abc", "The quick brown fox jumps over the lazy dog"];
     for s in inputs {
-        let h384 = bignum::sha384_48(s);
+        let h384 = bignum_detail::sha384_48(s);
         let h384_ref = bignum::sha384(s);
         check("sha384_48", eq_slice(h384, h384_ref));
 
-        let h512 = bignum::sha512_64(s);
+        let h512 = bignum_detail::sha512_64(s);
         let h512_ref = bignum::sha512(s);
         check("sha512_64", eq_slice(h512, h512_ref));
 
@@ -48,9 +48,9 @@ fn test_sha_hmac_hkdf() {
     let long_key = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef!";
     let keys: const u8[:][2] = [short_key, long_key];
     for k in keys {
-        check("hmac_sha256_32", eq_slice(bignum::hmac_sha256_32(k, "hello"), bignum::hmac_sha256(k, "hello")));
-        check("hmac_sha384_48", eq_slice(bignum::hmac_sha384_48(k, "hello"), bignum::hmac_sha384(k, "hello")));
-        check("hmac_sha512_64", eq_slice(bignum::hmac_sha512_64(k, "hello"), bignum::hmac_sha512(k, "hello")));
+        check("hmac_sha256_32", eq_slice(bignum_detail::hmac_sha256_32(k, "hello"), bignum::hmac_sha256(k, "hello")));
+        check("hmac_sha384_48", eq_slice(bignum_detail::hmac_sha384_48(k, "hello"), bignum::hmac_sha384(k, "hello")));
+        check("hmac_sha512_64", eq_slice(bignum_detail::hmac_sha512_64(k, "hello"), bignum::hmac_sha512(k, "hello")));
     }
 
     // HKDF-Extract and HKDF-Expand zero-alloc slice variants against reference.

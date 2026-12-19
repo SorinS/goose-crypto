@@ -119,11 +119,11 @@ fn aes() {
 fn gcm() {
     for ksize in [16, 24, 32] {
         let key = rnd_bytes(ksize);
-        bignum::aes_soft_only = false;
+        bignum_detail::aes_soft_only = false;
         let g = bignum::gcm_init(key);
-        bignum::aes_soft_only = true;
+        bignum_detail::aes_soft_only = true;
         let s = bignum::gcm_init(key);
-        bignum::aes_soft_only = false;
+        bignum_detail::aes_soft_only = false;
         check("gcm soft", !s.hw && !s.aes.hw);
         for n in lengths() {
             let pt = rnd_bytes(n);
@@ -186,9 +186,9 @@ fn digest(which: i64, data: const u8[:], pieces: bool) -> u8[>..] {
 }
 
 fn set_soft(on: bool) {
-    bignum::sha1_soft_only = on;
-    bignum::sha256_soft_only = on;
-    bignum::sha512_soft_only = on;
+    bignum_detail::sha1_soft_only = on;
+    bignum_detail::sha256_soft_only = on;
+    bignum_detail::sha512_soft_only = on;
 }
 
 fn sha() {
@@ -228,7 +228,7 @@ fn chacha() {
             ctr += 1;
         }
         let otk = bignum::chacha20_block(key, 0, nonce);
-        let want_tag = bignum::aead_mac(otk[..32], aad, want);
+        let want_tag = bignum_detail::aead_mac(otk[..32], aad, want);
         var x = copy(pt);
         let tag = bignum::chacha20_poly1305_encrypt(key, nonce, aad, x);
         check("chacha20-poly1305", x == want && tag == want_tag);

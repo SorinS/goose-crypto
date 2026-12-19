@@ -23,14 +23,14 @@ fn limbs(v, n: i64) -> u32[>..] {
 fn value(xs: const u32[:]) -> bignum::BigInt {
     var r = bignum::zero();
     for x in xs { r.mag.push(x); }
-    bignum::mag_trim(r.mag);
+    bignum_detail::mag_trim(r.mag);
     return r;
 }
 
 fn random_limbs(r: rng&, n: i64) -> bignum::BigInt {
     var x = bignum::zero();
     for i in n { x.mag.push(r.rand_u64() as! u32); }
-    bignum::mag_trim(x.mag);
+    bignum_detail::mag_trim(x.mag);
     return x;
 }
 

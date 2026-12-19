@@ -16,10 +16,10 @@ let BCRYPT_MIN_COST: i64 = 4;
 let BCRYPT_MAX_COST: i64 = 31;
 let BCRYPT_DEFAULT_COST: i64 = 10;
 
-let BCRYPT_ALPHABET: const u8[:] = "./ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789";
+let bignum_detail::BCRYPT_ALPHABET: const u8[:] = "./ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789";
 
 // bcrypt's base64: its own alphabet, no padding.
-fn bcrypt_b64_encode(src: const u8[:]) -> u8[>..] {
+fn bignum_detail::bcrypt_b64_encode(src: const u8[:]) -> u8[>..] {
     var out: u8[>..] = [];
     var i = 0;
     while i < src.len {
@@ -34,14 +34,14 @@ fn bcrypt_b64_encode(src: const u8[:]) -> u8[>..] {
     return out;
 }
 
-fn bcrypt_b64_value(c: u8) -> i64 {
+fn bignum_detail::bcrypt_b64_value(c: u8) -> i64 {
     for i in 64 { if BCRYPT_ALPHABET[i] == c { return i; } }
     return -1;
 }
 
 // Decodes, ignoring the unused low bits of the last character as Go does;
 // false for a character outside the alphabet or a length of 1 mod 4.
-fn bcrypt_b64_decode(src: const u8[:]) -> u8[>..], bool {
+fn bignum_detail::bcrypt_b64_decode(src: const u8[:]) -> u8[>..], bool {
     var out: u8[>..] = [];
     if src.len % 4 == 1 { return out, false; }
     var acc: u32 = 0;
@@ -61,7 +61,7 @@ fn bcrypt_b64_decode(src: const u8[:]) -> u8[>..], bool {
 
 // The 23 bytes of hash for a password, cost and 16-byte salt:
 // EksBlowfishSetup, then "OrpheanBeholderScryDoubt" encrypted 64 times.
-fn bcrypt_raw(password: const u8[:], cost: i64, salt: const u8[:]) -> u8[>..] {
+fn bignum_detail::bcrypt_raw(password: const u8[:], cost: i64, salt: const u8[:]) -> u8[>..] {
     var key: u8[>..] = [];
     key.append(password);
     key.push(0);
@@ -77,7 +77,7 @@ fn bcrypt_raw(password: const u8[:], cost: i64, salt: const u8[:]) -> u8[>..] {
     data.append("OrpheanBeholderScryDoubt");
     for b in 3 {
         for j in 64 {
-            let e = blowfish_encrypt_block(c, data[8 * b..8 * b + 8]);
+            let e = bignum::blowfish_encrypt_block(c, data[8 * b..8 * b + 8]);
             for k in 8 { data[8 * b + k] = e[k]; }
         }
     }
@@ -85,7 +85,7 @@ fn bcrypt_raw(password: const u8[:], cost: i64, salt: const u8[:]) -> u8[>..] {
     return data;
 }
 
-fn bcrypt_format(minor: u8, cost: i64, salt: const u8[:], hash: const u8[:]) -> u8[>..] {
+fn bignum_detail::bcrypt_format(minor: u8, cost: i64, salt: const u8[:], hash: const u8[:]) -> u8[>..] {
     var out: u8[>..] = [];
     out.append("$2");
     if minor != 0 { out.push(minor); }
@@ -102,7 +102,7 @@ fn bcrypt_format(minor: u8, cost: i64, salt: const u8[:], hash: const u8[:]) -> 
 fn bcrypt_hash_with(password: const u8[:], cost: i64, salt: const u8[:]) -> u8[>..], bool {
     let c = if cost < BCRYPT_MIN_COST { BCRYPT_DEFAULT_COST } else { cost };
     if password.len > 72 || c > BCRYPT_MAX_COST || salt.len != 16 { var none: u8[>..] = []; return none, false; }
-    return bcrypt_format('a', c, salt, bcrypt_raw(password, c, salt)), true;
+    return bignum_detail::bcrypt_format('a', c, salt, bignum_detail::bcrypt_raw(password, c, salt)), true;
 }
 
 fn bcrypt_hash(password: const u8[:], cost: i64 = BCRYPT_DEFAULT_COST) -> u8[>..], bool {
@@ -113,7 +113,7 @@ fn bcrypt_hash(password: const u8[:], cost: i64 = BCRYPT_DEFAULT_COST) -> u8[>..
 
 // A hash's version byte after "$2" (0 for none), cost, salt and the
 // position of its hash part; false for anything malformed.
-fn bcrypt_parse(h: const u8[:]) -> u8, i64, u8[>..], i64, bool {
+fn bignum_detail::bcrypt_parse(h: const u8[:]) -> u8, i64, u8[>..], i64, bool {
     var salt: u8[>..] = [];
     if h.len < 59 || h[0] != '$' || h[1] != '2' { return 0, 0, salt, 0, false; }
     var n = 3;
@@ -123,7 +123,7 @@ fn bcrypt_parse(h: const u8[:]) -> u8, i64, u8[>..], i64, bool {
         return 0, 0, salt, 0, false;
     }
     let cost = (h[n] - '0') as i64 * 10 + (h[n + 1] - '0');
-    if cost < BCRYPT_MIN_COST || cost > BCRYPT_MAX_COST { return 0, 0, salt, 0, false; }
+    if cost < bignum::BCRYPT_MIN_COST || cost > bignum::BCRYPT_MAX_COST { return 0, 0, salt, 0, false; }
     let s, ok = bcrypt_b64_decode(h[n + 3..n + 25]);
     if !ok || s.len != 16 { return 0, 0, salt, 0, false; }
     return minor, cost, s, n + 25, true;
@@ -135,22 +135,22 @@ fn bcrypt_verify(h: const u8[:], password: const u8[:]) -> bool {
     // bcrypt_hash refuses a longer password, and bcrypt itself would only
     // read its first 72 bytes: anything typed after them must not match.
     if password.len > 72 { return false; }
-    let minor, cost, salt, at, ok = bcrypt_parse(h);
+    let minor, cost, salt, at, ok = bignum_detail::bcrypt_parse(h);
     if !ok { return false; }
-    let again = bcrypt_format(minor, cost, salt, bcrypt_raw(password, cost, salt));
+    let again = bignum_detail::bcrypt_format(minor, cost, salt, bignum_detail::bcrypt_raw(password, cost, salt));
     return again.len == h.len && ct_eq_bytes(again, h) == 1;
 }
 
 // Cost: the cost a hash was made with, or -1.
 fn bcrypt_cost(h: const u8[:]) -> i64 {
-    let minor, cost, salt, at, ok = bcrypt_parse(h);
+    let minor, cost, salt, at, ok = bignum_detail::bcrypt_parse(h);
     return if ok { cost } else { -1 };
 }
 
 // bcrypt_pbkdf's hash of a SHA-512'd password and salt: the cipher
 // expanded with both 64 times, then "OxychromaticBlowfishSwatDynamite"
 // encrypted 64 times, its words written little-endian.
-fn bcrypt_pbkdf_hash(shapass: const u8[:], shasalt: const u8[:]) -> u8[32] {
+fn bignum_detail::bcrypt_pbkdf_hash(shapass: const u8[:], shasalt: const u8[:]) -> u8[32] {
     var c = blowfish_init_salted(shapass, shasalt);
     for i in 64 {
         blowfish_expand(c, shasalt);
@@ -190,10 +190,10 @@ fn bcrypt_pbkdf(password: const u8[:], salt: const u8[:], rounds: i64, key_len: 
         var counted: u8[>..] = [];
         counted.append(salt);
         for k in 4 { counted.push((n >> (24 - 8 * k)) as! u8); }
-        var tmp = bcrypt_pbkdf_hash(shapass, sha512(counted));
+        var tmp = bignum_detail::bcrypt_pbkdf_hash(shapass, sha512(counted));
         var out = tmp;
         for i in 1..rounds {
-            tmp = bcrypt_pbkdf_hash(shapass, sha512(tmp));
+            tmp = bignum_detail::bcrypt_pbkdf_hash(shapass, sha512(tmp));
             for j in 32 { out[j] ^= tmp[j]; }
         }
         for j in 32 { key[j * blocks + n - 1] = out[j]; }

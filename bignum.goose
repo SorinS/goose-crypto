@@ -43,17 +43,17 @@ import bignum.cpu;
 
 struct BigInt { neg: bool, mag: u32[>..] }
 
-let BASE: u64 = 4294967296;          // 2^32
-let MASK32: u64 = 4294967295;
+let bignum_detail::BASE: u64 = 4294967296;          // 2^32
+let bignum_detail::MASK32: u64 = 4294967295;
 
 // ---------------------------------------------------------------------------
 // Magnitude kernels: little-endian limb slices, results in growable arrays.
 
-fn mag_trim(m: u32[>..]&) {
+fn bignum_detail::mag_trim(m: u32[>..]&) {
     while m.len > 0 && m[m.len - 1] == 0 { m.pop(); }
 }
 
-fn mag_cmp(a: const u32[:], b: const u32[:]) -> i64 {
+fn bignum_detail::mag_cmp(a: const u32[:], b: const u32[:]) -> i64 {
     if a.len != b.len { return if a.len < b.len { -1 } else { 1 }; }
     var i = a.len;
     while i > 0 {
@@ -69,7 +69,7 @@ fn mag_cmp(a: const u32[:], b: const u32[:]) -> i64 {
 // loads and stores each pair as one word; four words to an iteration
 // halve the loop's overhead and let it chain the four carries in fewer
 // instructions than one word at a time.
-fn add_limbs(r: u32[:], x: const u32[:], y: const u32[:]) -> u64 {
+fn bignum_detail::add_limbs(r: u32[:], x: const u32[:], y: const u32[:]) -> u64 {
     assert(r.len == x.len && y.len <= x.len);
     var c: u64 = 0;
     var i = 0;
@@ -134,7 +134,7 @@ fn add_limbs(r: u32[:], x: const u32[:], y: const u32[:]) -> u64 {
 
 // r = x - y over x's width (y.len <= x.len == r.len), returns the borrow
 // out; as add_limbs.
-fn sub_limbs(r: u32[:], x: const u32[:], y: const u32[:]) -> u64 {
+fn bignum_detail::sub_limbs(r: u32[:], x: const u32[:], y: const u32[:]) -> u64 {
     assert(r.len == x.len && y.len <= x.len);
     var b: u64 = 0;
     var i = 0;
@@ -200,7 +200,7 @@ fn sub_limbs(r: u32[:], x: const u32[:], y: const u32[:]) -> u64 {
 }
 
 // out = a + b
-fn mag_add(out: u32[>..]&, a: const u32[:], b: const u32[:]) {
+fn bignum_detail::mag_add(out: u32[>..]&, a: const u32[:], b: const u32[:]) {
     let x = if a.len >= b.len { a } else { b };
     let y = if a.len >= b.len { b } else { a };
     out.clear();
@@ -210,7 +210,7 @@ fn mag_add(out: u32[>..]&, a: const u32[:], b: const u32[:]) {
 }
 
 // out = a - b, for a >= b
-fn mag_sub(out: u32[>..]&, a: const u32[:], b: const u32[:]) {
+fn bignum_detail::mag_sub(out: u32[>..]&, a: const u32[:], b: const u32[:]) {
     out.clear();
     out.resize(a.len, 0);
     sub_limbs(out, a, b);
@@ -218,7 +218,7 @@ fn mag_sub(out: u32[>..]&, a: const u32[:], b: const u32[:]) {
 }
 
 // r += a over the whole width of r (a.len <= r.len); returns the carry out.
-fn add_into(r: u32[:], a: const u32[:]) -> u64 {
+fn bignum_detail::add_into(r: u32[:], a: const u32[:]) -> u64 {
     var carry: u64 = 0;
     for i in r.len {
         if i >= a.len && carry == 0 { break; }
@@ -231,7 +231,7 @@ fn add_into(r: u32[:], a: const u32[:]) -> u64 {
 }
 
 // r -= a over the whole width of r (a.len <= r.len); returns the borrow out.
-fn sub_into(r: u32[:], a: const u32[:]) -> u64 {
+fn bignum_detail::sub_into(r: u32[:], a: const u32[:]) -> u64 {
     var borrow: u64 = 0;
     for i in r.len {
         if i >= a.len && borrow == 0 { break; }
@@ -245,7 +245,7 @@ fn sub_into(r: u32[:], a: const u32[:]) -> u64 {
 }
 
 // out = a * a, on words.
-fn mag_sqr(out: u32[>..]&, a: const u32[:]) {
+fn bignum_detail::mag_sqr(out: u32[>..]&, a: const u32[:]) {
     out.clear();
     if a.len == 0 { return; }
     let n = (a.len + 1) / 2;
@@ -257,7 +257,7 @@ fn mag_sqr(out: u32[>..]&, a: const u32[:]) {
 }
 
 // out = a * b, on words.
-fn mag_mul(out: u32[>..]&, a: const u32[:], b: const u32[:]) {
+fn bignum_detail::mag_mul(out: u32[>..]&, a: const u32[:], b: const u32[:]) {
     out.clear();
     if a.len == 0 || b.len == 0 { return; }
     let x = if a.len >= b.len { a } else { b };
@@ -273,7 +273,7 @@ fn mag_mul(out: u32[>..]&, a: const u32[:], b: const u32[:]) {
 }
 
 // m = m * f + a, in place.
-fn mag_mul_add_small(m: u32[>..]&, f: u32, a: u32) {
+fn bignum_detail::mag_mul_add_small(m: u32[>..]&, f: u32, a: u32) {
     var carry: u64 = a;
     for &limb in m {
         let t = limb * (f as u64) + carry;
@@ -284,7 +284,7 @@ fn mag_mul_add_small(m: u32[>..]&, f: u32, a: u32) {
 }
 
 // q = a / d, returning a % d.
-fn mag_divmod_small(q: u32[>..]&, a: const u32[:], d: u32) -> u32 {
+fn bignum_detail::mag_divmod_small(q: u32[>..]&, a: const u32[:], d: u32) -> u32 {
     assert(d != 0);
     q.clear();
     q.resize(a.len, 0);
@@ -301,7 +301,7 @@ fn mag_divmod_small(q: u32[>..]&, a: const u32[:], d: u32) -> u32 {
 }
 
 // m = m / d in place, returning the remainder.
-fn mag_div_small_in(m: u32[>..]&, d: u32) -> u32 {
+fn bignum_detail::mag_div_small_in(m: u32[>..]&, d: u32) -> u32 {
     assert(d != 0);
     var rem: u64 = 0;
     var i = m.len;
@@ -318,7 +318,7 @@ fn mag_div_small_in(m: u32[>..]&, d: u32) -> u32 {
 // q = a / b, r = a % b, for b != 0, on words: one div_2by1 per word for a
 // one-word divisor, else Knuth's Algorithm D (TAOCP 4.3.1) on the
 // normalized operands (w_div_knuth).
-fn mag_divmod(q: u32[>..]&, r: u32[>..]&, a: const u32[:], b: const u32[:]) {
+fn bignum_detail::mag_divmod(q: u32[>..]&, r: u32[>..]&, a: const u32[:], b: const u32[:]) {
     assert(b.len > 0);
     q.clear();
     r.clear();
@@ -355,7 +355,7 @@ fn mag_divmod(q: u32[>..]&, r: u32[>..]&, a: const u32[:], b: const u32[:]) {
 
 // r = a << s for 0 < s < 32, r.len == a.len + 1. Each limb of r depends
 // on two of a, not on a carry, so the C compiler vectorizes the loop.
-fn shl_limbs(r: u32[:], a: const u32[:], s: i64) {
+fn bignum_detail::shl_limbs(r: u32[:], a: const u32[:], s: i64) {
     assert(r.len == a.len + 1 && a.len > 0);
     let up = r[1..a.len];
     let lo = a[..a.len - 1];
@@ -367,7 +367,7 @@ fn shl_limbs(r: u32[:], a: const u32[:], s: i64) {
 }
 
 // r = a >> s for 0 < s < 32, r.len == a.len; as shl_limbs.
-fn shr_limbs(r: u32[:], a: const u32[:], s: i64) {
+fn bignum_detail::shr_limbs(r: u32[:], a: const u32[:], s: i64) {
     assert(r.len == a.len && a.len > 0);
     let lo = a[..a.len - 1];
     let hi = a[1..];
@@ -377,7 +377,7 @@ fn shr_limbs(r: u32[:], a: const u32[:], s: i64) {
 }
 
 // out = a << bits
-fn mag_shl(out: u32[>..]&, a: const u32[:], bits: i64) {
+fn bignum_detail::mag_shl(out: u32[>..]&, a: const u32[:], bits: i64) {
     out.clear();
     if a.len == 0 { return; }
     let limbs = bits / 32;
@@ -392,7 +392,7 @@ fn mag_shl(out: u32[>..]&, a: const u32[:], bits: i64) {
 }
 
 // out = a >> bits
-fn mag_shr(out: u32[>..]&, a: const u32[:], bits: i64) {
+fn bignum_detail::mag_shr(out: u32[>..]&, a: const u32[:], bits: i64) {
     out.clear();
     let limbs = bits / 32;
     let s = bits % 32;
@@ -411,7 +411,7 @@ fn mag_shr(out: u32[>..]&, a: const u32[:], bits: i64) {
 // modules read; the operands are paired into words on the data stack on
 // the way in and split on the way out, a linear cost.
 
-let WORD_MAX: u64 = 18446744073709551615;
+let bignum_detail::WORD_MAX: u64 = 18446744073709551615;
 
 // Below this many words in the shorter operand (the operand, for a square),
 // schoolbook multiplication beats Karatsuba (see examples/bench.goose).
@@ -420,7 +420,7 @@ let KARA_SQR_WORDS: i64 = 80;
 
 // w = m's limbs paired into words, w.len == (m.len + 1) / 2 (an odd count
 // leaves the top word half full).
-fn pack(w: u64[:], m: const u32[:]) {
+fn bignum_detail::pack(w: u64[:], m: const u32[:]) {
     let h = m.len / 2;
     assert(w.len == (m.len + 1) / 2);
     for i in h {
@@ -432,7 +432,7 @@ fn pack(w: u64[:], m: const u32[:]) {
 }
 
 // out = the value of the words w.
-fn unpack(out: u32[>..]&, w: const u64[:]) {
+fn bignum_detail::unpack(out: u32[>..]&, w: const u64[:]) {
     out.clear();
     out.resize(2 * w.len, 0);
     for i in w.len {
@@ -443,7 +443,7 @@ fn unpack(out: u32[>..]&, w: const u64[:]) {
 }
 
 // r = a b for one word b, r.len == a.len; returns the carry word.
-fn w_mul_1(r: u64[:], a: const u64[:], b: u64) -> u64 {
+fn bignum_detail::w_mul_1(r: u64[:], a: const u64[:], b: u64) -> u64 {
     assert(r.len == a.len);
     var c: u64 = 0;
     for j in a.len {
@@ -456,7 +456,7 @@ fn w_mul_1(r: u64[:], a: const u64[:], b: u64) -> u64 {
 }
 
 // r += a b for one word b, r.len == a.len; returns the carry word.
-fn w_addmul_1(r: u64[:], a: const u64[:], b: u64) -> u64 {
+fn bignum_detail::w_addmul_1(r: u64[:], a: const u64[:], b: u64) -> u64 {
     assert(r.len == a.len);
     var c: u64 = 0;
     for j in a.len {
@@ -475,7 +475,7 @@ fn w_addmul_1(r: u64[:], a: const u64[:], b: u64) -> u64 {
 // word, and meet at the end. Two words a pass: within a pass each chain
 // stays in the flags (adcs, sbcs; adc, sbb), and is turned into a value
 // once per two words rather than at every word.
-fn w_submul_1(r: u64[:], a: const u64[:], b: u64) -> u64 {
+fn bignum_detail::w_submul_1(r: u64[:], a: const u64[:], b: u64) -> u64 {
     assert(r.len == a.len);
     let n = a.len;
     var c: u64 = 0;
@@ -506,7 +506,7 @@ fn w_submul_1(r: u64[:], a: const u64[:], b: u64) -> u64 {
 }
 
 // r += a over r's width (a.len <= r.len); returns the carry out.
-fn w_add_into(r: u64[:], a: const u64[:]) -> u64 {
+fn bignum_detail::w_add_into(r: u64[:], a: const u64[:]) -> u64 {
     assert(a.len <= r.len);
     var c: u64 = 0;
     for i in a.len {
@@ -525,7 +525,7 @@ fn w_add_into(r: u64[:], a: const u64[:]) -> u64 {
 }
 
 // r -= a over r's width (a.len <= r.len); returns the borrow out.
-fn w_sub_into(r: u64[:], a: const u64[:]) -> u64 {
+fn bignum_detail::w_sub_into(r: u64[:], a: const u64[:]) -> u64 {
     assert(a.len <= r.len);
     var b: u64 = 0;
     for i in a.len {
@@ -548,7 +548,7 @@ fn w_sub_into(r: u64[:], a: const u64[:]) -> u64 {
 // rows at once, the second a word behind the first. Each row's carry is its own
 // chain, two additions long per word, so the two run side by side where
 // one row at a time waits on its carry at every word.
-fn w_addmul_2(r: u64[:], a: const u64[:], b0: u64, b1: u64, c: u64) -> u64 {
+fn bignum_detail::w_addmul_2(r: u64[:], a: const u64[:], b0: u64, b1: u64, c: u64) -> u64 {
     let n = a.len;
     assert(n > 0 && r.len == n + 1);
     let lo = a[..n - 1];
@@ -581,7 +581,7 @@ fn w_addmul_2(r: u64[:], a: const u64[:], b0: u64, b1: u64, c: u64) -> u64 {
 
 // r = a b, r.len == a.len + b.len, a.len >= b.len > 0: rows of a by the
 // words of b, the first a plain product, then two at a time.
-fn w_mul_school(r: u64[:], a: const u64[:], b: const u64[:]) {
+fn bignum_detail::w_mul_school(r: u64[:], a: const u64[:], b: const u64[:]) {
     let n = a.len;
     assert(r.len == n + b.len && b.len > 0);
     r[n] = w_mul_1(r[..n], a, b[0]);
@@ -596,7 +596,7 @@ fn w_mul_school(r: u64[:], a: const u64[:], b: const u64[:]) {
 // r = a^2, r.len == 2 a.len > 0: each cross product a[i] a[j] (i < j)
 // once, then one pass that doubles them and adds the squares a[i]^2 on the
 // diagonal. About half the word products of w_mul_school.
-fn w_sqr_school(r: u64[:], a: const u64[:]) {
+fn bignum_detail::w_sqr_school(r: u64[:], a: const u64[:]) {
     let n = a.len;
     assert(n > 0 && r.len == 2 * n);
     r[0] = 0;
@@ -634,8 +634,8 @@ fn w_sqr_school(r: u64[:], a: const u64[:]) {
 // r = a b, r.len == a.len + b.len, a.len >= b.len > 0, by Karatsuba's
 // method down to the schoolbook. Temporaries live on `scratch`, which each
 // activation leaves as it found it.
-recursive fn w_mul_kara(r: u64[:], a: const u64[:], b: const u64[:], scratch: u64[>..<]&) {
-    if b.len < KARA_WORDS { w_mul_school(r, a, b); return; }
+recursive fn bignum_detail::w_mul_kara(r: u64[:], a: const u64[:], b: const u64[:], scratch: u64[>..<]&) {
+    if b.len < bignum::KARA_WORDS { w_mul_school(r, a, b); return; }
     let mark = scratch.len;
     if 2 * b.len <= a.len {
         // Unbalanced: a in chunks of b's length, each product added in.
@@ -683,8 +683,8 @@ recursive fn w_mul_kara(r: u64[:], a: const u64[:], b: const u64[:], scratch: u6
 // r = a^2, r.len == 2 a.len, by Karatsuba's identity for squares:
 // (a1 B^h + a0)^2 = z2 B^2h + ((a0 + a1)^2 - z0 - z2) B^h + z0, with three
 // half-size squarings.
-recursive fn w_sqr_kara(r: u64[:], a: const u64[:], scratch: u64[>..<]&) {
-    if a.len < KARA_SQR_WORDS { w_sqr_school(r, a); return; }
+recursive fn bignum_detail::w_sqr_kara(r: u64[:], a: const u64[:], scratch: u64[>..<]&) {
+    if a.len < bignum::KARA_SQR_WORDS { w_sqr_school(r, a); return; }
     let mark = scratch.len;
     let h = a.len / 2;
     let a0 = a[..h];
@@ -707,7 +707,7 @@ recursive fn w_sqr_kara(r: u64[:], a: const u64[:], scratch: u64[>..<]&) {
 
 // r = a b on limbs, r.len == a.len + b.len, a.len >= b.len > 0, through
 // words: for callers that hold limb slices (text conversion, modpow).
-fn mul_limbs(r: u32[:], a: const u32[:], b: const u32[:]) {
+fn bignum_detail::mul_limbs(r: u32[:], a: const u32[:], b: const u32[:]) {
     let na = (a.len + 1) / 2;
     let nb = (b.len + 1) / 2;
     var w: u64[>..<] = [];
@@ -723,7 +723,7 @@ fn mul_limbs(r: u32[:], a: const u32[:], b: const u32[:]) {
 // floor((u1 2^64 + u0) / d) for a normalized d (top bit set) and u1 < d:
 // Hacker's Delight's divlu, two 64-by-32-bit steps on the hardware's
 // division. Only for reciprocals, once per division.
-fn div_words(u1: u64, u0: u64, d: u64) -> u64 {
+fn bignum_detail::div_words(u1: u64, u0: u64, d: u64) -> u64 {
     let d1 = d >> 32;
     let d0 = d & MASK32;
     let n1 = u0 >> 32;
@@ -749,11 +749,11 @@ fn div_words(u1: u64, u0: u64, d: u64) -> u64 {
 // floor((2^128 - 1) / d) - 2^64 for a normalized d: the reciprocal that
 // turns a division by d into two multiplications (Möller and Granlund,
 // *Improved division by invariant integers*, IEEE TC 2011).
-fn recip_word(d: u64) -> u64 { div_words(~d, WORD_MAX, d) }
+fn bignum_detail::recip_word(d: u64) -> u64 { div_words(~d, WORD_MAX, d) }
 
 // floor((2^192 - 1) / (d1 2^64 + d0)) - 2^64 for a normalized d1: Möller
 // and Granlund's Algorithm 6, from d1's reciprocal.
-fn recip_3by2(d1: u64, d0: u64) -> u64 {
+fn bignum_detail::recip_3by2(d1: u64, d0: u64) -> u64 {
     var v = recip_word(d1);
     var p = d1 * v + d0;
     if p < d0 {
@@ -772,7 +772,7 @@ fn recip_3by2(d1: u64, d0: u64) -> u64 {
 
 // u1 2^64 + u0 divided by a normalized d with reciprocal v, u1 < d: the
 // quotient and remainder (Möller and Granlund, Algorithm 4).
-fn div_2by1(u1: u64, u0: u64, d: u64, v: u64) -> u64, u64 {
+fn bignum_detail::div_2by1(u1: u64, u0: u64, d: u64, v: u64) -> u64, u64 {
     let ph, pl = cpu::mul_wide(v, u1);
     let q0, c = cpu::add_carry(pl, u0, 0);
     var q = ph + u1 + c + 1;
@@ -786,7 +786,7 @@ fn div_2by1(u1: u64, u0: u64, d: u64, v: u64) -> u64, u64 {
 // (u2 u1) < (d1 d0): the quotient word and the two-word remainder (Möller
 // and Granlund, Algorithm 5). Exact, where Knuth's estimate from two words
 // over one may be two too large.
-fn div_3by2(u2: u64, u1: u64, u0: u64, d1: u64, d0: u64, v: u64) -> u64, u64, u64 {
+fn bignum_detail::div_3by2(u2: u64, u1: u64, u0: u64, d1: u64, d0: u64, v: u64) -> u64, u64, u64 {
     let ph, pl = cpu::mul_wide(v, u2);
     let q0, c = cpu::add_carry(pl, u1, 0);
     var q = ph + u2 + c;
@@ -813,7 +813,7 @@ fn div_3by2(u2: u64, u1: u64, u0: u64, d1: u64, d0: u64, v: u64) -> u64, u64, u6
 }
 
 // x <<= s in place, 0 <= s < 64; the bits shifted out are lost.
-fn w_shl_in(x: u64[:], s: i64) {
+fn bignum_detail::w_shl_in(x: u64[:], s: i64) {
     if s == 0 || x.len == 0 { return; }
     var i = x.len - 1;
     while i > 0 {
@@ -824,7 +824,7 @@ fn w_shl_in(x: u64[:], s: i64) {
 }
 
 // x >>= s in place, 0 <= s < 64.
-fn w_shr_in(x: u64[:], s: i64) {
+fn bignum_detail::w_shr_in(x: u64[:], s: i64) {
     if s == 0 || x.len == 0 { return; }
     for i in x.len - 1 { x[i] = x[i] >> s | x[i + 1] << (64 - s); }
     x[x.len - 1] = x[x.len - 1] >> s;
@@ -832,7 +832,7 @@ fn w_shr_in(x: u64[:], s: i64) {
 
 // q = u / d for one word d > 0, returning the remainder: d normalized by s
 // bits and u shifted as it is read, one div_2by1 per word.
-fn w_div_1(q: u64[:], u: const u64[:], d: u64) -> u64 {
+fn bignum_detail::w_div_1(q: u64[:], u: const u64[:], d: u64) -> u64 {
     assert(q.len == u.len && u.len > 0);
     let s = clz(d);
     let dn = d << s;
@@ -856,7 +856,7 @@ fn w_div_1(q: u64[:], u: const u64[:], d: u64) -> u64 {
 // u's top three words, exact for those or one too large, and the
 // multiply-subtract covers only d's other words, its borrow taken from
 // div_3by2's remainder (GMP's sbpi1_div_qr).
-fn w_div_knuth(q: u64[:], u: u64[:], d: const u64[:]) {
+fn bignum_detail::w_div_knuth(q: u64[:], u: u64[:], d: const u64[:]) {
     let n = d.len;
     assert(n >= 2 && u.len == q.len + n);
     let d1 = d[n - 1];
@@ -916,7 +916,7 @@ fn big(v: i64) -> BigInt {
 fn big_of(xs) -> BigInt {
     var r = zero();
     for x in xs { r.mag.push(x); }
-    mag_trim(r.mag);
+    bignum_detail::mag_trim(r.mag);
     return r;
 }
 
@@ -976,7 +976,7 @@ fn abs(a) -> BigInt {
 
 fn cmp(a, b) -> i64 {
     if a.neg != b.neg { return if a.neg { -1 } else { 1 }; }
-    let c = mag_cmp(a.mag, b.mag);
+    let c = bignum_detail::mag_cmp(a.mag, b.mag);
     return if a.neg { -c } else { c };
 }
 
@@ -997,7 +997,7 @@ fn cmp_i64(a, v: i64) -> i64 {
 // Arithmetic.
 
 // r = (an ? -a : a) + (bn ? -b : b)
-fn add_signed(r: BigInt&, a: const u32[:], an: bool, b: const u32[:], bn: bool) {
+fn bignum_detail::add_signed(r: bignum::BigInt&, a: const u32[:], an: bool, b: const u32[:], bn: bool) {
     if an == bn {
         mag_add(r.mag, a, b);
         r.neg = an;
@@ -1013,13 +1013,13 @@ fn add_signed(r: BigInt&, a: const u32[:], an: bool, b: const u32[:], bn: bool) 
 
 fn add(a, b) -> BigInt {
     var r = zero();
-    add_signed(r, a.mag, a.neg, b.mag, b.neg);
+    bignum_detail::add_signed(r, a.mag, a.neg, b.mag, b.neg);
     return r;
 }
 
 fn sub(a, b) -> BigInt {
     var r = zero();
-    add_signed(r, a.mag, a.neg, b.mag, !b.neg);
+    bignum_detail::add_signed(r, a.mag, a.neg, b.mag, !b.neg);
     return r;
 }
 
@@ -1027,14 +1027,14 @@ fn sub(a, b) -> BigInt {
 // found by a comparison that usually stops at the first limb.
 fn mul(a, b) -> BigInt {
     var r = zero();
-    if a.mag == b.mag { mag_sqr(r.mag, a.mag); } else { mag_mul(r.mag, a.mag, b.mag); }
+    if a.mag == b.mag { bignum_detail::mag_sqr(r.mag, a.mag); } else { bignum_detail::mag_mul(r.mag, a.mag, b.mag); }
     r.neg = r.mag.len > 0 && a.neg != b.neg;
     return r;
 }
 
 fn sqr(a) -> BigInt {
     var r = zero();
-    mag_sqr(r.mag, a.mag);
+    bignum_detail::mag_sqr(r.mag, a.mag);
     return r;
 }
 
@@ -1044,7 +1044,7 @@ fn divmod(a, b) -> BigInt, BigInt {
     assert(b.mag.len > 0);
     var q = zero();
     var r = zero();
-    mag_divmod(q.mag, r.mag, a.mag, b.mag);
+    bignum_detail::mag_divmod(q.mag, r.mag, a.mag, b.mag);
     q.neg = q.mag.len > 0 && a.neg != b.neg;
     r.neg = r.mag.len > 0 && a.neg;
     return q, r;
@@ -1054,7 +1054,7 @@ fn div(a, b) -> BigInt {
     assert(b.mag.len > 0);
     var q = zero();
     var r: u32[>..] = [];
-    mag_divmod(q.mag, r, a.mag, b.mag);
+    bignum_detail::mag_divmod(q.mag, r, a.mag, b.mag);
     q.neg = q.mag.len > 0 && a.neg != b.neg;
     return q;
 }
@@ -1063,7 +1063,7 @@ fn rem(a, b) -> BigInt {
     assert(b.mag.len > 0);
     var q: u32[>..] = [];
     var r = zero();
-    mag_divmod(q, r.mag, a.mag, b.mag);
+    bignum_detail::mag_divmod(q, r.mag, a.mag, b.mag);
     r.neg = r.mag.len > 0 && a.neg;
     return r;
 }
@@ -1096,7 +1096,7 @@ fn mod_floor(a, b) -> BigInt {
 // In-place arithmetic: x is a variable, updated without a fresh result.
 
 // x = x + (bn ? -b : b)
-fn add_signed_to(x: BigInt&, b: const u32[:], bn: bool) {
+fn bignum_detail::add_signed_to(x: bignum::BigInt&, b: const u32[:], bn: bool) {
     if x.neg == bn || x.mag.len == 0 {
         if x.mag.len == 0 { x.neg = bn; }
         while x.mag.len < b.len { x.mag.push(0); }
@@ -1125,20 +1125,20 @@ fn add_signed_to(x: BigInt&, b: const u32[:], bn: bool) {
 fn add_to(x: BigInt&, y) {
     if y.mag.len == 0 { return; }
     let t = copy(y.mag);        // y may be x itself
-    add_signed_to(x, t, y.neg);
+    bignum_detail::add_signed_to(x, t, y.neg);
 }
 
 // x -= y
 fn sub_from(x: BigInt&, y) {
     if y.mag.len == 0 { return; }
     let t = copy(y.mag);
-    add_signed_to(x, t, !y.neg);
+    bignum_detail::add_signed_to(x, t, !y.neg);
 }
 
 // x += v
 fn add_i64_to(x: BigInt&, v: i64) {
     let t = big(v);
-    add_signed_to(x, t.mag, t.neg);
+    bignum_detail::add_signed_to(x, t.mag, t.neg);
 }
 
 // x *= y
@@ -1151,12 +1151,12 @@ fn mul_to(x: BigInt&, y) {
 // x = x * f + a, for x >= 0: the inner step of factorials and parsing.
 fn mul_add_small_to(x: BigInt&, f: u32, a: u32) {
     assert(!x.neg);
-    mag_mul_add_small(x.mag, f, a);
+    bignum_detail::mag_mul_add_small(x.mag, f, a);
 }
 
 // x /= d (truncating), returning |x| % d.
 fn div_small_to(x: BigInt&, d: u32) -> u32 {
-    let r = mag_div_small_in(x.mag, d);
+    let r = bignum_detail::mag_div_small_in(x.mag, d);
     if x.mag.len == 0 { x.neg = false; }
     return r;
 }
@@ -1175,7 +1175,7 @@ fn bit_len(a) -> i64 {
 fn shl(a, n: i64) -> BigInt {
     assert(n >= 0);
     var r = zero();
-    mag_shl(r.mag, a.mag, n);
+    bignum_detail::mag_shl(r.mag, a.mag, n);
     r.neg = a.neg && r.mag.len > 0;
     return r;
 }
@@ -1184,21 +1184,21 @@ fn shr(a, n: i64) -> BigInt {
     assert(n >= 0);
     var r = zero();
     if !a.neg {
-        mag_shr(r.mag, a.mag, n);
+        bignum_detail::mag_shr(r.mag, a.mag, n);
         return r;
     }
     // floor(-m / 2^n) == -(((m - 1) >> n) + 1)
     var m1: u32[>..] = [];
     let one_limb: u32[1] = [1];
-    mag_sub(m1, a.mag, one_limb);
-    mag_shr(r.mag, m1, n);
-    mag_mul_add_small(r.mag, 1, 1);
+    bignum_detail::mag_sub(m1, a.mag, one_limb);
+    bignum_detail::mag_shr(r.mag, m1, n);
+    bignum_detail::mag_mul_add_small(r.mag, 1, 1);
     r.neg = true;
     return r;
 }
 
 // out = the n low limbs of a in two's complement.
-fn to_twos(out: u32[>..]&, a: const u32[:], an: bool, n: i64) {
+fn bignum_detail::to_twos(out: u32[>..]&, a: const u32[:], an: bool, n: i64) {
     out.clear();
     if !an {
         for i in n { out.push(if i < a.len { a[i] } else { 0 }); }
@@ -1215,7 +1215,7 @@ fn to_twos(out: u32[>..]&, a: const u32[:], an: bool, n: i64) {
 }
 
 // r = the value of the two's-complement limbs t.
-fn from_twos(r: BigInt&, t: u32[:]) {
+fn bignum_detail::from_twos(r: bignum::BigInt&, t: u32[:]) {
     r.mag.clear();
     r.neg = t.len > 0 && t[t.len - 1] >> 31 != 0;
     if r.neg {
@@ -1236,36 +1236,36 @@ fn from_twos(r: BigInt&, t: u32[:]) {
 fn bit_and(a, b) -> BigInt {
     let n = ::max(a.mag.len, b.mag.len) + 1;
     var ta: u32[>..] = [];
-    to_twos(ta, a.mag, a.neg, n);
+    bignum_detail::to_twos(ta, a.mag, a.neg, n);
     var tb: u32[>..] = [];
-    to_twos(tb, b.mag, b.neg, n);
+    bignum_detail::to_twos(tb, b.mag, b.neg, n);
     for i in n { ta[i] = ta[i] & tb[i]; }
     var r = zero();
-    from_twos(r, ta);
+    bignum_detail::from_twos(r, ta);
     return r;
 }
 
 fn bit_or(a, b) -> BigInt {
     let n = ::max(a.mag.len, b.mag.len) + 1;
     var ta: u32[>..] = [];
-    to_twos(ta, a.mag, a.neg, n);
+    bignum_detail::to_twos(ta, a.mag, a.neg, n);
     var tb: u32[>..] = [];
-    to_twos(tb, b.mag, b.neg, n);
+    bignum_detail::to_twos(tb, b.mag, b.neg, n);
     for i in n { ta[i] = ta[i] | tb[i]; }
     var r = zero();
-    from_twos(r, ta);
+    bignum_detail::from_twos(r, ta);
     return r;
 }
 
 fn bit_xor(a, b) -> BigInt {
     let n = ::max(a.mag.len, b.mag.len) + 1;
     var ta: u32[>..] = [];
-    to_twos(ta, a.mag, a.neg, n);
+    bignum_detail::to_twos(ta, a.mag, a.neg, n);
     var tb: u32[>..] = [];
-    to_twos(tb, b.mag, b.neg, n);
+    bignum_detail::to_twos(tb, b.mag, b.neg, n);
     for i in n { ta[i] = ta[i] ^ tb[i]; }
     var r = zero();
-    from_twos(r, ta);
+    bignum_detail::from_twos(r, ta);
     return r;
 }
 
@@ -1282,7 +1282,7 @@ fn test_bit(a, i: i64) -> bool {
     let limb = i / 32;
     let n = ::max(a.mag.len, limb + 1) + 1;
     var t: u32[>..] = [];
-    to_twos(t, a.mag, a.neg, n);
+    bignum_detail::to_twos(t, a.mag, a.neg, n);
     return t[limb] >> (i % 32) & 1 != 0;
 }
 
@@ -1313,7 +1313,7 @@ fn mod_to(x: BigInt&, m) {
 // up to w bits: pairs of the squarings to do and then the odd window
 // value to multiply by (0: squarings only, at the end). The first pair's
 // squarings are of 1, so its value starts the result instead.
-fn window_steps(steps: i64[>..]&, e: const u32[:], bits: i64, w: i64) {
+fn bignum_detail::window_steps(steps: i64[>..]&, e: const u32[:], bits: i64, w: i64) {
     steps.clear();
     var i = bits - 1;
     var pending = 0;
@@ -1334,13 +1334,13 @@ fn window_steps(steps: i64[>..]&, e: const u32[:], bits: i64, w: i64) {
 
 // The window width for an exponent of `bits` bits: a table of 2^(w-1) odd
 // powers, against the multiplications it saves.
-fn window_bits(bits: i64) -> i64 {
+fn bignum_detail::window_bits(bits: i64) -> i64 {
     if bits <= 32 { 1 } else if bits <= 256 { 4 } else if bits <= 1024 { 5 } else { 6 }
 }
 
 // -1/m0 mod 2^64 for odd m0: Newton's iteration, each step doubling the
 // bits that are right (m0 is its own inverse mod 8).
-fn w_m0i(m0: u64) -> u64 {
+fn bignum_detail::w_m0i(m0: u64) -> u64 {
     var x = m0;
     for i in 5 { x = x * (2 - m0 * x); }
     return 0 - x;
@@ -1351,7 +1351,7 @@ fn w_m0i(m0: u64) -> u64 {
 // two rows at a time as in w_addmul_2: row i + 1's factor needs t[i + 1]
 // after row i, which its first two words settle, and the rest of the two
 // rows run side by side.
-fn w_redc(r: u64[:], t: u64[:], m: const u64[:], m0i: u64) {
+fn bignum_detail::w_redc(r: u64[:], t: u64[:], m: const u64[:], m0i: u64) {
     let n = m.len;
     assert(t.len == 2 * n && r.len == n);
     let hi = m[::min(2, n)..];                         // empty for n == 1
@@ -1417,22 +1417,22 @@ fn w_redc(r: u64[:], t: u64[:], m: const u64[:], m0i: u64) {
 }
 
 // r = a b / R mod m (r apart from a and b), through t (2 m.len words).
-fn mont_mul_v(r: u64[:], a: const u64[:], b: const u64[:], m: const u64[:], m0i: u64,
+fn bignum_detail::mont_mul_v(r: u64[:], a: const u64[:], b: const u64[:], m: const u64[:], m0i: u64,
               t: u64[:], scratch: u64[>..<]&) {
     w_mul_kara(t, a, b, scratch);
     w_redc(r, t, m, m0i);
 }
 
-fn mont_sqr_v(r: u64[:], a: const u64[:], m: const u64[:], m0i: u64, t: u64[:], scratch: u64[>..<]&) {
+fn bignum_detail::mont_sqr_v(r: u64[:], a: const u64[:], m: const u64[:], m0i: u64, t: u64[:], scratch: u64[>..<]&) {
     w_sqr_kara(t, a, scratch);
     w_redc(r, t, m, m0i);
 }
 
 // b^e mod m for odd m > 1, 0 <= b < m and e > 0: the sliding window over
 // Montgomery products on words, a square costing about half a product.
-fn modpow_odd(b, e, m) -> BigInt {
+fn bignum_detail::modpow_odd(b, e, m) -> bignum::BigInt {
     let n = (m.mag.len + 1) / 2;
-    let bits = bit_len(e);
+    let bits = bignum::bit_len(e);
     let w = window_bits(bits);
     let odd = 1 << (w - 1);
     var steps: i64[>..] = [];
@@ -1449,7 +1449,7 @@ fn modpow_odd(b, e, m) -> BigInt {
     let t = buf[(odd + 4) * n..(odd + 6) * n];
     pack(mw, m.mag);
     let m0i = w_m0i(mw[0]);
-    let br = mod_floor(shl(b, 64 * n), m);              // b R mod m
+    let br = bignum::mod_floor(bignum::shl(b, 64 * n), m);              // b R mod m
     pack(tab[..(br.mag.len + 1) / 2], br.mag);
     mont_sqr_v(b2, tab[..n], mw, m0i, t, buf);
     for k in 1..odd {
@@ -1474,7 +1474,7 @@ fn modpow_odd(b, e, m) -> BigInt {
     for &x in t { x = 0; }
     copy_from(t[..n], acc);
     w_redc(tmp, t, mw, m0i);
-    var r = zero();
+    var r = bignum::zero();
     unpack(r.mag, tmp);
     return r;
 }
@@ -1486,13 +1486,13 @@ fn modpow(b, e, m) -> BigInt {
     assert(!e.neg && m.mag.len > 0 && !m.neg);
     if e.mag.len == 0 || (m.mag.len == 1 && m.mag[0] == 1) { return mod_floor(one(), m); }
     let base = mod_floor(b, m);
-    if is_odd(m) { return modpow_odd(base, e, m); }
+    if is_odd(m) { return bignum_detail::modpow_odd(base, e, m); }
     let bits = bit_len(e);
-    let w = window_bits(bits);
+    let w = bignum_detail::window_bits(bits);
     let odd = 1 << (w - 1);
     let n = m.mag.len;
     var steps: i64[>..] = [];
-    window_steps(steps, e.mag, bits, w);
+    bignum_detail::window_steps(steps, e.mag, bits, w);
     // tab[k] = b^(2k+1) mod m, each in n limbs.
     var tab: u32[>..] = [];
     tab.resize(odd * n, 0);
@@ -1525,18 +1525,18 @@ fn modpow(b, e, m) -> BigInt {
 
 // The bit-by-bit square-and-multiply that modpow replaced, kept as the
 // reference its tests compare with.
-fn modpow_simple(b, e, m) -> BigInt {
+fn bignum_detail::modpow_simple(b, e, m) -> bignum::BigInt {
     assert(!e.neg && m.mag.len > 0 && !m.neg);
-    var r = mod_floor(one(), m);
-    let base = mod_floor(b, m);
-    var i = bit_len(e);
+    var r = bignum::mod_floor(bignum::one(), m);
+    let base = bignum::mod_floor(b, m);
+    var i = bignum::bit_len(e);
     while i > 0 {
         i--;
-        mul_to(r, r);
-        mod_to(r, m);
+        bignum::mul_to(r, r);
+        bignum::mod_to(r, m);
         if e.mag[i / 32] >> (i % 32) & 1 != 0 {
-            mul_to(r, base);
-            mod_to(r, m);
+            bignum::mul_to(r, base);
+            bignum::mod_to(r, m);
         }
     }
     return r;
@@ -1606,8 +1606,8 @@ fn modinv(a, m) -> BigInt, bool {
     while r1.mag.len > 0 {
         let h = bit_len(r0);
         let sh = if h > 62 { h - 62 } else { 0 };
-        var x = low_i64(shr(r0, sh));
-        var y = low_i64(shr(r1, sh));
+        var x = bignum_detail::low_i64(shr(r0, sh));
+        var y = bignum_detail::low_i64(shr(r1, sh));
         var ca: i64 = 1;
         var cb: i64 = 0;
         var cc: i64 = 0;
@@ -1649,7 +1649,7 @@ fn modinv(a, m) -> BigInt, bool {
 }
 
 // The low 63 bits of a >= 0 below 2^63, as an i64.
-fn low_i64(a) -> i64 {
+fn bignum_detail::low_i64(a) -> i64 {
     var v: u64 = 0;
     if a.mag.len > 0 { v = a.mag[0]; }
     if a.mag.len > 1 { let h: u64 = a.mag[1]; v |= h << 32; }
@@ -1675,7 +1675,7 @@ fn isqrt(a) -> BigInt {
 // ---------------------------------------------------------------------------
 // Text and bytes.
 
-fn digit_value(c: u8) -> i64 {
+fn bignum_detail::digit_value(c: u8) -> i64 {
     if c >= '0' && c <= '9' { return c - '0'; }
     if c >= 'a' && c <= 'z' { return c - 'a' + 10; }
     if c >= 'A' && c <= 'Z' { return c - 'A' + 10; }
@@ -1683,7 +1683,7 @@ fn digit_value(c: u8) -> i64 {
 }
 
 // The largest k with base^k < 2^32, and base^k.
-fn chunk_of(base: i64) -> i64, u64 {
+fn bignum_detail::chunk_of(base: i64) -> i64, u64 {
     var k = 0;
     var p: u64 = 1;
     while p * (base as u64) < BASE { p = p * (base as u64); k++; }
@@ -1693,13 +1693,13 @@ fn chunk_of(base: i64) -> i64, u64 {
 // Below these sizes text converts chunk by chunk, in quadratic time;
 // above them it splits in halves at powers of base^k (k digits to a
 // chunk), so the time is that of the multiplications and divisions.
-let TEXT_SPLIT_LIMBS: i64 = 40;
-let TEXT_SPLIT_DIGITS: i64 = 1600;
+let bignum_detail::TEXT_SPLIT_LIMBS: i64 = 40;
+let bignum_detail::TEXT_SPLIT_DIGITS: i64 = 1600;
 
 // The powers pk^(2^i) of a chunk's base, flat in buf, the i-th starting
 // at at[i] and ending at at[i + 1], up to the first with more than
 // `limbs` limbs.
-fn chunk_powers(buf: u32[>..]&, at: i64[>..]&, pk: u64, limbs: i64) {
+fn bignum_detail::chunk_powers(buf: u32[>..]&, at: i64[>..]&, pk: u64, limbs: i64) {
     buf.clear();
     at.clear();
     at.push(0);
@@ -1714,7 +1714,7 @@ fn chunk_powers(buf: u32[>..]&, at: i64[>..]&, pk: u64, limbs: i64) {
 }
 
 // The value of digits, chunk by chunk, and false at a digit not of base.
-fn parse_small(r: u32[>..]&, digits: const u8[:], base: i64, k: i64) -> bool {
+fn bignum_detail::parse_small(r: u32[>..]&, digits: const u8[:], base: i64, k: i64) -> bool {
     r.clear();
     var i = 0;
     while i < digits.len {
@@ -1738,7 +1738,7 @@ fn parse_small(r: u32[>..]&, digits: const u8[:], base: i64, k: i64) -> bool {
 // r = the value of digits: the high digits times pk^(2^L), plus the low
 // k 2^L digits, for the largest such split. The low part waits on
 // scratch while the high part is parsed. False at a digit not of base.
-recursive fn parse_rec(r: u32[>..]&, digits: const u8[:], base: i64, k: i64,
+recursive fn bignum_detail::parse_rec(r: u32[>..]&, digits: const u8[:], base: i64, k: i64,
                        pw: const u32[:], at: const i64[:], scratch: u32[>..<]&) -> bool {
     if digits.len < TEXT_SPLIT_DIGITS { return parse_small(r, digits, base, k); }
     var lv = 0;
@@ -1776,16 +1776,16 @@ fn parse(s: const u8[:], base: i64 = 10) -> BigInt, bool {
     if base == 16 && i + 1 < s.len && s[i] == '0' && (s[i + 1] == 'x' || s[i + 1] == 'X') { i += 2; }
     if i >= s.len { return r, false; }
     let digits = s[i..];
-    let k, pk = chunk_of(base);
+    let k, pk = bignum_detail::chunk_of(base);
     var ok = true;
-    if digits.len < TEXT_SPLIT_DIGITS {
-        ok = parse_small(r.mag, digits, base, k);
+    if digits.len < bignum_detail::TEXT_SPLIT_DIGITS {
+        ok = bignum_detail::parse_small(r.mag, digits, base, k);
     } else {
         var pw: u32[>..] = [];
         var at: i64[>..] = [];
-        chunk_powers(pw, at, pk, digits.len / k / 2 + 1);
+        bignum_detail::chunk_powers(pw, at, pk, digits.len / k / 2 + 1);
         var scratch: u32[>..<] = [];
-        ok = parse_rec(r.mag, digits, base, k, pw, at, scratch);
+        ok = bignum_detail::parse_rec(r.mag, digits, base, k, pw, at, scratch);
     }
     if !ok { return zero(), false; }
     r.neg = negative && r.mag.len > 0;
@@ -1794,7 +1794,7 @@ fn parse(s: const u8[:], base: i64 = 10) -> BigInt, bool {
 
 // Appends a's digits, chunk by chunk; with width > 0, exactly width
 // chunks (leading zeros), else without leading zeros (a > 0).
-fn format_small(out: u8[>..]&, a: const u32[:], base: i64, k: i64, pk: u64, width: i64) {
+fn bignum_detail::format_small(out: u8[>..]&, a: const u32[:], base: i64, k: i64, pk: u64, width: i64) {
     var work: u32[>..] = [];
     work.append(a);
     mag_trim(work);
@@ -1813,7 +1813,7 @@ fn format_small(out: u8[>..]&, a: const u32[:], base: i64, k: i64, pk: u64, widt
 // digits, then the remainder's, padded to its 2^L chunks. With width > 0
 // (a power of two), a is below pk^width and fills exactly width chunks.
 // The quotient and remainder wait on scratch.
-recursive fn format_rec(out: u8[>..]&, a: const u32[:], base: i64, k: i64, pk: u64, width: i64,
+recursive fn bignum_detail::format_rec(out: u8[>..]&, a: const u32[:], base: i64, k: i64, pk: u64, width: i64,
                         pw: const u32[:], at: const i64[:], scratch: u32[>..<]&) {
     if a.len < TEXT_SPLIT_LIMBS || width == 1 { format_small(out, a, base, k, pk, width); return; }
     var lv = 0;
@@ -1846,16 +1846,16 @@ fn format_base(out: u8[>..]&, a, base: i64) {
     assert(base >= 2 && base <= 36);
     if a.mag.len == 0 { out.push('0'); return; }
     if a.neg { out.push('-'); }
-    let k, pk = chunk_of(base);
-    if a.mag.len < TEXT_SPLIT_LIMBS {
-        format_small(out, a.mag, base, k, pk, 0);
+    let k, pk = bignum_detail::chunk_of(base);
+    if a.mag.len < bignum_detail::TEXT_SPLIT_LIMBS {
+        bignum_detail::format_small(out, a.mag, base, k, pk, 0);
         return;
     }
     var pw: u32[>..] = [];
     var at: i64[>..] = [];
-    chunk_powers(pw, at, pk, a.mag.len / 2 + 1);
+    bignum_detail::chunk_powers(pw, at, pk, a.mag.len / 2 + 1);
     var scratch: u32[>..<] = [];
-    format_rec(out, a.mag, base, k, pk, 0, pw, at, scratch);
+    bignum_detail::format_rec(out, a.mag, base, k, pk, 0, pw, at, scratch);
 }
 
 fn to_str(a, base: i64 = 10) -> u8[>..] {
@@ -1883,7 +1883,7 @@ fn from_bytes_be(bytes: const u8[:]) -> BigInt {
         }
         r.mag.push(limb);
     }
-    mag_trim(r.mag);
+    bignum_detail::mag_trim(r.mag);
     return r;
 }
 
@@ -1901,11 +1901,11 @@ fn from_bytes_le(bytes: const u8[:]) -> BigInt {
         }
         r.mag.push(limb);
     }
-    mag_trim(r.mag);
+    bignum_detail::mag_trim(r.mag);
     return r;
 }
 
-fn byte_at(a, i: i64) -> u8 {
+fn bignum_detail::byte_at(a, i: i64) -> u8 {
     let limb = i / 4;
     if limb >= a.mag.len { return 0; }
     return (a.mag[limb] >> (i % 4 * 8)) as! u8;
@@ -1916,7 +1916,7 @@ fn to_bytes_be(a, width: i64) -> u8[>..] {
     assert(!a.neg && bit_len(a) <= 8 * width);
     var out: u8[>..] = [];
     var i = width;
-    while i > 0 { i--; out.push(byte_at(a, i)); }
+    while i > 0 { i--; out.push(bignum_detail::byte_at(a, i)); }
     return out;
 }
 
@@ -1924,6 +1924,6 @@ fn to_bytes_be(a, width: i64) -> u8[>..] {
 fn to_bytes_le(a, width: i64) -> u8[>..] {
     assert(!a.neg && bit_len(a) <= 8 * width);
     var out: u8[>..] = [];
-    for i in width { out.push(byte_at(a, i)); }
+    for i in width { out.push(bignum_detail::byte_at(a, i)); }
     return out;
 }

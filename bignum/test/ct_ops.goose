@@ -23,14 +23,14 @@ fn limbs(v, n: i64) -> u32[>..] {
 fn value(xs: const u32[:]) -> bignum::BigInt {
     var r = bignum::zero();
     for x in xs { r.mag.push(x); }
-    bignum::mag_trim(r.mag);
+    bignum_detail::mag_trim(r.mag);
     return r;
 }
 
 fn random_below(r: rng&, m, n: i64) -> u32[>..] {
     var x = bignum::zero();
     for i in n { x.mag.push(r.rand_u64() as! u32); }
-    bignum::mag_trim(x.mag);
+    bignum_detail::mag_trim(x.mag);
     return limbs(bignum::mod_floor(x, m), n);
 }
 
@@ -115,14 +115,14 @@ fn main() {
             for i in n { b.push(r.rand_u64() as! u32); }
             let bv = bignum::big_of(b);
             var s1 = copy(a);
-            let borrow = bignum::ct_sub_masked(s1, b, 0xffffffff);
+            let borrow = bignum_detail::ct_sub_masked(s1, b, 0xffffffff);
             let wrap = bignum::shl(bignum::one(), 32 * n);
             check("sub_masked", bignum::eq(bignum::big_of(s1), bignum::mod_floor(bignum::sub(av, bv), wrap))
                   && (borrow == 1) == bignum::lt(av, bv));
             var s2 = copy(a);
-            check("sub_masked 0", bignum::ct_sub_masked(s2, b, 0) == 0 && s2 == a);
+            check("sub_masked 0", bignum_detail::ct_sub_masked(s2, b, 0) == 0 && s2 == a);
             var s3 = copy(a);
-            let c = bignum::ct_add_masked(s3, b, 0xffffffff);
+            let c = bignum_detail::ct_add_masked(s3, b, 0xffffffff);
             let sum = bignum::add(av, bv);
             check("add_masked", bignum::eq(bignum::big_of(s3), bignum::mod_floor(sum, wrap))
                   && (c == 1) == bignum::ge(sum, wrap));

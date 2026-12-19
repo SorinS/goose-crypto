@@ -54,9 +54,9 @@ fn s1_planes(xs: const u8[:]) -> u8[32] {
         let x: u32 = xs[i];
         for j in 8 { q[j] = q[j] | ((x >> j) & 1) << i; }
     }
-    bignum::camellia_a1(q);
-    bignum::aes_sbox(q);
-    bignum::camellia_a2(q);
+    bignum_detail::camellia_a1(q);
+    bignum_detail::aes_sbox(q);
+    bignum_detail::camellia_a2(q);
     var out: u8[32] = [0; 32];
     for i in 32 {
         var v: u32 = 0;
@@ -123,7 +123,7 @@ fn main() {
             }
             sboxes++;
         } else if w[0] == "f" {
-            check(line, bignum::camellia_f(hex64(w[1]), hex64(w[2])) == hex64(w[3]));
+            check(line, bignum_detail::camellia_f(hex64(w[1]), hex64(w[2])) == hex64(w[3]));
         } else if w[0] == "block" {
             let k = bignum::camellia_init(unhex(w[1]));
             let pt = unhex(w[2]);

@@ -8,7 +8,7 @@ namespace bignum;
 import std;
 
 // q0 then q1, the fixed byte permutations.
-let TWOFISH_Q: u8[512] = [
+let bignum_detail::TWOFISH_Q: u8[512] = [
     0xa9, 0x67, 0xb3, 0xe8, 0x04, 0xfd, 0xa3, 0x76, 0x9a, 0x92, 0x80, 0x78, 0xe4, 0xdd, 0xd1, 0x38,
     0x0d, 0xc6, 0x35, 0x98, 0x18, 0xf7, 0xec, 0x6c, 0x43, 0x75, 0x37, 0x26, 0xfa, 0x13, 0x94, 0x48,
     0xf2, 0xd0, 0x8b, 0x30, 0x84, 0x54, 0xdf, 0x23, 0x19, 0x5b, 0x3d, 0x59, 0xf3, 0xae, 0xa2, 0x82,
@@ -43,7 +43,7 @@ let TWOFISH_Q: u8[512] = [
     0xd7, 0x61, 0x1e, 0xb4, 0x50, 0x04, 0xf6, 0xc2, 0x16, 0x25, 0x86, 0x56, 0x55, 0x09, 0xbe, 0x91,
 ];
 
-let TWOFISH_RS: u8[32] = [
+let bignum_detail::TWOFISH_RS: u8[32] = [
     0x01, 0xa4, 0x55, 0x87, 0x5a, 0x58, 0xdb, 0x9e,
     0xa4, 0x56, 0x82, 0xf3, 0x1e, 0xc6, 0x68, 0xe5,
     0x02, 0xa1, 0xfc, 0xc1, 0x47, 0xae, 0x3d, 0x19,
@@ -51,14 +51,14 @@ let TWOFISH_RS: u8[32] = [
 ];
 
 // Each S-box column's q chain for a 32-byte key, innermost first.
-let TWOFISH_CHAIN: u8[20] = [1, 1, 0, 0, 1,   0, 1, 1, 0, 0,   0, 0, 0, 1, 1,   1, 0, 1, 1, 0];
+let bignum_detail::TWOFISH_CHAIN: u8[20] = [1, 1, 0, 0, 1,   0, 1, 1, 0, 0,   0, 0, 0, 1, 1,   1, 0, 1, 1, 0];
 
 struct Twofish { k: u32[40], s: u32[1024] }
 
-fn tf_q(which: i64, x: u8) -> u8 { TWOFISH_Q[256 * which + x] }
+fn bignum_detail::tf_q(which: i64, x: u8) -> u8 { TWOFISH_Q[256 * which + x] }
 
 // a * b in GF(2^8) modulo the polynomial p.
-fn tf_gf_mult(a0: u8, b: u8, p: u32) -> u8 {
+fn bignum_detail::tf_gf_mult(a0: u8, b: u8, p: u32) -> u8 {
     var a = a0;
     var bb: u32 = b;
     var result: u32 = 0;
@@ -71,7 +71,7 @@ fn tf_gf_mult(a0: u8, b: u8, p: u32) -> u8 {
     return result as! u8;
 }
 
-fn tf_mds_column(x: u8, col: i64) -> u32 {
+fn bignum_detail::tf_mds_column(x: u8, col: i64) -> u32 {
     let m1: u32 = x;
     let m5b: u32 = tf_gf_mult(x, 0x5b, 0x169);
     let mef: u32 = tf_gf_mult(x, 0xef, 0x169);
@@ -82,7 +82,7 @@ fn tf_mds_column(x: u8, col: i64) -> u32 {
 }
 
 // The h function over the key bytes at word offset `off`.
-fn tf_h(input: u8, key: const u8[:], off: i64) -> u32 {
+fn bignum_detail::tf_h(input: u8, key: const u8[:], off: i64) -> u32 {
     var y: u8[4] = [input, input, input, input];
     let k = key.len / 8;
     if k == 4 {
@@ -106,7 +106,7 @@ fn tf_h(input: u8, key: const u8[:], off: i64) -> u32 {
     return m;
 }
 
-fn tf_rotl(x: u32, n: u32) -> u32 { (x << n) | (x >> (32 - n)) }
+fn bignum_detail::tf_rotl(x: u32, n: u32) -> u32 { (x << n) | (x >> (32 - n)) }
 
 fn twofish_init(key: const u8[:]) -> Twofish {
     assert(key.len == 16 || key.len == 24 || key.len == 32);
@@ -114,93 +114,93 @@ fn twofish_init(key: const u8[:]) -> Twofish {
     var s: u8[16] = [0; 16];
     for i in k {
         for j in 4 {
-            for m in 8 { s[4 * i + j] ^= tf_gf_mult(key[8 * i + m], TWOFISH_RS[8 * j + m], 0x14d); }
+            for m in 8 { s[4 * i + j] ^= bignum_detail::tf_gf_mult(key[8 * i + m], bignum_detail::TWOFISH_RS[8 * j + m], 0x14d); }
         }
     }
     var c = Twofish { k: [0; 40], s: [0; 1024] };
     for i in 20 {
-        let a = tf_h((2 * i) as! u8, key, 0);
-        let b = tf_rotl(tf_h((2 * i + 1) as! u8, key, 1), 8);
+        let a = bignum_detail::tf_h((2 * i) as! u8, key, 0);
+        let b = bignum_detail::tf_rotl(bignum_detail::tf_h((2 * i + 1) as! u8, key, 1), 8);
         c.k[2 * i] = a + b;
-        c.k[2 * i + 1] = tf_rotl(2 * b + a, 9);
+        c.k[2 * i + 1] = bignum_detail::tf_rotl(2 * b + a, 9);
     }
     // The key-dependent S-boxes: per column, a chain of q0 and q1 (the
     // last k + 1 of TWOFISH_CHAIN's five), the S words XORed in after
     // each but the last, S[col] first; then the column's MDS product.
     for col in 4 {
-        let chain = TWOFISH_CHAIN[5 * col + 4 - k..5 * col + 5];
+        let chain = bignum_detail::TWOFISH_CHAIN[5 * col + 4 - k..5 * col + 5];
         for i in 256 {
             var y = i as! u8;
-            for j in k { y = tf_q(chain[j], y) ^ s[col + 4 * j]; }
-            c.s[256 * col + i] = tf_mds_column(tf_q(chain[k], y), col);
+            for j in k { y = bignum_detail::tf_q(chain[j], y) ^ s[col + 4 * j]; }
+            c.s[256 * col + i] = bignum_detail::tf_mds_column(bignum_detail::tf_q(chain[k], y), col);
         }
     }
     return c;
 }
 
-fn tf_load(b: const u8[:], i: i64) -> u32 {
+fn bignum_detail::tf_load(b: const u8[:], i: i64) -> u32 {
     let b0: u32 = b[i];
     return b0 | (b[i + 1] as u32) << 8 | (b[i + 2] as u32) << 16 | (b[i + 3] as u32) << 24;
 }
 
-fn tf_store(out: u8[:], i: i64, v: u32) { for k in 4 { out[i + k] = (v >> (8 * k)) as! u8; } }
+fn bignum_detail::tf_store(out: u8[:], i: i64, v: u32) { for k in 4 { out[i + k] = (v >> (8 * k)) as! u8; } }
 
 // g of x through S-box order (a, b, c, d) = byte 0..3 into s[0..3].
-fn tf_g0(c: const Twofish&, x: u32) -> u32 {
+fn bignum_detail::tf_g0(c: const bignum::Twofish&, x: u32) -> u32 {
     c.s[(x & 255) as i64] ^ c.s[256 + ((x >> 8) & 255) as i64] ^ c.s[512 + ((x >> 16) & 255) as i64] ^ c.s[768 + (x >> 24) as i64]
 }
 
-fn tf_g1(c: const Twofish&, x: u32) -> u32 {
+fn bignum_detail::tf_g1(c: const bignum::Twofish&, x: u32) -> u32 {
     c.s[256 + (x & 255) as i64] ^ c.s[512 + ((x >> 8) & 255) as i64] ^ c.s[768 + ((x >> 16) & 255) as i64] ^ c.s[(x >> 24) as i64]
 }
 
 fn twofish_encrypt_block(c: const Twofish&, b: const u8[:]) -> u8[16] {
-    var ia = tf_load(b, 0) ^ c.k[0];
-    var ib = tf_load(b, 4) ^ c.k[1];
-    var ic = tf_load(b, 8) ^ c.k[2];
-    var id = tf_load(b, 12) ^ c.k[3];
+    var ia = bignum_detail::tf_load(b, 0) ^ c.k[0];
+    var ib = bignum_detail::tf_load(b, 4) ^ c.k[1];
+    var ic = bignum_detail::tf_load(b, 8) ^ c.k[2];
+    var id = bignum_detail::tf_load(b, 12) ^ c.k[3];
     for i in 8 {
         let k = 8 + 4 * i;
-        var t2 = tf_g1(c, ib);
-        var t1 = tf_g0(c, ia) + t2;
-        ic = tf_rotl(ic ^ (t1 + c.k[k]), 31);
-        id = tf_rotl(id, 1) ^ (t2 + t1 + c.k[k + 1]);
-        t2 = tf_g1(c, id);
-        t1 = tf_g0(c, ic) + t2;
-        ia = tf_rotl(ia ^ (t1 + c.k[k + 2]), 31);
-        ib = tf_rotl(ib, 1) ^ (t2 + t1 + c.k[k + 3]);
+        var t2 = bignum_detail::tf_g1(c, ib);
+        var t1 = bignum_detail::tf_g0(c, ia) + t2;
+        ic = bignum_detail::tf_rotl(ic ^ (t1 + c.k[k]), 31);
+        id = bignum_detail::tf_rotl(id, 1) ^ (t2 + t1 + c.k[k + 1]);
+        t2 = bignum_detail::tf_g1(c, id);
+        t1 = bignum_detail::tf_g0(c, ic) + t2;
+        ia = bignum_detail::tf_rotl(ia ^ (t1 + c.k[k + 2]), 31);
+        ib = bignum_detail::tf_rotl(ib, 1) ^ (t2 + t1 + c.k[k + 3]);
     }
     var out: u8[16] = [0; 16];
-    tf_store(out, 0, ic ^ c.k[4]);
-    tf_store(out, 4, id ^ c.k[5]);
-    tf_store(out, 8, ia ^ c.k[6]);
-    tf_store(out, 12, ib ^ c.k[7]);
+    bignum_detail::tf_store(out, 0, ic ^ c.k[4]);
+    bignum_detail::tf_store(out, 4, id ^ c.k[5]);
+    bignum_detail::tf_store(out, 8, ia ^ c.k[6]);
+    bignum_detail::tf_store(out, 12, ib ^ c.k[7]);
     return out;
 }
 
 fn twofish_decrypt_block(c: const Twofish&, b: const u8[:]) -> u8[16] {
-    var ia = tf_load(b, 8) ^ c.k[6];
-    var ib = tf_load(b, 12) ^ c.k[7];
-    var ic = tf_load(b, 0) ^ c.k[4];
-    var id = tf_load(b, 4) ^ c.k[5];
+    var ia = bignum_detail::tf_load(b, 8) ^ c.k[6];
+    var ib = bignum_detail::tf_load(b, 12) ^ c.k[7];
+    var ic = bignum_detail::tf_load(b, 0) ^ c.k[4];
+    var id = bignum_detail::tf_load(b, 4) ^ c.k[5];
     var i = 8;
     while i > 0 {
         let k = 4 + 4 * i;
-        var t2 = tf_g1(c, id);
-        var t1 = tf_g0(c, ic) + t2;
-        ia = tf_rotl(ia, 1) ^ (t1 + c.k[k + 2]);
-        ib = tf_rotl(ib ^ (t2 + t1 + c.k[k + 3]), 31);
-        t2 = tf_g1(c, ib);
-        t1 = tf_g0(c, ia) + t2;
-        ic = tf_rotl(ic, 1) ^ (t1 + c.k[k]);
-        id = tf_rotl(id ^ (t2 + t1 + c.k[k + 1]), 31);
+        var t2 = bignum_detail::tf_g1(c, id);
+        var t1 = bignum_detail::tf_g0(c, ic) + t2;
+        ia = bignum_detail::tf_rotl(ia, 1) ^ (t1 + c.k[k + 2]);
+        ib = bignum_detail::tf_rotl(ib ^ (t2 + t1 + c.k[k + 3]), 31);
+        t2 = bignum_detail::tf_g1(c, ib);
+        t1 = bignum_detail::tf_g0(c, ia) + t2;
+        ic = bignum_detail::tf_rotl(ic, 1) ^ (t1 + c.k[k]);
+        id = bignum_detail::tf_rotl(id ^ (t2 + t1 + c.k[k + 1]), 31);
         i--;
     }
     var out: u8[16] = [0; 16];
-    tf_store(out, 0, ia ^ c.k[0]);
-    tf_store(out, 4, ib ^ c.k[1]);
-    tf_store(out, 8, ic ^ c.k[2]);
-    tf_store(out, 12, id ^ c.k[3]);
+    bignum_detail::tf_store(out, 0, ia ^ c.k[0]);
+    bignum_detail::tf_store(out, 4, ib ^ c.k[1]);
+    bignum_detail::tf_store(out, 8, ic ^ c.k[2]);
+    bignum_detail::tf_store(out, 12, id ^ c.k[3]);
     return out;
 }
 

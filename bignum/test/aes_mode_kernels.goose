@@ -81,7 +81,7 @@ fn kernel_agrees(m: i64, a: const bignum::Aes&, b: const bignum::Aes&, a2: const
     else if m == 6 { done = cpu::aes_ofb_mode(a.ek, a.rounds, iv, x); bignum::ofb_xor(b, iv, y); }
     else {
         let dec = m == 8;
-        let t0, t1 = bignum::aes_encrypt_words(a2, sector, 0);
+        let t0, t1 = bignum_detail::aes_encrypt_words(a2, sector, 0);
         done = cpu::aes_xts_mode(if dec { a.dk } else { a.ek }, a.rounds, t0, t1, x, dec);
         if dec { bignum::xts_decrypt(b, b2, sector, y); } else { bignum::xts_encrypt(b, b2, sector, y); }
     }

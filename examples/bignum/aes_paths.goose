@@ -43,11 +43,11 @@ fn main() {
     }
 
     let nonce: u8[12] = [3; 12];
-    bignum::aes_soft_only = false;
+    bignum_detail::aes_soft_only = false;
     let g1 = bignum::gcm_init(key);
-    bignum::aes_soft_only = true;
+    bignum_detail::aes_soft_only = true;
     let g2 = bignum::gcm_init(key);
-    bignum::aes_soft_only = false;
+    bignum_detail::aes_soft_only = false;
     for which in 2 {
         let g = if which == 0 { g1 } else { g2 };
         let name = if g.hw { "instructions" } else { "software" };

@@ -26,16 +26,16 @@ fn main() {
         var scratch: u64[>..<] = [];
         let reps = ::max(1, 2000000 / (n * n));
         var t0 = clock();
-        for i in reps { bignum::w_mul_school(out, a, b); }
+        for i in reps { bignum_detail::w_mul_school(out, a, b); }
         let ts = (clock() - t0) / reps * 1000000.0;
         t0 = clock();
-        for i in reps { bignum::w_mul_kara(out, a, b, scratch); }
+        for i in reps { bignum_detail::w_mul_kara(out, a, b, scratch); }
         let tk = (clock() - t0) / reps * 1000000.0;
         t0 = clock();
-        for i in reps { bignum::w_sqr_school(out, a); }
+        for i in reps { bignum_detail::w_sqr_school(out, a); }
         let ss = (clock() - t0) / reps * 1000000.0;
         t0 = clock();
-        for i in reps { bignum::w_sqr_kara(out, a, scratch); }
+        for i in reps { bignum_detail::w_sqr_kara(out, a, scratch); }
         let sk = (clock() - t0) / reps * 1000000.0;
         print(n, "  ", ts, "  ", tk, "  ", ss, "  ", sk);
     }

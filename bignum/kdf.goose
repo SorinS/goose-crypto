@@ -63,12 +63,12 @@ fn kdf_final(s: Blake2s&, bits: i64, out: u8[:]) {
 
 // PBKDF2 from a fresh state of the hash: HMAC's two keyed states are made
 // once, and each iteration copies them rather than hashing the key again.
-fn pbkdf2_with(s0, bits: i64, password: const u8[:], salt: const u8[:], iter: i64, len: i64) -> u8[>..] {
-    let hl = hash_len(bits);
-    let bl = hash_block(bits);
+fn bignum_detail::pbkdf2_with(s0, bits: i64, password: const u8[:], salt: const u8[:], iter: i64, len: i64) -> u8[>..] {
+    let hl = bignum::hash_len(bits);
+    let bl = bignum::hash_block(bits);
     var k: u8[144] = [0; 144];
     if password.len > bl {
-        let hk = hash_bits(bits, password);
+        let hk = bignum::hash_bits(bits, password);
         for i in hk.len { k[i] = hk[i]; }
     } else {
         for i in password.len { k[i] = password[i]; }
@@ -76,10 +76,10 @@ fn pbkdf2_with(s0, bits: i64, password: const u8[:], salt: const u8[:], iter: i6
     var kpad: u8[144] = [0; 144];
     var inner = s0;
     for i in bl { kpad[i] = k[i] ^ 0x36; }
-    kdf_update(inner, kpad[..bl]);
+    bignum::kdf_update(inner, kpad[..bl]);
     var outer = s0;
     for i in bl { kpad[i] = k[i] ^ 0x5c; }
-    kdf_update(outer, kpad[..bl]);
+    bignum::kdf_update(outer, kpad[..bl]);
     var out: u8[>..] = [];
     var u: u8[64] = [0; 64];
     var t: u8[64] = [0; 64];
@@ -87,12 +87,12 @@ fn pbkdf2_with(s0, bits: i64, password: const u8[:], salt: const u8[:], iter: i6
     while out.len < len {
         let be: u8[4] = [(index >> 24) as! u8, (index >> 16) as! u8, (index >> 8) as! u8, index as! u8];
         var s = inner;
-        kdf_update(s, salt);
-        kdf_update(s, be);
-        kdf_final(s, bits, u);
+        bignum::kdf_update(s, salt);
+        bignum::kdf_update(s, be);
+        bignum::kdf_final(s, bits, u);
         s = outer;
-        kdf_update(s, u[..hl]);
-        kdf_final(s, bits, u);
+        bignum::kdf_update(s, u[..hl]);
+        bignum::kdf_final(s, bits, u);
         for i in hl { t[i] = u[i]; }
         pbkdf2_rest(inner, outer, bits, u, t, hl, iter);
         out.append(t[..::min(hl, len - out.len)]);
@@ -105,40 +105,40 @@ fn pbkdf2_with(s0, bits: i64, password: const u8[:], salt: const u8[:], iter: i6
 // entry, T = U_1 ^ ... ^ U_iter on return. In general, two HMAC hashes from
 // the keyed states each time; over SHA-1 and SHA-2, the pbkdf2_iter_*
 // functions.
-fn pbkdf2_rest_any(inner, outer, bits: i64, u: u8[:], t: u8[:], hl: i64, iter: i64) {
+fn bignum_detail::pbkdf2_rest_any(inner, outer, bits: i64, u: u8[:], t: u8[:], hl: i64, iter: i64) {
     for it in 1..iter {
         var s = inner;
-        kdf_update(s, u[..hl]);
-        kdf_final(s, bits, u);
+        bignum::kdf_update(s, u[..hl]);
+        bignum::kdf_final(s, bits, u);
         s = outer;
-        kdf_update(s, u[..hl]);
-        kdf_final(s, bits, u);
+        bignum::kdf_update(s, u[..hl]);
+        bignum::kdf_final(s, bits, u);
         for i in hl { t[i] ^= u[i]; }
     }
 }
 
-fn pbkdf2_rest(inner: const Sha256&, outer: const Sha256&, bits: i64, u: u8[:], t: u8[:], hl: i64, iter: i64) {
+fn bignum_detail::pbkdf2_rest(inner: const bignum::Sha256&, outer: const bignum::Sha256&, bits: i64, u: u8[:], t: u8[:], hl: i64, iter: i64) {
     assert(inner.used == 0 && outer.used == 0);
     pbkdf2_iter_sha256(inner.h, outer.h, u, t, hl, iter);
 }
-fn pbkdf2_rest(inner: const Sha1&, outer: const Sha1&, bits: i64, u: u8[:], t: u8[:], hl: i64, iter: i64) {
+fn bignum_detail::pbkdf2_rest(inner: const bignum::Sha1&, outer: const bignum::Sha1&, bits: i64, u: u8[:], t: u8[:], hl: i64, iter: i64) {
     assert(inner.used == 0 && outer.used == 0);
     pbkdf2_iter_sha1(inner.h, outer.h, u, t, iter);
 }
-fn pbkdf2_rest(inner: const Sha512&, outer: const Sha512&, bits: i64, u: u8[:], t: u8[:], hl: i64, iter: i64) {
+fn bignum_detail::pbkdf2_rest(inner: const bignum::Sha512&, outer: const bignum::Sha512&, bits: i64, u: u8[:], t: u8[:], hl: i64, iter: i64) {
     assert(inner.used == 0 && outer.used == 0);
     pbkdf2_iter_sha512(inner.h, outer.h, u, t, hl, iter);
 }
-fn pbkdf2_rest(inner: const Md5&, outer: const Md5&, bits: i64, u: u8[:], t: u8[:], hl: i64, iter: i64) {
+fn bignum_detail::pbkdf2_rest(inner: const bignum::Md5&, outer: const bignum::Md5&, bits: i64, u: u8[:], t: u8[:], hl: i64, iter: i64) {
     pbkdf2_rest_any(inner, outer, bits, u, t, hl, iter);
 }
-fn pbkdf2_rest(inner: const Keccak&, outer: const Keccak&, bits: i64, u: u8[:], t: u8[:], hl: i64, iter: i64) {
+fn bignum_detail::pbkdf2_rest(inner: const bignum::Keccak&, outer: const bignum::Keccak&, bits: i64, u: u8[:], t: u8[:], hl: i64, iter: i64) {
     pbkdf2_rest_any(inner, outer, bits, u, t, hl, iter);
 }
-fn pbkdf2_rest(inner: const Blake2b&, outer: const Blake2b&, bits: i64, u: u8[:], t: u8[:], hl: i64, iter: i64) {
+fn bignum_detail::pbkdf2_rest(inner: const bignum::Blake2b&, outer: const bignum::Blake2b&, bits: i64, u: u8[:], t: u8[:], hl: i64, iter: i64) {
     pbkdf2_rest_any(inner, outer, bits, u, t, hl, iter);
 }
-fn pbkdf2_rest(inner: const Blake2s&, outer: const Blake2s&, bits: i64, u: u8[:], t: u8[:], hl: i64, iter: i64) {
+fn bignum_detail::pbkdf2_rest(inner: const bignum::Blake2s&, outer: const bignum::Blake2s&, bits: i64, u: u8[:], t: u8[:], hl: i64, iter: i64) {
     pbkdf2_rest_any(inner, outer, bits, u, t, hl, iter);
 }
 
@@ -150,7 +150,7 @@ fn pbkdf2_rest(inner: const Blake2s&, outer: const Blake2s&, bits: i64, u: u8[:]
 // writes U into its first hl bytes and compresses it from the keyed
 // states, which were hashed once. No buffering, no finalization, the
 // state and T as words.
-fn pbkdf2_iter_sha256(inner: const u32[8]&, outer: const u32[8]&, u: const u8[:], t: u8[:], hl: i64, iter: i64) {
+fn bignum_detail::pbkdf2_iter_sha256(inner: const u32[8]&, outer: const u32[8]&, u: const u8[:], t: u8[:], hl: i64, iter: i64) {
     assert(hl == 32 || hl == 28);
     let nw = hl / 4;
     var blk: u8[64] = [0; 64];
@@ -171,7 +171,7 @@ fn pbkdf2_iter_sha256(inner: const u32[8]&, outer: const u32[8]&, u: const u8[:]
 }
 
 // The same over SHA-1 (hl 20).
-fn pbkdf2_iter_sha1(inner: const u32[5]&, outer: const u32[5]&, u: const u8[:], t: u8[:], iter: i64) {
+fn bignum_detail::pbkdf2_iter_sha1(inner: const u32[5]&, outer: const u32[5]&, u: const u8[:], t: u8[:], iter: i64) {
     var blk: u8[64] = [0; 64];
     for i in 20 { blk[i] = u[i]; }
     blk[20] = 0x80;
@@ -192,7 +192,7 @@ fn pbkdf2_iter_sha1(inner: const u32[5]&, outer: const u32[5]&, u: const u8[:], 
 // The same over SHA-512, SHA-384, SHA-512/256 and SHA-512/224 (hl 64, 48,
 // 32 or 28: the last ends half way through a word, whose other half is
 // the padding's).
-fn pbkdf2_iter_sha512(inner: const u64[8]&, outer: const u64[8]&, u: const u8[:], t: u8[:], hl: i64, iter: i64) {
+fn bignum_detail::pbkdf2_iter_sha512(inner: const u64[8]&, outer: const u64[8]&, u: const u8[:], t: u8[:], hl: i64, iter: i64) {
     assert(hl == 64 || hl == 48 || hl == 32 || hl == 28);
     let nw = hl / 8;
     let half = hl % 8 != 0;
@@ -224,23 +224,23 @@ fn pbkdf2_iter_sha512(inner: const u64[8]&, outer: const u64[8]&, u: const u8[:]
 // iter >= 1 iterations.
 fn pbkdf2(bits: i64, password: const u8[:], salt: const u8[:], iter: i64, len: i64) -> u8[>..] {
     assert(iter >= 1 && len >= 0);
-    if bits == 256 { return pbkdf2_with(sha256_init(), bits, password, salt, iter, len); }
-    if bits == 224 { return pbkdf2_with(sha224_init(), bits, password, salt, iter, len); }
-    if bits == 160 { return pbkdf2_with(sha1_init(), bits, password, salt, iter, len); }
-    if bits == 128 { return pbkdf2_with(md5_init(), bits, password, salt, iter, len); }
-    if bits > 3000 && bits < 4000 { return pbkdf2_with(sha3_init(bits - 3000), bits, password, salt, iter, len); }
-    if is_blake2b(bits) { return pbkdf2_with(blake2b_init(hash_len(bits)), bits, password, salt, iter, len); }
-    if bits == HASH_BLAKE2S_256 { return pbkdf2_with(blake2s_init(), bits, password, salt, iter, len); }
+    if bits == 256 { return bignum_detail::pbkdf2_with(sha256_init(), bits, password, salt, iter, len); }
+    if bits == 224 { return bignum_detail::pbkdf2_with(sha224_init(), bits, password, salt, iter, len); }
+    if bits == 160 { return bignum_detail::pbkdf2_with(sha1_init(), bits, password, salt, iter, len); }
+    if bits == 128 { return bignum_detail::pbkdf2_with(md5_init(), bits, password, salt, iter, len); }
+    if bits > 3000 && bits < 4000 { return bignum_detail::pbkdf2_with(sha3_init(bits - 3000), bits, password, salt, iter, len); }
+    if bignum_detail::is_blake2b(bits) { return bignum_detail::pbkdf2_with(blake2b_init(hash_len(bits)), bits, password, salt, iter, len); }
+    if bits == HASH_BLAKE2S_256 { return bignum_detail::pbkdf2_with(blake2s_init(), bits, password, salt, iter, len); }
     let s0 = if bits == 384 { sha384_init() } else if bits == 512 { sha512_init() }
              else if bits == HASH_SHA512_224 { sha512_224_init() } else { sha512_256_init() };
     assert(bits == 384 || bits == 512 || bits == HASH_SHA512_224 || bits == HASH_SHA512_256);
-    return pbkdf2_with(s0, bits, password, salt, iter, len);
+    return bignum_detail::pbkdf2_with(s0, bits, password, salt, iter, len);
 }
 
-fn rotl32_s(x: u32, n: u32) -> u32 { (x << n) | (x >> (32 - n)) }
+fn bignum_detail::rotl32_s(x: u32, n: u32) -> u32 { (x << n) | (x >> (32 - n)) }
 
 // b ^= x, then b = Salsa20/8(b) (RFC 7914 §3), on 16 words.
-fn salsa8_xor(b: u32[:], x: const u32[:]) {
+fn bignum_detail::salsa8_xor(b: u32[:], x: const u32[:]) {
     var z: u32[16] = [0; 16];
     for i in 16 { b[i] ^= x[i]; z[i] = b[i]; }
     for r in 4 {
@@ -265,7 +265,7 @@ fn salsa8_xor(b: u32[:], x: const u32[:]) {
 }
 
 // BlockMix (RFC 7914 §4) of the 32r words in b, into y.
-fn scrypt_blockmix(b: const u32[:], y: u32[:], r: i64) {
+fn bignum_detail::scrypt_blockmix(b: const u32[:], y: u32[:], r: i64) {
     var x: u32[16] = [0; 16];
     for i in 16 { x[i] = b[(2 * r - 1) * 16 + i]; }
     for i in 2 * r {
@@ -278,7 +278,7 @@ fn scrypt_blockmix(b: const u32[:], y: u32[:], r: i64) {
 
 // ROMix (RFC 7914 §5) on one 128r-byte block, as little-endian words in
 // x; v holds n of them and y is scratch of one.
-fn scrypt_romix(x: u32[:], v: u32[:], y: u32[:], r: i64, n: i64) {
+fn bignum_detail::scrypt_romix(x: u32[:], v: u32[:], y: u32[:], r: i64, n: i64) {
     let w = 32 * r;
     for i in n {
         for k in w { v[i * w + k] = x[k]; }
@@ -318,7 +318,7 @@ fn scrypt(password: const u8[:], salt: const u8[:], n: i64, r: i64, p: i64, len:
         for k in w {
             x[k] = blk[4 * k] | (blk[4 * k + 1] as u32) << 8 | (blk[4 * k + 2] as u32) << 16 | (blk[4 * k + 3] as u32) << 24;
         }
-        scrypt_romix(x, v, y, r, n);
+        bignum_detail::scrypt_romix(x, v, y, r, n);
         for k in w {
             for j in 4 { blk[4 * k + j] = (x[k] >> (8 * j)) as! u8; }
         }

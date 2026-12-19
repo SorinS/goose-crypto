@@ -13,24 +13,24 @@ import bignum.aes;
 
 // RFC 3394 §2.2.3.1's default initial value, and RFC 5649 §3's alternative
 // one, whose low half is the message length.
-let KW_IV: u64 = 0xA6A6A6A6A6A6A6A6;
-let KWP_IV: u64 = 0xA65959A6;
+let bignum_detail::KW_IV: u64 = 0xA6A6A6A6A6A6A6A6;
+let bignum_detail::KWP_IV: u64 = 0xA65959A6;
 
-fn kw_get64(p: const u8[:]) -> u64 {
+fn bignum_detail::kw_get64(p: const u8[:]) -> u64 {
     var v: u64 = 0;
     for i in 8 { v = v << 8 | p[i]; }
     return v;
 }
 
-fn kw_put64(p: u8[:], v: u64) {
+fn bignum_detail::kw_put64(p: u8[:], v: u64) {
     for i in 8 { p[i] = (v >> (56 - 8 * i as u64)) as! u8; }
 }
 
-fn kw_key_ok(kek: const u8[:]) -> bool { kek.len == 16 || kek.len == 24 || kek.len == 32 }
+fn bignum_detail::kw_key_ok(kek: const u8[:]) -> bool { kek.len == 16 || kek.len == 24 || kek.len == 32 }
 
 // W (RFC 3394 §2.2.1, index form): r holds the n 64-bit blocks, wrapped in
 // place; the result's integrity block.
-fn kw_wrap_blocks(k: const Aes&, a0: u64, r: u8[:]) -> u64 {
+fn bignum_detail::kw_wrap_blocks(k: const bignum::Aes&, a0: u64, r: u8[:]) -> u64 {
     let n = r.len / 8;
     var a = a0;
     var b: u8[16] = [0; 16];
@@ -38,7 +38,7 @@ fn kw_wrap_blocks(k: const Aes&, a0: u64, r: u8[:]) -> u64 {
         for i in n {
             kw_put64(b[..8], a);
             for x in 8 { b[8 + x] = r[8 * i + x]; }
-            let e = aes_encrypt_block(k, b);
+            let e = bignum::aes_encrypt_block(k, b);
             let t = (n * j + i + 1) as u64;
             a = kw_get64(e[..8]) ^ t;
             for x in 8 { r[8 * i + x] = e[8 + x]; }
@@ -49,7 +49,7 @@ fn kw_wrap_blocks(k: const Aes&, a0: u64, r: u8[:]) -> u64 {
 
 // W⁻¹: r holds the n blocks after the integrity block a0, unwrapped in
 // place; the recovered integrity value.
-fn kw_unwrap_blocks(k: const Aes&, a0: u64, r: u8[:]) -> u64 {
+fn bignum_detail::kw_unwrap_blocks(k: const bignum::Aes&, a0: u64, r: u8[:]) -> u64 {
     let n = r.len / 8;
     var a = a0;
     var b: u8[16] = [0; 16];
@@ -62,7 +62,7 @@ fn kw_unwrap_blocks(k: const Aes&, a0: u64, r: u8[:]) -> u64 {
             let t = (n * j + i + 1) as u64;
             kw_put64(b[..8], a ^ t);
             for x in 8 { b[8 + x] = r[8 * i + x]; }
-            let d = aes_decrypt_block(k, b);
+            let d = bignum::aes_decrypt_block(k, b);
             a = kw_get64(d[..8]);
             for x in 8 { r[8 * i + x] = d[8 + x]; }
         }
@@ -71,9 +71,9 @@ fn kw_unwrap_blocks(k: const Aes&, a0: u64, r: u8[:]) -> u64 {
 }
 
 // 1 if the 64-bit values are equal, else 0, without a branch on them.
-fn kw_eq64(a: u64, b: u64) -> u32 {
+fn bignum_detail::kw_eq64(a: u64, b: u64) -> u32 {
     let d = a ^ b;
-    return ct_is_zero_u32((d >> 32) as! u32 | d as! u32);
+    return bignum::ct_is_zero_u32((d >> 32) as! u32 | d as! u32);
 }
 
 // The key `key` (a multiple of 8 bytes, at least 16) wrapped under the AES
@@ -81,12 +81,12 @@ fn kw_eq64(a: u64, b: u64) -> u32 {
 // lengths RFC 3394 does not take.
 fn aes_key_wrap(kek: const u8[:], key: const u8[:]) -> u8[>..], bool {
     var out: u8[>..] = [];
-    if !kw_key_ok(kek) || key.len < 16 || key.len % 8 != 0 { return out, false; }
+    if !bignum_detail::kw_key_ok(kek) || key.len < 16 || key.len % 8 != 0 { return out, false; }
     let k = aes_init(kek);
     out.resize(8, 0);
     out.append(key);
-    let a = kw_wrap_blocks(k, KW_IV, out[8..]);
-    kw_put64(out[..8], a);
+    let a = bignum_detail::kw_wrap_blocks(k, bignum_detail::KW_IV, out[8..]);
+    bignum_detail::kw_put64(out[..8], a);
     return out, true;
 }
 
@@ -95,11 +95,11 @@ fn aes_key_wrap(kek: const u8[:], key: const u8[:]) -> u8[>..], bool {
 // not told apart by time.
 fn aes_key_unwrap(kek: const u8[:], wrapped: const u8[:]) -> u8[>..], bool {
     var out: u8[>..] = [];
-    if !kw_key_ok(kek) || wrapped.len < 24 || wrapped.len % 8 != 0 { return out, false; }
+    if !bignum_detail::kw_key_ok(kek) || wrapped.len < 24 || wrapped.len % 8 != 0 { return out, false; }
     let k = aes_init(kek);
     out.append(wrapped[8..]);
-    let a = kw_unwrap_blocks(k, kw_get64(wrapped[..8]), out);
-    if kw_eq64(a, KW_IV) == 0 {
+    let a = bignum_detail::kw_unwrap_blocks(k, bignum_detail::kw_get64(wrapped[..8]), out);
+    if bignum_detail::kw_eq64(a, bignum_detail::KW_IV) == 0 {
         out.resize(0);
         return out, false;
     }
@@ -110,13 +110,13 @@ fn aes_key_unwrap(kek: const u8[:], wrapped: const u8[:]) -> u8[>..], bool {
 // of 8; a single padded block is one AES encryption.
 fn aes_key_wrap_pad(kek: const u8[:], key: const u8[:]) -> u8[>..], bool {
     var out: u8[>..] = [];
-    if !kw_key_ok(kek) || key.len == 0 || key.len > 0xFFFFFFFF { return out, false; }
+    if !bignum_detail::kw_key_ok(kek) || key.len == 0 || key.len > 0xFFFFFFFF { return out, false; }
     let k = aes_init(kek);
-    let aiv = KWP_IV << 32 | key.len as u64;
+    let aiv = bignum_detail::KWP_IV << 32 | key.len as u64;
     let padded = (key.len + 7) / 8 * 8;
     if padded == 8 {
         var b: u8[16] = [0; 16];
-        kw_put64(b[..8], aiv);
+        bignum_detail::kw_put64(b[..8], aiv);
         for i in key.len { b[8 + i] = key[i]; }
         out.append(aes_encrypt_block(k, b));
         return out, true;
@@ -124,8 +124,8 @@ fn aes_key_wrap_pad(kek: const u8[:], key: const u8[:]) -> u8[>..], bool {
     out.resize(8, 0);
     out.append(key);
     out.resize(8 + padded, 0);
-    let a = kw_wrap_blocks(k, aiv, out[8..]);
-    kw_put64(out[..8], a);
+    let a = bignum_detail::kw_wrap_blocks(k, aiv, out[8..]);
+    bignum_detail::kw_put64(out[..8], a);
     return out, true;
 }
 
@@ -134,20 +134,20 @@ fn aes_key_wrap_pad(kek: const u8[:], key: const u8[:]) -> u8[>..], bool {
 // together, under one mask.
 fn aes_key_unwrap_pad(kek: const u8[:], wrapped: const u8[:]) -> u8[>..], bool {
     var out: u8[>..] = [];
-    if !kw_key_ok(kek) || wrapped.len < 16 || wrapped.len % 8 != 0 { return out, false; }
+    if !bignum_detail::kw_key_ok(kek) || wrapped.len < 16 || wrapped.len % 8 != 0 { return out, false; }
     let k = aes_init(kek);
     var a: u64 = 0;
     if wrapped.len == 16 {
         let d = aes_decrypt_block(k, wrapped);
-        a = kw_get64(d[..8]);
+        a = bignum_detail::kw_get64(d[..8]);
         out.append(d[8..]);
     } else {
         out.append(wrapped[8..]);
-        a = kw_unwrap_blocks(k, kw_get64(wrapped[..8]), out);
+        a = bignum_detail::kw_unwrap_blocks(k, bignum_detail::kw_get64(wrapped[..8]), out);
     }
     let n = out.len;
     let mli = a & 0xFFFFFFFF;
-    var ok = kw_eq64(a >> 32, KWP_IV);
+    var ok = bignum_detail::kw_eq64(a >> 32, bignum_detail::KWP_IV);
     // 8(n/8 - 1) < MLI <= n: as unsigned compares on public bounds.
     ok = ok & ct_lt_u32((n - 8) as! u32, mli as! u32) & (ct_lt_u32(n as! u32, mli as! u32) ^ 1);
     // The bytes past MLI are zero. mli is secret until the check passes, so

@@ -26,9 +26,9 @@ import os;
 // (empty for a public key), big-endian, p g y as wide as p and x as q.
 struct DsaKey { p: u8[..384], q: u8[..32], g: u8[..384], y: u8[..384], x: u8[..32] }
 
-fn dsa_be(v, width: i64) -> u8[>..] { to_bytes_be(v, width) }
+fn bignum_detail::dsa_be(v, width: i64) -> u8[>..] { bignum::to_bytes_be(v, width) }
 
-fn dsa_width(b: const u8[:]) -> i64 { (bit_len(from_bytes_be(b)) + 7) / 8 }
+fn bignum_detail::dsa_width(b: const u8[:]) -> i64 { (bignum::bit_len(bignum::from_bytes_be(b)) + 7) / 8 }
 
 // A key from its parts; false unless p and q are odd, q has 160, 224 or
 // 256 bits and p at most 3072, 1 < g < p, 0 < y < p and 0 < x < q.
@@ -44,10 +44,10 @@ fn dsa_key_from(p: const u8[:], q: const u8[:], g: const u8[:], y: const u8[:], 
     if !gt(gb, one()) || !lt(gb, pb) || is_zero(yb) || !lt(yb, pb) { return k, false; }
     let pw = (lp + 7) / 8;
     let qw = nq / 8;
-    k.p.append(dsa_be(pb, pw));
-    k.q.append(dsa_be(qb, qw));
-    k.g.append(dsa_be(gb, pw));
-    k.y.append(dsa_be(yb, pw));
+    k.p.append(bignum_detail::dsa_be(pb, pw));
+    k.q.append(bignum_detail::dsa_be(qb, qw));
+    k.g.append(bignum_detail::dsa_be(gb, pw));
+    k.y.append(bignum_detail::dsa_be(yb, pw));
     // x is secret: checked and padded to q's width in constant time, in
     // one pass over all of it whatever its value; only its length (public)
     // decides which bytes land where. Those above q's width must be zero.
@@ -58,31 +58,31 @@ fn dsa_key_from(p: const u8[:], q: const u8[:], g: const u8[:], y: const u8[:], 
             let j = i - (x.len - qw);
             if j >= 0 { k.x[j] = x[i]; } else { high |= x[i]; }
         }
-        if (ct_is_zero_u32(high) & dsa_in_range(k.q, k.x)) == 0 { k.x.clear(); return k, false; }
+        if (ct_is_zero_u32(high) & bignum_detail::dsa_in_range(k.q, k.x)) == 0 { k.x.clear(); return k, false; }
     }
     return k, true;
 }
 
 // 1 if 0 < v < q for v as wide as q, in constant time, else 0.
-fn dsa_in_range(q: const u8[:], v: const u8[:]) -> u32 {
+fn bignum_detail::dsa_in_range(q: const u8[:], v: const u8[:]) -> u32 {
     let n = (q.len + 3) / 4;
     var ql = zero_limbs(n);
-    limbs_from_be(ql, q);
+    bignum::limbs_from_be(ql, q);
     var vl = zero_limbs(n);
-    limbs_from_be(vl, v);
-    return ct_lt(vl, ql) & (ct_is_zero(vl) ^ 1);
+    bignum::limbs_from_be(vl, v);
+    return bignum::ct_lt(vl, ql) & (bignum::ct_is_zero(vl) ^ 1);
 }
 
 // A uniform random number in [1, q - 1], as wide as q, in constant time.
-fn dsa_random_scalar(q: const u8[:]) -> u8[>..] {
+fn bignum_detail::dsa_random_scalar(q: const u8[:]) -> u8[>..] {
     let n = (q.len + 3) / 4;
     var ql = zero_limbs(n);
-    limbs_from_be(ql, q);
+    bignum::limbs_from_be(ql, q);
     var r = zero_limbs(n);
     random_below(r, ql);
     var out: u8[>..] = [];
     out.resize(q.len, 0);
-    be_from_limbs(out, r);
+    bignum::be_from_limbs(out, r);
     return out;
 }
 
@@ -102,21 +102,21 @@ fn dsa_public(k: const DsaKey&) -> DsaKey {
 // 2 that gives g > 1. Returns p, q, g.
 fn dsa_generate_parameters(l: i64, n: i64) -> u8[>..], u8[>..], u8[>..] {
     assert(l == 1024 && n == 160 || l == 2048 && (n == 224 || n == 256) || l == 3072 && n == 256);
-    let primes = small_primes();
+    let primes = bignum_detail::small_primes();
     loop {
-        let q = bit_or(random_bits_vartime(n), add(shl(one(), n - 1), one()));
-        if !dsa_probably_prime(q, primes) { continue; }
+        let q = bit_or(bignum_detail::random_bits_vartime(n), add(shl(one(), n - 1), one()));
+        if !bignum_detail::dsa_probably_prime(q, primes) { continue; }
         let q2 = shl(q, 1);
         for attempt in 4 * l {
-            let c = bit_or(random_bits_vartime(l), add(shl(one(), l - 1), one()));
+            let c = bit_or(bignum_detail::random_bits_vartime(l), add(shl(one(), l - 1), one()));
             let p = add(sub(c, rem(c, q2)), one());
             if bit_len(p) < l { continue; }
-            if !dsa_probably_prime(p, primes) { continue; }
+            if !bignum_detail::dsa_probably_prime(p, primes) { continue; }
             let e = div(sub(p, one()), q);
             var h: i64 = 2;
             loop {
                 let g = modpow(big(h), e, p);
-                if !eq(g, one()) { return dsa_be(p, l / 8), dsa_be(q, n / 8), dsa_be(g, l / 8); }
+                if !eq(g, one()) { return bignum_detail::dsa_be(p, l / 8), bignum_detail::dsa_be(q, n / 8), bignum_detail::dsa_be(g, l / 8); }
                 h++;
             }
         }
@@ -126,50 +126,50 @@ fn dsa_generate_parameters(l: i64, n: i64) -> u8[>..], u8[>..], u8[>..] {
 // Whether v (a BigInt) is prime: trial division by `primes`
 // (small_primes()), then 64 Miller-Rabin rounds. Variable time, for public
 // candidates (DSA's parameters). Any v: negatives, 0 and 1 are not prime.
-fn dsa_probably_prime(v, primes: const u32[:]) -> bool {
+fn bignum_detail::dsa_probably_prime(v, primes: const u32[:]) -> bool {
     // Small values first: below 2 none is prime, 2 is the even one, and a
     // small prime is not composite for dividing itself. Miller-Rabin then
     // gets only odd values above the small primes, as it needs.
-    if v.neg || cmp_i64(v, 2) < 0 { return false; }
-    if !is_odd(v) { return cmp_i64(v, 2) == 0; }
+    if v.neg || bignum::cmp_i64(v, 2) < 0 { return false; }
+    if !bignum::is_odd(v) { return bignum::cmp_i64(v, 2) == 0; }
     for sp in primes {
         if v.mag.len == 1 && v.mag[0] == sp { return true; }
-        if ct_mod_small(v.mag, sp) == 0 { return false; }
+        if bignum::ct_mod_small(v.mag, sp) == 0 { return false; }
     }
     return miller_rabin_vartime(v, 64);
 }
 
 // A fresh key for the parameters: x uniform in [1, q - 1], y = g^x mod p.
 fn dsa_generate_key(p: const u8[:], q: const u8[:], g: const u8[:]) -> DsaKey, bool {
-    let xs = dsa_random_scalar(q);
-    let y = dsa_powmod(g, xs, p);
+    let xs = bignum_detail::dsa_random_scalar(q);
+    let y = bignum_detail::dsa_powmod(g, xs, p);
     return dsa_key_from(p, q, g, y, xs);
 }
 
 // base^e mod m in constant time (m odd), as m's width in bytes.
-fn dsa_powmod(base: const u8[:], e: const u8[:], m: const u8[:]) -> u8[>..] {
+fn bignum_detail::dsa_powmod(base: const u8[:], e: const u8[:], m: const u8[:]) -> u8[>..] {
     let n = (m.len + 3) / 4;
     var ml = zero_limbs(n);
-    limbs_from_be(ml, m);
+    bignum::limbs_from_be(ml, m);
     var bl = zero_limbs(n);
     var wide = zero_limbs((base.len + 3) / 4);
-    limbs_from_be(wide, base);
-    ct_reduce(bl, wide, ml);
+    bignum::limbs_from_be(wide, base);
+    bignum::ct_reduce(bl, wide, ml);
     var el = zero_limbs((e.len + 3) / 4);
-    limbs_from_be(el, e);
+    bignum::limbs_from_be(el, e);
     var r2 = zero_limbs(n);
-    mont_r2(r2, ml);
+    bignum::mont_r2(r2, ml);
     var r = zero_limbs(n);
-    mont_modexp(r, bl, el, ml, mont_m0i(ml[0]), r2);
+    bignum::mont_modexp(r, bl, el, ml, bignum::mont_m0i(ml[0]), r2);
     var out: u8[>..] = [];
     out.resize(m.len, 0);
-    be_from_limbs(out, r);
+    bignum::be_from_limbs(out, r);
     return out;
 }
 
 // bits2int (RFC 6979 §2.3.2) for an N multiple of 8: the digest's
 // leftmost N bits, as q's width in bytes.
-fn dsa_bits2int(q: const u8[:], h: const u8[:]) -> u8[>..] {
+fn bignum_detail::dsa_bits2int(q: const u8[:], h: const u8[:]) -> u8[>..] {
     var out: u8[>..] = [];
     out.resize(q.len, 0);
     if h.len >= q.len { for i in q.len { out[i] = h[i]; } }
@@ -178,57 +178,57 @@ fn dsa_bits2int(q: const u8[:], h: const u8[:]) -> u8[>..] {
 }
 
 // The mod-q arithmetic of signing, in Montgomery form over q's limbs.
-struct DsaModQ { q: u32[..8], r2: u32[..8], m0i: u32 }
+struct bignum_detail::DsaModQ { q: u32[..8], r2: u32[..8], m0i: u32 }
 
-fn dsa_modq(q: const u8[:]) -> DsaModQ {
+fn bignum_detail::dsa_modq(q: const u8[:]) -> DsaModQ {
     let n = (q.len + 3) / 4;
     var m = DsaModQ { q: [], r2: [], m0i: 0 };
     m.q.resize(n, 0);
     m.r2.resize(n, 0);
-    limbs_from_be(m.q, q);
-    mont_r2(m.r2, m.q);
-    m.m0i = mont_m0i(m.q[0]);
+    bignum::limbs_from_be(m.q, q);
+    bignum::mont_r2(m.r2, m.q);
+    m.m0i = bignum::mont_m0i(m.q[0]);
     return m;
 }
 
 // v mod q, from big-endian bytes of any width.
-fn dsa_reduce(m: const DsaModQ&, v: const u8[:]) -> u32[>..] {
+fn bignum_detail::dsa_reduce(m: const DsaModQ&, v: const u8[:]) -> u32[>..] {
     var wide = zero_limbs((v.len + 3) / 4 + 1);
-    limbs_from_be(wide, v);
+    bignum::limbs_from_be(wide, v);
     var r = zero_limbs(m.q.len);
-    ct_reduce(r, wide, m.q);
+    bignum::ct_reduce(r, wide, m.q);
     return r;
 }
 
-fn dsa_mulq(m: const DsaModQ&, a: const u32[:], b: const u32[:]) -> u32[>..] {
+fn bignum_detail::dsa_mulq(m: const DsaModQ&, a: const u32[:], b: const u32[:]) -> u32[>..] {
     let n = m.q.len;
     var t = zero_limbs(n + 2);
     var x = zero_limbs(n);
     var r = zero_limbs(n);
-    mont_mul(x, a, b, m.q, m.m0i, t);            // a b / R
-    mont_mul(r, x, m.r2, m.q, m.m0i, t);         // a b
+    bignum::mont_mul(x, a, b, m.q, m.m0i, t);            // a b / R
+    bignum::mont_mul(r, x, m.r2, m.q, m.m0i, t);         // a b
     return r;
 }
 
 // s = k^-1 (z + x r) mod q and r = (g^k mod p) mod q for the nonce k in
 // [1, q - 1]; false when r or s is 0, for a new nonce.
 fn dsa_sign_with(k: const DsaKey&, z: const u8[:], nonce: const u8[:]) -> u8[>..], bool {
-    let m = dsa_modq(k.q);
+    let m = bignum_detail::dsa_modq(k.q);
     let n = m.q.len;
-    let gk = dsa_powmod(k.g, nonce, k.p);
-    let r = dsa_reduce(m, gk);
-    let zr = dsa_reduce(m, z);
-    let xr = dsa_reduce(m, k.x);
-    let kl = dsa_reduce(m, nonce);
-    var qm2 = zero_limbs(n);
-    var two = zero_limbs(n);
+    let gk = bignum_detail::dsa_powmod(k.g, nonce, k.p);
+    let r = bignum_detail::dsa_reduce(m, gk);
+    let zr = bignum_detail::dsa_reduce(m, z);
+    let xr = bignum_detail::dsa_reduce(m, k.x);
+    let kl = bignum_detail::dsa_reduce(m, nonce);
+    var qm2 = bignum_detail::zero_limbs(n);
+    var two = bignum_detail::zero_limbs(n);
     two[0] = 2;
     let borrow = ct_sub(qm2, m.q, two);
-    var kinv = zero_limbs(n);
+    var kinv = bignum_detail::zero_limbs(n);
     mont_modexp(kinv, kl, qm2, m.q, m.m0i, m.r2);   // k^(q-2) = 1/k
-    var sum = zero_limbs(n);
-    ct_mod_add(sum, zr, dsa_mulq(m, xr, r), m.q);
-    let s = dsa_mulq(m, kinv, sum);
+    var sum = bignum_detail::zero_limbs(n);
+    ct_mod_add(sum, zr, bignum_detail::dsa_mulq(m, xr, r), m.q);
+    let s = bignum_detail::dsa_mulq(m, kinv, sum);
     var sig: u8[>..] = [];
     sig.resize(2 * k.q.len, 0);
     be_from_limbs(sig[..k.q.len], r);
@@ -239,9 +239,9 @@ fn dsa_sign_with(k: const DsaKey&, z: const u8[:], nonce: const u8[:]) -> u8[>..
 // A signature r || s (each as wide as q) of a digest, with a random nonce.
 fn dsa_sign(k: const DsaKey&, digest: const u8[:]) -> u8[>..] {
     assert(k.x.len > 0);
-    let z = dsa_bits2int(k.q, digest);
+    let z = bignum_detail::dsa_bits2int(k.q, digest);
     loop {
-        let nonce = dsa_random_scalar(k.q);
+        let nonce = bignum_detail::dsa_random_scalar(k.q);
         let sig, ok = dsa_sign_with(k, z, nonce);
         if ok { return sig; }
     }
@@ -251,9 +251,9 @@ fn dsa_sign(k: const DsaKey&, digest: const u8[:]) -> u8[>..] {
 // HMAC-DRBG on the hash `hash_id` (a bignum.hmac id) that made the digest.
 fn dsa_sign_deterministic(k: const DsaKey&, digest: const u8[:], hash_id: i64) -> u8[>..] {
     assert(k.x.len > 0);
-    let z = dsa_bits2int(k.q, digest);
+    let z = bignum_detail::dsa_bits2int(k.q, digest);
     let q = from_bytes_be(k.q);
-    let h1 = dsa_be(rem(from_bytes_be(z), q), k.q.len);     // bits2octets
+    let h1 = bignum_detail::dsa_be(rem(from_bytes_be(z), q), k.q.len);     // bits2octets
     let hl = hash_len(hash_id);
     var v: u8[>..] = [];
     v.resize(hl, 1);
@@ -278,8 +278,8 @@ fn dsa_sign_deterministic(k: const DsaKey&, digest: const u8[:], hash_id: i64) -
             v = copy(nv);
             t.append(v);
         }
-        let nonce = dsa_bits2int(k.q, t);
-        if dsa_in_range(k.q, nonce) == 1 {
+        let nonce = bignum_detail::dsa_bits2int(k.q, t);
+        if bignum_detail::dsa_in_range(k.q, nonce) == 1 {
             let sig, ok = dsa_sign_with(k, z, nonce);
             if ok { return sig; }
         }
@@ -305,7 +305,7 @@ fn dsa_verify(k: const DsaKey&, digest: const u8[:], sig: const u8[:]) -> bool {
     if is_zero(r) || !lt(r, q) || is_zero(s) || !lt(s, q) { return false; }
     let sinv, ok = modinv(s, q);
     if !ok { return false; }
-    let z = from_bytes_be(dsa_bits2int(k.q, digest));
+    let z = from_bytes_be(bignum_detail::dsa_bits2int(k.q, digest));
     let u1 = rem(mul(z, sinv), q);
     let u2 = rem(mul(r, sinv), q);
     let v = rem(rem(mul(modpow(from_bytes_be(k.g), u1, p), modpow(from_bytes_be(k.y), u2, p)), p), q);
@@ -317,6 +317,6 @@ fn dsa_verify(k: const DsaKey&, digest: const u8[:], sig: const u8[:]) -> bool {
 fn dsa_sig_to_der(raw: const u8[:]) -> u8[>..] { ecdsa_sig_to_der(raw) }
 
 fn dsa_sig_from_der(k: const DsaKey&, der: const u8[:]) -> u8[>..], bool {
-    let raw, ok = sig_from_der(k.q.len, der);
+    let raw, ok = bignum_detail::sig_from_der(k.q.len, der);
     return raw, ok;
 }

@@ -8,7 +8,7 @@ namespace bignum;
 import std;
 
 // The permutation of RFC 2268 §2, from the digits of pi.
-let RC2_PI: u8[256] = [
+let bignum_detail::RC2_PI: u8[256] = [
     0xd9, 0x78, 0xf9, 0xc4, 0x19, 0xdd, 0xb5, 0xed, 0x28, 0xe9, 0xfd, 0x79, 0x4a, 0xa0, 0xd8, 0x9d,
     0xc6, 0x7e, 0x37, 0x83, 0x2b, 0x76, 0x53, 0x8e, 0x62, 0x4c, 0x64, 0x88, 0x44, 0x8b, 0xfb, 0xa2,
     0x17, 0x9a, 0x59, 0xf5, 0x87, 0xb3, 0x4f, 0x13, 0x61, 0x45, 0x6d, 0x8d, 0x09, 0x81, 0x7d, 0x32,
@@ -37,11 +37,11 @@ fn rc2_init(key: const u8[:], t1: i64) -> Rc2 {
     let t = key.len;
     let t8 = (t1 + 7) / 8;
     let tm = (255 % (1 << (8 + t1 - 8 * t8))) as! u8;
-    for i in t..128 { l[i] = RC2_PI[(l[i - 1] + l[i - t]) as i64]; }
-    l[128 - t8] = RC2_PI[(l[128 - t8] & tm) as i64];
+    for i in t..128 { l[i] = bignum_detail::RC2_PI[(l[i - 1] + l[i - t]) as i64]; }
+    l[128 - t8] = bignum_detail::RC2_PI[(l[128 - t8] & tm) as i64];
     var i = 127 - t8;
     while i >= 0 {
-        l[i] = RC2_PI[(l[i + 1] ^ l[i + t8]) as i64];
+        l[i] = bignum_detail::RC2_PI[(l[i + 1] ^ l[i + t8]) as i64];
         i--;
     }
     var c = Rc2 { k: [0; 64] };
@@ -49,17 +49,17 @@ fn rc2_init(key: const u8[:], t1: i64) -> Rc2 {
     return c;
 }
 
-fn rc2_rotl(x: u16, n: u16) -> u16 { (x << n) | (x >> (16 - n)) }
+fn bignum_detail::rc2_rotl(x: u16, n: u16) -> u16 { (x << n) | (x >> (16 - n)) }
 
-let RC2_SHIFTS: u16[4] = [1, 2, 3, 5];
+let bignum_detail::RC2_SHIFTS: u16[4] = [1, 2, 3, 5];
 
-fn rc2_load(b: const u8[:]) -> u16[4] {
+fn bignum_detail::rc2_load(b: const u8[:]) -> u16[4] {
     var r: u16[4] = [0; 4];
     for i in 4 { r[i] = b[2 * i] | (b[2 * i + 1] as u16) << 8; }
     return r;
 }
 
-fn rc2_store(r: const u16[:]) -> u8[8] {
+fn bignum_detail::rc2_store(r: const u16[:]) -> u8[8] {
     var out: u8[8] = [0; 8];
     for i in 4 { out[2 * i] = r[i] as! u8; out[2 * i + 1] = (r[i] >> 8) as! u8; }
     return out;
@@ -67,7 +67,7 @@ fn rc2_store(r: const u16[:]) -> u8[8] {
 
 // Five mixing rounds, a mash, six, a mash, five.
 fn rc2_encrypt_block(c: const Rc2&, b: const u8[:]) -> u8[8] {
-    var r = rc2_load(b);
+    var r = bignum_detail::rc2_load(b);
     var j = 0;
     for round in 16 {
         if round == 5 || round == 11 {
@@ -75,15 +75,15 @@ fn rc2_encrypt_block(c: const Rc2&, b: const u8[:]) -> u8[8] {
         }
         for i in 4 {
             r[i] = r[i] + c.k[j] + (r[(i + 3) % 4] & r[(i + 2) % 4]) + (~r[(i + 3) % 4] & r[(i + 1) % 4]);
-            r[i] = rc2_rotl(r[i], RC2_SHIFTS[i]);
+            r[i] = bignum_detail::rc2_rotl(r[i], bignum_detail::RC2_SHIFTS[i]);
             j++;
         }
     }
-    return rc2_store(r);
+    return bignum_detail::rc2_store(r);
 }
 
 fn rc2_decrypt_block(c: const Rc2&, b: const u8[:]) -> u8[8] {
-    var r = rc2_load(b);
+    var r = bignum_detail::rc2_load(b);
     var j = 63;
     for round in 16 {
         if round == 5 || round == 11 {
@@ -95,13 +95,13 @@ fn rc2_decrypt_block(c: const Rc2&, b: const u8[:]) -> u8[8] {
         }
         var i = 3;
         while i >= 0 {
-            r[i] = rc2_rotl(r[i], 16 - RC2_SHIFTS[i]);
+            r[i] = bignum_detail::rc2_rotl(r[i], 16 - bignum_detail::RC2_SHIFTS[i]);
             r[i] = r[i] - c.k[j] - (r[(i + 3) % 4] & r[(i + 2) % 4]) - (~r[(i + 3) % 4] & r[(i + 1) % 4]);
             j--;
             i--;
         }
     }
-    return rc2_store(r);
+    return bignum_detail::rc2_store(r);
 }
 
 // For bignum.modes.

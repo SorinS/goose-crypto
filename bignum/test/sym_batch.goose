@@ -57,7 +57,7 @@ fn ref_ctr(k: const bignum::Aes&, cb: u8[:], data: u8[:], low32: bool) {
         let ks = bignum::aes_encrypt_block(k, cb);
         let n = ::min(16, data.len - off);
         for i in n { data[off + i] ^= ks[i]; }
-        bignum::ctr_increment(cb, low32);
+        bignum_detail::ctr_increment(cb, low32);
         off += n;
     }
 }
@@ -202,7 +202,7 @@ fn aes_modes() {
         for nb in 1..5 {
             let ct = rnd_bytes(16 * nb);
             var got = copy(ct);
-            bignum::aes_decrypt_n(k, got, nb);
+            bignum_detail::aes_decrypt_n(k, got, nb);
             var ok = true;
             for b in nb {
                 if bignum::aes_decrypt_block(k, ct[16 * b..16 * b + 16]) != got[16 * b..16 * b + 16] { ok = false; }
@@ -215,9 +215,9 @@ fn aes_modes() {
 // GCM against GHASH one block at a time (gcm_vectors checks that against
 // the NIST vectors), the counter part against ref_ctr.
 fn gcm_ref(g: const bignum::AesGcm&, nonce: const u8[:], aad: const u8[:], data: u8[:]) -> u8[16] {
-    let j0 = bignum::gcm_j0(g, nonce);
+    let j0 = bignum_detail::gcm_j0(g, nonce);
     var cb = j0;
-    bignum::ctr_increment(cb, true);
+    bignum_detail::ctr_increment(cb, true);
     ref_ctr(g.aes, cb, data, true);
     var y1: u64 = 0;
     var y0: u64 = 0;
@@ -227,13 +227,13 @@ fn gcm_ref(g: const bignum::AesGcm&, nonce: const u8[:], aad: const u8[:], data:
             var blk: u8[16] = [0; 16];
             let n = ::min(16, part.len - off);
             for i in n { blk[i] = part[off + i]; }
-            y1 ^= bignum::be64(blk[..8]);
-            y0 ^= bignum::be64(blk[8..]);
-            bignum::gcm_mul_h(g, y1, y0);
+            y1 ^= bignum_detail::be64(blk[..8]);
+            y0 ^= bignum_detail::be64(blk[8..]);
+            bignum_detail::gcm_mul_h(g, y1, y0);
             off += n;
         }
     }
-    return bignum::gcm_finish(g, j0, y1, y0, aad.len, data.len);
+    return bignum_detail::gcm_finish(g, j0, y1, y0, aad.len, data.len);
 }
 
 fn gcm() {

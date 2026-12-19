@@ -45,7 +45,7 @@ PUBLIC = {
     ("shamir", "join_prime"): "the prime and the parts' numbers",
 }
 
-FN = re.compile(r"^\s*(?:(?:recursive|inline|simd|checkfree|export)\s+)*fn\s+(\w+)")
+FN = re.compile(r"^\s*(?:(?:recursive|inline|simd|checkfree|export)\s+)*fn\s+(?:\w+::)?(\w+)")
 CALL = re.compile(r"\b(\w+)\s*\(")
 
 

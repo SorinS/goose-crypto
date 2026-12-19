@@ -89,7 +89,7 @@ fn reference() {
     check("GF(2^16) parts", bignum::split_gf16_with(key, 300, 3, rand, o16) && o16[..64] == want8[..]);
     check("GF(2^16) part 257", o16[256 * 16..257 * 16] == unhex("c977bf05259b53e10cb27ac0e05e9634")[..]);
     check("GF(2^16) part 300", o16[299 * 16..300 * 16] == unhex("ca7cac1e06b060da4ff9299b8335e54f")[..]);
-    check("GF(2^16) product", bignum::gf16_mul(0x1234, 0xabcd) == 0xd223);
+    check("GF(2^16) product", bignum_detail::gf16_mul(0x1234, 0xabcd) == 0xd223);
     let xs: i64[3] = [300, 2, 257];
     var pick: u8[>..] = [];
     pick.append(o16[299 * 16..300 * 16]);
@@ -113,11 +113,11 @@ fn field_laws() {
     var ok8 = true;
     for a in 256 {
         let x = a as! u8;
-        if a != 0 && bignum::gf8_mul(x, bignum::gf8_inv(x)) != 1 { ok8 = false; }
-        if bignum::gf8_mul(x, 1) != x { ok8 = false; }
+        if a != 0 && bignum_detail::gf8_mul(x, bignum_detail::gf8_inv(x)) != 1 { ok8 = false; }
+        if bignum_detail::gf8_mul(x, 1) != x { ok8 = false; }
     }
     check("GF(2^8) inverses", ok8);
-    check("GF(2^8): 2 * 0x80 is 0x1D", bignum::gf8_mul(2, 0x80) == 0x1D);
+    check("GF(2^8): 2 * 0x80 is 0x1D", bignum_detail::gf8_mul(2, 0x80) == 0x1D);
     var ok16 = true;
     var lin = true;
     for i in 2000 {
@@ -125,10 +125,10 @@ fn field_laws() {
         let a = (r[0] as u16) << 8 | r[1];
         let b = (r[2] as u16) << 8 | r[3];
         let c = (r[4] as u16) << 8 | r[5];
-        if a != 0 && bignum::gf16_mul(a, bignum::gf16_inv(a)) != 1 { ok16 = false; }
-        if bignum::gf16_mul(a, b ^ c) != (bignum::gf16_mul(a, b) ^ bignum::gf16_mul(a, c)) { lin = false; }
-        if bignum::gf16_mul(bignum::gf16_mul(a, b), c) != bignum::gf16_mul(a, bignum::gf16_mul(b, c)) { lin = false; }
-        if bignum::gf16_mul(a, b) != bignum::gf16_mul(b, a) { lin = false; }
+        if a != 0 && bignum_detail::gf16_mul(a, bignum_detail::gf16_inv(a)) != 1 { ok16 = false; }
+        if bignum_detail::gf16_mul(a, b ^ c) != (bignum_detail::gf16_mul(a, b) ^ bignum_detail::gf16_mul(a, c)) { lin = false; }
+        if bignum_detail::gf16_mul(bignum_detail::gf16_mul(a, b), c) != bignum_detail::gf16_mul(a, bignum_detail::gf16_mul(b, c)) { lin = false; }
+        if bignum_detail::gf16_mul(a, b) != bignum_detail::gf16_mul(b, a) { lin = false; }
     }
     check("GF(2^16) inverses", ok16);
     check("GF(2^16) distributes, associates, commutes", lin);

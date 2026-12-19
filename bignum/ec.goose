@@ -64,20 +64,20 @@ fn ec_zero(c: const Curve&) -> u32[..18] {
     return r;
 }
 
-fn ec_limbs(c: const Curve&, v) -> u32[..18] {
-    var r = ec_zero(c);
+fn bignum_detail::ec_limbs(c: const bignum::Curve&, v) -> u32[..18] {
+    var r = bignum::ec_zero(c);
     for i in v.mag.len { r[i] = v.mag[i]; }
     return r;
 }
 
-fn ec_hex(c: const Curve&, s: const u8[:]) -> u32[..18] {
-    let v, ok = parse(s, 16);
+fn bignum_detail::ec_hex(c: const bignum::Curve&, s: const u8[:]) -> u32[..18] {
+    let v, ok = bignum::parse(s, 16);
     assert(ok);
     return ec_limbs(c, v);
 }
 
 // True for P-521, whose p = 2^521 - 1 has its own multiplication (public).
-fn ec_is_p521(c: const Curve&) -> bool {
+fn bignum_detail::ec_is_p521(c: const bignum::Curve&) -> bool {
     if c.nl != 18 || c.p[16] != 0x1ff || c.p[17] != 0 { return false; }
     for i in 16 { if c.p[i] != 0xffffffff { return false; } }
     return true;
@@ -85,7 +85,7 @@ fn ec_is_p521(c: const Curve&) -> bool {
 
 // True for P-256 and P-521, whose primes have their own reduction: the
 // engine's "special" flag for the field (public).
-fn ec_special(c: const Curve&) -> bool {
+fn bignum_detail::ec_special(c: const bignum::Curve&) -> bool {
     if ec_is_p521(c) { return true; }
     let p256: u32[8] = [0xffffffff, 0xffffffff, 0xffffffff, 0, 0, 0, 1, 0xffffffff];
     return c.nl == 8 && c.p[..] == p256[..];
@@ -95,40 +95,40 @@ fn ec_special(c: const Curve&) -> bool {
 // mont_mul64 (CIOS with mul_wide and add_carry), or with special set
 // (for p, not n) P-256's p256_mul, of the same result, or P-521's
 // p521_mul, the plain product mod p. m0i is -1/m mod 2^64.
-fn fx_mont<T>(r: T&, a: const T&, b: const T&, m: const T&, m0i: u64, special: bool) {
+fn bignum_detail::fx_mont<T>(r: T&, a: const T&, b: const T&, m: const T&, m0i: u64, special: bool) {
     mont_mul64(r, a, b, m, m0i);
 }
 
-fn fx_mont(r: u64[4]&, a: const u64[4]&, b: const u64[4]&, m: const u64[4]&, m0i: u64, special: bool) {
+fn bignum_detail::fx_mont(r: u64[4]&, a: const u64[4]&, b: const u64[4]&, m: const u64[4]&, m0i: u64, special: bool) {
     if special { p256_mul(r, a, b); } else { mont_mul64(r, a, b, m, m0i); }
 }
 
-fn fx_mont(r: u64[9]&, a: const u64[9]&, b: const u64[9]&, m: const u64[9]&, m0i: u64, special: bool) {
+fn bignum_detail::fx_mont(r: u64[9]&, a: const u64[9]&, b: const u64[9]&, m: const u64[9]&, m0i: u64, special: bool) {
     if special { p521_mul(r, a, b); } else { mont_mul64(r, a, b, m, m0i); }
 }
 
 // r = a a the same way, with the square's own shape (mont_sqr64: each
 // cross product once, doubled; or p521_sqr). Each width names the double
 // width that mont_sqr64 needs for the square.
-fn fx_sqr<T>(r: T&, a: const T&, m: const T&, m0i: u64, special: bool) {
+fn bignum_detail::fx_sqr<T>(r: T&, a: const T&, m: const T&, m0i: u64, special: bool) {
     mont_mul64(r, a, a, m, m0i);
 }
 
-fn fx_sqr(r: u64[4]&, a: const u64[4]&, m: const u64[4]&, m0i: u64, special: bool) {
+fn bignum_detail::fx_sqr(r: u64[4]&, a: const u64[4]&, m: const u64[4]&, m0i: u64, special: bool) {
     if special { p256_sqr(r, a); } else { mont_mul64(r, a, a, m, m0i); }
 }
 
-fn fx_sqr(r: u64[6]&, a: const u64[6]&, m: const u64[6]&, m0i: u64, special: bool) {
+fn bignum_detail::fx_sqr(r: u64[6]&, a: const u64[6]&, m: const u64[6]&, m0i: u64, special: bool) {
     let w: u64[12] = [0; 12];
     mont_sqr64(r, a, m, m0i, w);
 }
 
-fn fx_sqr(r: u64[8]&, a: const u64[8]&, m: const u64[8]&, m0i: u64, special: bool) {
+fn bignum_detail::fx_sqr(r: u64[8]&, a: const u64[8]&, m: const u64[8]&, m0i: u64, special: bool) {
     let w: u64[16] = [0; 16];
     mont_sqr64(r, a, m, m0i, w);
 }
 
-fn fx_sqr(r: u64[9]&, a: const u64[9]&, m: const u64[9]&, m0i: u64, special: bool) {
+fn bignum_detail::fx_sqr(r: u64[9]&, a: const u64[9]&, m: const u64[9]&, m0i: u64, special: bool) {
     if special { p521_sqr(r, a); return; }
     let w: u64[18] = [0; 18];
     mont_sqr64(r, a, m, m0i, w);
@@ -141,7 +141,7 @@ fn fx_sqr(r: u64[9]&, a: const u64[9]&, m: const u64[9]&, m0i: u64, special: boo
 // 1) 2^192: the low limb cancels, and the step adds t0 2^32 (a shift) and
 // t0 (2^64 - 2^32 + 1) (one word product) to the limbs above. 20 word
 // products where mont_mul64 takes 32. Same time for every input.
-fn p256_mul(r: u64[4]&, a: const u64[4]&, b: const u64[4]&) {
+fn bignum_detail::p256_mul(r: u64[4]&, a: const u64[4]&, b: const u64[4]&) {
     var t: u64[8] = [0; 8];
     for i in 4 {
         let bi = b[i];
@@ -160,7 +160,7 @@ fn p256_mul(r: u64[4]&, a: const u64[4]&, b: const u64[4]&) {
 
 // r = a^2 / R mod p: the square's ten word products (as mont_sqr64), then
 // four reduction steps of one product each: 14 where mont_mul64 takes 32.
-fn p256_sqr(r: u64[4]&, a: const u64[4]&) {
+fn bignum_detail::p256_sqr(r: u64[4]&, a: const u64[4]&) {
     var t: u64[8] = [0; 8];
     for i in 3 {
         let ai = a[i];
@@ -195,7 +195,7 @@ fn p256_sqr(r: u64[4]&, a: const u64[4]&) {
 // r = t / R mod p for t < p R: the low half's reduction, (lo + M p) / 2^256
 // <= p by four of p256_step, plus the high half (below p): below 2p, and
 // one conditional subtraction.
-fn p256_reduce(r: u64[4]&, t: const u64[8]&) {
+fn bignum_detail::p256_reduce(r: u64[4]&, t: const u64[8]&) {
     var w: u64[6] = [t[0], t[1], t[2], t[3], 0, 0];
     for i in 4 { p256_step(w); }
     var c: u64 = 0;
@@ -209,7 +209,7 @@ fn p256_reduce(r: u64[4]&, t: const u64[8]&) {
 
 // One reduction step of p256_mul on t (limbs 0 to 5, t[5] the carry
 // above t[4]): t = (t + t[0] p) / 2^64.
-fn p256_step(t: u64[6]&) {
+fn bignum_detail::p256_step(t: u64[6]&) {
     let mi = t[0];
     let ph, pl = cpu::mul_wide(mi, 0xffffffff00000001);
     let s0, k0 = cpu::add_carry(t[1], mi << 32, 0);
@@ -225,7 +225,7 @@ fn p256_step(t: u64[6]&) {
 }
 
 // r = hi:x mod p for hi:x < 2p.
-fn p256_out(r: u64[4]&, x0: u64, x1: u64, x2: u64, x3: u64, hi: u64) {
+fn bignum_detail::p256_out(r: u64[4]&, x0: u64, x1: u64, x2: u64, x3: u64, hi: u64) {
     r[0] = x0;
     r[1] = x1;
     r[2] = x2;
@@ -237,7 +237,7 @@ fn p256_out(r: u64[4]&, x0: u64, x1: u64, x2: u64, x3: u64, hi: u64) {
 // a b mod p for p = 2^521 - 1 and a, b < p (P-521's field elements are in
 // plain form): the 1042-bit product t = hi 2^521 + lo is hi + lo mod p, as
 // 2^521 = 1. No Montgomery reduction: 81 word products and the fold.
-fn p521_mul(r: u64[9]&, a: const u64[9]&, b: const u64[9]&) {
+fn bignum_detail::p521_mul(r: u64[9]&, a: const u64[9]&, b: const u64[9]&) {
     var t: u64[18] = [0; 18];
     for i in 9 {
         let bi = b[i];
@@ -256,7 +256,7 @@ fn p521_mul(r: u64[9]&, a: const u64[9]&, b: const u64[9]&) {
 
 // a^2 mod p: the products a[i] a[j], i < j, once and doubled, then the
 // squares a[i]^2 (as mont_sqr64), 45 word products, and the fold.
-fn p521_sqr(r: u64[9]&, a: const u64[9]&) {
+fn bignum_detail::p521_sqr(r: u64[9]&, a: const u64[9]&) {
     var t: u64[18] = [0; 18];
     for i in 8 {
         let ai = a[i];
@@ -292,7 +292,7 @@ fn p521_sqr(r: u64[9]&, a: const u64[9]&) {
 // of t[8 + i], then t[9 + i]'s low 9 bits) is below 2^522; folding bit 521
 // once more leaves at most p, and p, which stands for 0, is taken off.
 // Shifts and additions only, in the same time for every input.
-fn p521_fold(r: u64[9]&, t: const u64[18]&) {
+fn bignum_detail::p521_fold(r: u64[9]&, t: const u64[18]&) {
     var c: u64 = 0;
     for i in 9 {
         let lo = if i < 8 { t[i] } else { t[8] & 0x1ff };
@@ -315,8 +315,8 @@ fn p521_fold(r: u64[9]&, t: const u64[18]&) {
 
 // Field arithmetic mod p. The multiplication runs in the engine at the
 // curve's width, a fixed size for each (the width is public).
-fn fmul(c: const Curve&, a: const u32[:], b: const u32[:]) -> u32[..18] {
-    var r = ec_zero(c);
+fn bignum_detail::fmul(c: const bignum::Curve&, a: const u32[:], b: const u32[:]) -> u32[..18] {
+    var r = bignum::ec_zero(c);
     const for <N> in [4, 6, 8, 9] {
         if c.nl == 2 * N {
             let z: u64[N] = [0; N];
@@ -326,7 +326,7 @@ fn fmul(c: const Curve&, a: const u32[:], b: const u32[:]) -> u32[..18] {
     return r;
 }
 
-fn fmul_at<T>(c: const Curve&, r: u32[:], a: const u32[:], b: const u32[:], z: T) {
+fn bignum_detail::fmul_at<T>(c: const bignum::Curve&, r: u32[:], a: const u32[:], b: const u32[:], z: T) {
     var x = z;
     var y = z;
     var m = z;
@@ -338,34 +338,34 @@ fn fmul_at<T>(c: const Curve&, r: u32[:], a: const u32[:], b: const u32[:], z: T
     store64(r, t);
 }
 
-fn fadd(c: const Curve&, a: const u32[:], b: const u32[:]) -> u32[..18] {
-    var r = ec_zero(c);
-    ct_mod_add(r[..], a, b, c.p[..]);
+fn bignum_detail::fadd(c: const bignum::Curve&, a: const u32[:], b: const u32[:]) -> u32[..18] {
+    var r = bignum::ec_zero(c);
+    bignum::ct_mod_add(r[..], a, b, c.p[..]);
     return r;
 }
 
-fn fsub(c: const Curve&, a: const u32[:], b: const u32[:]) -> u32[..18] {
-    var r = ec_zero(c);
-    ct_mod_sub(r[..], a, b, c.p[..]);
+fn bignum_detail::fsub(c: const bignum::Curve&, a: const u32[:], b: const u32[:]) -> u32[..18] {
+    var r = bignum::ec_zero(c);
+    bignum::ct_mod_sub(r[..], a, b, c.p[..]);
     return r;
 }
 
-fn to_mont(c: const Curve&, a: const u32[:]) -> u32[..18] { fmul(c, a, c.r2p[..]) }
+fn bignum_detail::to_mont(c: const bignum::Curve&, a: const u32[:]) -> u32[..18] { fmul(c, a, c.r2p[..]) }
 
-fn from_mont(c: const Curve&, a: const u32[:]) -> u32[..18] {
-    var one = ec_zero(c);
+fn bignum_detail::from_mont(c: const bignum::Curve&, a: const u32[:]) -> u32[..18] {
+    var one = bignum::ec_zero(c);
     one[0] = 1;
     return fmul(c, a, one[..]);
 }
 
 // 1/a mod p in normal form (0 for 0), by Fermat at the curve's width.
-fn finv(c: const Curve&, a: const u32[:]) -> u32[..18] {
+fn bignum_detail::finv(c: const bignum::Curve&, a: const u32[:]) -> u32[..18] {
     return fx_inv(c, a, c.p[..], c.r2p[..], c.pm2[..], ec_special(c));
 }
 
 // Arithmetic mod n, in normal form.
-fn nmul(c: const Curve&, a: const u32[:], b: const u32[:]) -> u32[..18] {
-    var r = ec_zero(c);
+fn bignum_detail::nmul(c: const bignum::Curve&, a: const u32[:], b: const u32[:]) -> u32[..18] {
+    var r = bignum::ec_zero(c);
     const for <N> in [4, 6, 8, 9] {
         if c.nl == 2 * N {
             let z: u64[N] = [0; N];
@@ -376,7 +376,7 @@ fn nmul(c: const Curve&, a: const u32[:], b: const u32[:]) -> u32[..18] {
 }
 
 // a b / R, then times R^2 / R: a b mod n, on 64-bit limbs.
-fn nmul_at<T>(c: const Curve&, r: u32[:], a: const u32[:], b: const u32[:], z: T) {
+fn bignum_detail::nmul_at<T>(c: const bignum::Curve&, r: u32[:], a: const u32[:], b: const u32[:], z: T) {
     var x = z;
     var y = z;
     var m = z;
@@ -393,28 +393,28 @@ fn nmul_at<T>(c: const Curve&, r: u32[:], a: const u32[:], b: const u32[:], z: T
     store64(r, u);
 }
 
-fn nadd(c: const Curve&, a: const u32[:], b: const u32[:]) -> u32[..18] {
-    var r = ec_zero(c);
-    ct_mod_add(r[..], a, b, c.n[..]);
+fn bignum_detail::nadd(c: const bignum::Curve&, a: const u32[:], b: const u32[:]) -> u32[..18] {
+    var r = bignum::ec_zero(c);
+    bignum::ct_mod_add(r[..], a, b, c.n[..]);
     return r;
 }
 
-fn ninv(c: const Curve&, a: const u32[:]) -> u32[..18] {
+fn bignum_detail::ninv(c: const bignum::Curve&, a: const u32[:]) -> u32[..18] {
     return fx_inv(c, a, c.n[..], c.r2n[..], c.nm2[..], false);
 }
 
 // x mod n for x < 2n, as any value below p is (p < 2n on every curve here:
 // n is within 2 sqrt(p) of p, the cofactor being 1).
-fn nreduce(c: const Curve&, x: const u32[:]) -> u32[..18] {
-    var r = ec_zero(c);
+fn bignum_detail::nreduce(c: const bignum::Curve&, x: const u32[:]) -> u32[..18] {
+    var r = bignum::ec_zero(c);
     for i in c.nl { r[i] = x[i]; }
-    ct_cond_sub(r[..], 0, c.n[..]);
+    bignum::ct_cond_sub(r[..], 0, c.n[..]);
     return r;
 }
 
 // x -= 2, for any x >= 2 (the borrow runs through, as P-224's prime ends
 // in ...0001).
-fn ec_sub2(x: u32[:]) {
+fn bignum_detail::ec_sub2(x: u32[:]) {
     var borrow: u64 = 2;
     for i in x.len {
         let t = x[i] - borrow;
@@ -426,31 +426,31 @@ fn ec_sub2(x: u32[:]) {
 // R^2 mod m, R = 2^(32 nl), for an m whose top limb may be zero (P-224's
 // and P-521's): mont_r2 at the width of m's nonzero limbs, then 64
 // doublings for each limb more.
-fn ec_r2(c: const Curve&, m: const u32[:]) -> u32[..18] {
+fn bignum_detail::ec_r2(c: const bignum::Curve&, m: const u32[:]) -> u32[..18] {
     var t = c.nl;
     while m[t - 1] == 0 { t--; }
-    var r = ec_zero(c);
-    mont_r2(r[..t], m[..t]);
+    var r = bignum::ec_zero(c);
+    bignum::mont_r2(r[..t], m[..t]);
     for i in 64 * (c.nl - t) { ct_mod_double(r[..], m); }
     return r;
 }
 
 // A curve from its hex constants; an empty a means a = -3. comb holds the
 // comb's entries 1 to 15 as x || y, from scripts/ec_comb_points.py.
-fn ec_curve(nl: i64, bits: i64, hash: i64, p: const u8[:], a: const u8[:], n: const u8[:],
-            b: const u8[:], gx: const u8[:], gy: const u8[:], comb: const u8[:][15]) -> Curve {
-    var c = Curve {
+fn bignum_detail::ec_curve(nl: i64, bits: i64, hash: i64, p: const u8[:], a: const u8[:], n: const u8[:],
+            b: const u8[:], gx: const u8[:], gy: const u8[:], comb: const u8[:][15]) -> bignum::Curve {
+    var c = bignum::Curve {
         nl: nl, len: (bits + 7) / 8, bits: bits, hash: hash,
         p: [], p0i: 0, r2p: [], pm2: [], n: [], n0i: 0, r2n: [], nm2: [],
         a: [], b: [], b3: [], gx: [], gy: [], tx: [[]; 15], ty: [[]; 15], a_is_minus3: a.len == 0,
     };
     c.p = ec_hex(c, p);
     c.n = ec_hex(c, n);
-    c.p0i = mont_m0i(c.p[0]);
-    c.n0i = mont_m0i(c.n[0]);
+    c.p0i = bignum::mont_m0i(c.p[0]);
+    c.n0i = bignum::mont_m0i(c.n[0]);
     c.r2p = ec_r2(c, c.p[..]);
     if ec_is_p521(c) {
-        c.r2p = ec_zero(c);                      // plain form: R = 1
+        c.r2p = bignum::ec_zero(c);                      // plain form: R = 1
         c.r2p[0] = 1;
     }
     c.r2n = ec_r2(c, c.n[..]);
@@ -459,9 +459,9 @@ fn ec_curve(nl: i64, bits: i64, hash: i64, p: const u8[:], a: const u8[:], n: co
     c.nm2 = c.n;
     ec_sub2(c.nm2[..]);
     if c.a_is_minus3 {
-        var three = ec_zero(c);
+        var three = bignum::ec_zero(c);
         three[0] = 3;
-        c.a = fsub(c, ec_zero(c)[..], to_mont(c, three[..])[..]);
+        c.a = fsub(c, bignum::ec_zero(c)[..], to_mont(c, three[..])[..]);
     } else {
         c.a = to_mont(c, ec_hex(c, a)[..]);
     }
@@ -478,7 +478,7 @@ fn ec_curve(nl: i64, bits: i64, hash: i64, p: const u8[:], a: const u8[:], n: co
 }
 
 // secp224r1 (FIPS 186-4 D.1.2.2), signing with SHA-224.
-fn ec_build_p224() -> Curve {
+fn bignum_detail::ec_build_p224() -> bignum::Curve {
     ec_curve(8, 224, 224,
         "ffffffffffffffffffffffffffffffff000000000000000000000001",
         "",
@@ -505,11 +505,11 @@ fn ec_build_p224() -> Curve {
 // Each curve is built once, before main, and p224() and the rest hand out
 // copies: building one parses its hex and converts its constants and comb
 // table to Montgomery form, about 7 us for P-256.
-let EC_P224: Curve = ec_build_p224();
-fn p224() -> Curve { EC_P224 }
+let bignum_detail::EC_P224: bignum::Curve = ec_build_p224();
+fn p224() -> Curve { bignum_detail::EC_P224 }
 
 // secp256r1 (FIPS 186-4 D.1.2.3), signing with SHA-256.
-fn ec_build_p256() -> Curve {
+fn bignum_detail::ec_build_p256() -> bignum::Curve {
     ec_curve(8, 256, 256,
         "ffffffff00000001000000000000000000000000ffffffffffffffffffffffff",
         "",
@@ -533,11 +533,11 @@ fn ec_build_p256() -> Curve {
          "1eddbae2c802e41a123202a8f62bff7aafdf5cc08526a7a474346c10a1d4cfac43104d86560ebcfc0c45f45273db33a036e06b7e4c7019178fa0af2dd603f844",
          "b48e26b484f7a21c0a4a46fb6aaf363a66b0de3225c4744b9615b5110d1d78e5fac015404d4d3dab64131bcdfed6f668c004e4048b7b0f9806ebb0f621a01b2d"])
 }
-let EC_P256: Curve = ec_build_p256();
-fn p256() -> Curve { EC_P256 }
+let bignum_detail::EC_P256: bignum::Curve = ec_build_p256();
+fn p256() -> Curve { bignum_detail::EC_P256 }
 
 // secp384r1 (FIPS 186-4 D.1.2.4), signing with SHA-384.
-fn ec_build_p384() -> Curve {
+fn bignum_detail::ec_build_p384() -> bignum::Curve {
     ec_curve(12, 384, 384,
         "fffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffeffffffff0000000000000000ffffffff",
         "",
@@ -561,11 +561,11 @@ fn ec_build_p384() -> Curve {
          "b03dfa54c52afa2d14dafc3981a73dc7df459ea1c42bf748ef98fdde8fd8d8171a29f8ef6c8f83d3ac3a78d0d265a91c2ce2885a0e6d85f2aafd1fcfce6d908af5f8a2d18accf229ef5d900678f602ddcd120b2b41fd72cacc406f6e6c0d2ce7",
          "1264cb335766c96a59cfca7155977d234bc2fdcff983ac6ca8206169c48b5ab0c8c12e757ffcd01e89109a0ec62666de119ebeeea1a1a376d94ad8fac53b4f69b66717a065a5f248cbf7190cffb1975831d28707e4483ec56b6913812e014b4b"])
 }
-let EC_P384: Curve = ec_build_p384();
-fn p384() -> Curve { EC_P384 }
+let bignum_detail::EC_P384: bignum::Curve = ec_build_p384();
+fn p384() -> Curve { bignum_detail::EC_P384 }
 
 // secp521r1 (FIPS 186-4 D.1.2.5), signing with SHA-512.
-fn ec_build_p521() -> Curve {
+fn bignum_detail::ec_build_p521() -> bignum::Curve {
     ec_curve(18, 521, 512,
         "01ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
         "",
@@ -589,11 +589,11 @@ fn ec_build_p521() -> Curve {
          "0168bfb571e072655e0bc162794eb3515e7b265189f495a572f05dbdf5adb6f77cdb7701d45dd58b839de9294eedf655f6fa997140b5cd708dcdfe96299d52007e41010fcbca551a361898a88e3c01281d7a8550a7e3fc72955392f010a9851376a392d4c01ef0affa4e6c06bab9995a700fcd7b3df5b283390a9cc7f0d2b863bda82a6b",
          "004ec2e66fa950341cdef80974c4aa27c499782bc8006e202211da3424806b358bbf32d2ea645377b7141be20f6aabd9b426b783170dbcb9b55bc8a4cd403ab7111501e1db046c59d588100560e889ce50858bce2b17d66c64a01186ef14ea68342f218f616f505eae1fe06384b739ce6205256bd4b80af483ad7484082cb95b24ae60c3"])
 }
-let EC_P521: Curve = ec_build_p521();
-fn p521() -> Curve { EC_P521 }
+let bignum_detail::EC_P521: bignum::Curve = ec_build_p521();
+fn p521() -> Curve { bignum_detail::EC_P521 }
 
 // brainpoolP256r1 (RFC 5639 §3.4), signing with SHA-256.
-fn ec_build_bp256() -> Curve {
+fn bignum_detail::ec_build_bp256() -> bignum::Curve {
     ec_curve(8, 256, 256,
         "a9fb57dba1eea9bc3e660a909d838d726e3bf623d52620282013481d1f6e5377",
         "7d5a0975fc2c3057eef67530417affe7fb8055c126dc5c6ce94a4b44f330b5d9",
@@ -617,11 +617,11 @@ fn ec_build_bp256() -> Curve {
          "451526a2ff450a63175ce68bbb67e3bb0b0f69892032f4b5e1dc213dd4644ffe38145cde070860a87b6370e7e6eaaec11614e4a92ecd9cfe09c73fc886947736",
          "a4b52856c983c6932e7fb5a75803674bae09ba6c975793ca2f58a4ca21eb5b3a0f7396335764f7be5a880ffbf0f9d7f554f04b66bd4457158fde187dbee52c7c"])
 }
-let EC_BP256: Curve = ec_build_bp256();
-fn bp256() -> Curve { EC_BP256 }
+let bignum_detail::EC_BP256: bignum::Curve = ec_build_bp256();
+fn bp256() -> Curve { bignum_detail::EC_BP256 }
 
 // brainpoolP384r1 (RFC 5639 §3.6), signing with SHA-384.
-fn ec_build_bp384() -> Curve {
+fn bignum_detail::ec_build_bp384() -> bignum::Curve {
     ec_curve(12, 384, 384,
         "8cb91e82a3386d280f5d6f7e50e641df152f7109ed5456b412b1da197fb71123acd3a729901d1a71874700133107ec53",
         "7bc382c63d8c150c3c72080ace05afa0c2bea28e4fb22787139165efba91f90f8aa5814a503ad4eb04a8c7dd22ce2826",
@@ -645,11 +645,11 @@ fn ec_build_bp384() -> Curve {
          "05b9fa42bef913f70a5f77025ca9c6cc15e494356934b32868053ad66892a9e05ee22a459ce667925918f6cf12111b804799853bee32cfd3d54135dbeb33d1f4d5d759fd1f3e8413c8985ebef81f2990b9c5d55b8483127075f13a39ef4da8e6",
          "5b8b71a56d6cd7ee673e466f7aaa6b2bf69f98ccfa99d76969ea1a33d45a9a4c7b70362885dc27abf3a0a04a4f468f3e12944ab64ef0d878aee40cab4bd8e44bdf22719acd4226ca3cc2febbe04d2a0aaf142b0e7da6cde6b318cc18276b43a5"])
 }
-let EC_BP384: Curve = ec_build_bp384();
-fn bp384() -> Curve { EC_BP384 }
+let bignum_detail::EC_BP384: bignum::Curve = ec_build_bp384();
+fn bp384() -> Curve { bignum_detail::EC_BP384 }
 
 // brainpoolP512r1 (RFC 5639 §3.7), signing with SHA-512.
-fn ec_build_bp512() -> Curve {
+fn bignum_detail::ec_build_bp512() -> bignum::Curve {
     ec_curve(16, 512, 512,
         "aadd9db8dbe9c48b3fd4e6ae33c9fc07cb308db3b3c9d20ed6639cca703308717d4d9b009bc66842aecda12ae6a380e62881ff2f2d82c68528aa6056583a48f3",
         "7830a3318b603b89e2327145ac234cc594cbdd8d3df91610a83441caea9863bc2ded5d5aa8253aa10a2ef1c98b9ac8b57f1117a72bf2c7b9e7c1ac4d77fc94ca",
@@ -673,12 +673,12 @@ fn ec_build_bp512() -> Curve {
          "19a5d4a26afa749f5c3a1577008ca781db612d456cceb6499aa5214ffd6085edf0e76eebae0e6dcfb2e63657be53f322368770bec985e9b1411d11eed527fa0e9bc3707c9cecff173832b28b04f569b499ea8ad127dfd3659ecee8c5c73ed56e3e333f32abddf444da26d2b0868c4a4e1bba67273cf2a84cfd7cfe8243f71c7e",
          "0b046d327d6c29d8026185faf05cc5144ffb21d49a1cad9c4f96cd0da511b948d63ae1938a087addb0e2b047d1de6f879cd0907a00d5ce7149057f95a66ad7bf2247d12429f6ca5aa1cc42501f9b96d4cb747a812b551030b68a0fe6c9f02d28433343c956f40de6eed0012ee290ca9df5d2865dc4975110f99efc87c89c243d"])
 }
-let EC_BP512: Curve = ec_build_bp512();
-fn bp512() -> Curve { EC_BP512 }
+let bignum_detail::EC_BP512: bignum::Curve = ec_build_bp512();
+fn bp512() -> Curve { bignum_detail::EC_BP512 }
 
 // secp256k1 (SEC 2 §2.4.1), a = 0, signing with SHA-256: Bitcoin's
 // curve, which KMIP's Recommended Curve names.
-fn ec_build_secp256k1() -> Curve {
+fn bignum_detail::ec_build_secp256k1() -> bignum::Curve {
     ec_curve(8, 256, 256,
         "fffffffffffffffffffffffffffffffffffffffffffffffffffffffefffffc2f",
         "00",
@@ -702,30 +702,30 @@ fn ec_build_secp256k1() -> Curve {
          "d89460540efd22c9c4749dc96205647cc0045d337497bb15b8f996f83ea01ea7af8a741269c3645cca281d35235de1a9cb13f3108be06e3a062dcb0912774ad5",
          "52de253afbb83870b6fffffcddeb356b0262b204ea0dda768808ca5fbeb8b1e23a270d6fd36fb8db0ff834d738e421ea89686278002f03ed961f40c08f8d21ea"])
 }
-let EC_SECP256K1: Curve = ec_build_secp256k1();
-fn secp256k1() -> Curve { EC_SECP256K1 }
+let bignum_detail::EC_SECP256K1: bignum::Curve = ec_build_secp256k1();
+fn secp256k1() -> Curve { bignum_detail::EC_SECP256K1 }
 
 fn ec_infinity(c: const Curve&) -> EcPoint {
     var y = ec_zero(c);
     y[0] = 1;
-    return EcPoint { x: ec_zero(c), y: to_mont(c, y[..]), z: ec_zero(c) };
+    return EcPoint { x: ec_zero(c), y: bignum_detail::to_mont(c, y[..]), z: ec_zero(c) };
 }
 
 fn ec_generator(c: const Curve&) -> EcPoint {
     var z = ec_zero(c);
     z[0] = 1;
-    return EcPoint { x: c.gx, y: c.gy, z: to_mont(c, z[..]) };
+    return EcPoint { x: c.gx, y: c.gy, z: bignum_detail::to_mont(c, z[..]) };
 }
 
 // p + q by the complete formulas: algorithm 4 of Renes, Costello and Batina
 // when a = -3, else their algorithm 1. The choice is the curve's, public.
 fn ec_add(c: const Curve&, p: const EcPoint&, q: const EcPoint&) -> EcPoint {
-    if c.a_is_minus3 { return ec_add_m3(c, p, q); }
-    return ec_add_any(c, p, q);
+    if c.a_is_minus3 { return bignum_detail::ec_add_m3(c, p, q); }
+    return bignum_detail::ec_add_any(c, p, q);
 }
 
 // Algorithm 4 (a = -3): 12 multiplications and 2 by b.
-fn ec_add_m3(c: const Curve&, p: const EcPoint&, q: const EcPoint&) -> EcPoint {
+fn bignum_detail::ec_add_m3(c: const bignum::Curve&, p: const EcPoint&, q: const EcPoint&) -> EcPoint {
     var t0 = fmul(c, p.x[..], q.x[..]);
     var t1 = fmul(c, p.y[..], q.y[..]);
     var t2 = fmul(c, p.z[..], q.z[..]);
@@ -773,7 +773,7 @@ fn ec_add_m3(c: const Curve&, p: const EcPoint&, q: const EcPoint&) -> EcPoint {
 }
 
 // Algorithm 1 (any a): 12 multiplications, 3 by a and 2 by b3 = 3b.
-fn ec_add_any(c: const Curve&, p: const EcPoint&, q: const EcPoint&) -> EcPoint {
+fn bignum_detail::ec_add_any(c: const bignum::Curve&, p: const bignum::EcPoint&, q: const bignum::EcPoint&) -> bignum::EcPoint {
     var t0 = fmul(c, p.x[..], q.x[..]);
     var t1 = fmul(c, p.y[..], q.y[..]);
     var t2 = fmul(c, p.z[..], q.z[..]);
@@ -814,7 +814,7 @@ fn ec_add_any(c: const Curve&, p: const EcPoint&, q: const EcPoint&) -> EcPoint 
     t0 = fmul(c, t3[..], t1[..]);
     z3 = fmul(c, t5[..], z3[..]);
     z3 = fadd(c, z3[..], t0[..]);
-    return EcPoint { x: x3, y: y3, z: z3 };
+    return bignum::EcPoint { x: x3, y: y3, z: z3 };
 }
 
 // The fixed-width engine. Scalar multiplication and inversion run on
@@ -824,28 +824,28 @@ fn ec_add_any(c: const Curve&, p: const EcPoint&, q: const EcPoint&) -> EcPoint 
 // functions above. Each entry point picks T from the curve's width, with
 // a const for over the widths (public). bits is the scalars' width (n's),
 // which sets the number of windows and the comb's spacing.
-struct FCurve<T> { p: T, p0i: u64, a: T, b: T, b3: T, one: T, m3: bool, special: bool, bits: i64 }
-struct FPoint<T> { x: T, y: T, z: T }
+struct bignum_detail::FCurve<T> { p: T, p0i: u64, a: T, b: T, b3: T, one: T, m3: bool, special: bool, bits: i64 }
+struct bignum_detail::FPoint<T> { x: T, y: T, z: T }
 
 // dst = src's limbs paired, as many as dst holds, and back.
-fn fx_load<T>(dst: T&, src: const u32[:]) { load64(dst, src); }
+fn bignum_detail::fx_load<T>(dst: T&, src: const u32[:]) { load64(dst, src); }
 
-fn fx_put<T>(dst: u32[:], src: const T&) { store64(dst, src); }
+fn bignum_detail::fx_put<T>(dst: u32[:], src: const T&) { store64(dst, src); }
 
 // The curve's constants at the width of z.
-fn fx_curve<T>(c: const Curve&, z: T) -> FCurve<T> {
+fn bignum_detail::fx_curve<T>(c: const bignum::Curve&, z: T) -> FCurve<T> {
     var k = FCurve { p: z, p0i: mont_m0i64(c.p[..]), a: z, b: z, b3: z, one: z, m3: c.a_is_minus3,
                      special: ec_special(c), bits: c.bits };
     fx_load(k.p, c.p[..]);
     fx_load(k.a, c.a[..]);
     fx_load(k.b, c.b[..]);
     fx_load(k.b3, c.b3[..]);
-    let inf = ec_infinity(c);              // its y is 1 in Montgomery form
+    let inf = bignum::ec_infinity(c);              // its y is 1 in Montgomery form
     fx_load(k.one, inf.y[..]);
     return k;
 }
 
-fn fx_point<T>(p: const EcPoint&, z: T) -> FPoint<T> {
+fn bignum_detail::fx_point<T>(p: const bignum::EcPoint&, z: T) -> FPoint<T> {
     var r = FPoint { x: z, y: z, z: z };
     fx_load(r.x, p.x[..]);
     fx_load(r.y, p.y[..]);
@@ -853,41 +853,41 @@ fn fx_point<T>(p: const EcPoint&, z: T) -> FPoint<T> {
     return r;
 }
 
-fn fx_store<T>(c: const Curve&, p: const FPoint<T>&) -> EcPoint {
-    var r = ec_infinity(c);
+fn bignum_detail::fx_store<T>(c: const bignum::Curve&, p: const FPoint<T>&) -> bignum::EcPoint {
+    var r = bignum::ec_infinity(c);
     fx_put(r.x[..], p.x);
     fx_put(r.y[..], p.y);
     fx_put(r.z[..], p.z);
     return r;
 }
 
-fn fxm<T>(k: const FCurve<T>&, a: const T&, b: const T&) -> T {
+fn bignum_detail::fxm<T>(k: const FCurve<T>&, a: const T&, b: const T&) -> T {
     var r = a;
     fx_mont(r, a, b, k.p, k.p0i, k.special);
     return r;
 }
 
 // a^2, by the dedicated squaring.
-fn fxq<T>(k: const FCurve<T>&, a: const T&) -> T {
+fn bignum_detail::fxq<T>(k: const FCurve<T>&, a: const T&) -> T {
     var r = a;
     fx_sqr(r, a, k.p, k.p0i, k.special);
     return r;
 }
 
-fn fxa<T>(k: const FCurve<T>&, a: const T&, b: const T&) -> T {
+fn bignum_detail::fxa<T>(k: const FCurve<T>&, a: const T&, b: const T&) -> T {
     var r = a;
     fx_add_mod(r, a, b, k.p);
     return r;
 }
 
-fn fxs<T>(k: const FCurve<T>&, a: const T&, b: const T&) -> T {
+fn bignum_detail::fxs<T>(k: const FCurve<T>&, a: const T&, b: const T&) -> T {
     var r = a;
     fx_sub_mod(r, a, b, k.p);
     return r;
 }
 
 // r = a + b mod p and a - b mod p, for a, b < p.
-fn fx_add_mod<T>(r: T&, a: const T&, b: const T&, p: const T&) {
+fn bignum_detail::fx_add_mod<T>(r: T&, a: const T&, b: const T&, p: const T&) {
     var c: u64 = 0;
     for i in r.len {
         let si, ci = cpu::add_carry(a[i], b[i], c);
@@ -897,7 +897,7 @@ fn fx_add_mod<T>(r: T&, a: const T&, b: const T&, p: const T&) {
     cond_sub64(r, c, p);
 }
 
-fn fx_sub_mod<T>(r: T&, a: const T&, b: const T&, p: const T&) {
+fn bignum_detail::fx_sub_mod<T>(r: T&, a: const T&, b: const T&, p: const T&) {
     var borrow: u64 = 0;
     for i in r.len {
         let di, bi = cpu::sub_borrow(a[i], b[i], borrow);
@@ -918,17 +918,17 @@ fn fx_sub_mod<T>(r: T&, a: const T&, b: const T&, p: const T&) {
 // algorithms 4 and 6 when a = -3, else 1 and 3 (12 multiplications for an
 // addition, 8 and 3 squarings for a doubling). None has an exceptional
 // case, so infinity and p = q need no branch.
-fn fx_add<T>(k: const FCurve<T>&, p: const FPoint<T>&, q: const FPoint<T>&) -> FPoint<T> {
+fn bignum_detail::fx_add<T>(k: const FCurve<T>&, p: const FPoint<T>&, q: const FPoint<T>&) -> FPoint<T> {
     if k.m3 { return fx_add_m3(k, p, q); }
     return fx_add_any(k, p, q);
 }
 
-fn fx_dbl<T>(k: const FCurve<T>&, p: const FPoint<T>&) -> FPoint<T> {
+fn bignum_detail::fx_dbl<T>(k: const FCurve<T>&, p: const FPoint<T>&) -> FPoint<T> {
     if k.m3 { return fx_dbl_m3(k, p); }
     return fx_dbl_any(k, p);
 }
 
-fn fx_add_m3<T>(k: const FCurve<T>&, p: const FPoint<T>&, q: const FPoint<T>&) -> FPoint<T> {
+fn bignum_detail::fx_add_m3<T>(k: const FCurve<T>&, p: const FPoint<T>&, q: const FPoint<T>&) -> FPoint<T> {
     var t0 = fxm(k, p.x, q.x);
     var t1 = fxm(k, p.y, q.y);
     var t2 = fxm(k, p.z, q.z);
@@ -975,7 +975,7 @@ fn fx_add_m3<T>(k: const FCurve<T>&, p: const FPoint<T>&, q: const FPoint<T>&) -
     return FPoint { x: x3, y: y3, z: z3 };
 }
 
-fn fx_add_any<T>(k: const FCurve<T>&, p: const FPoint<T>&, q: const FPoint<T>&) -> FPoint<T> {
+fn bignum_detail::fx_add_any<T>(k: const FCurve<T>&, p: const FPoint<T>&, q: const FPoint<T>&) -> FPoint<T> {
     var t0 = fxm(k, p.x, q.x);
     var t1 = fxm(k, p.y, q.y);
     var t2 = fxm(k, p.z, q.z);
@@ -1019,7 +1019,7 @@ fn fx_add_any<T>(k: const FCurve<T>&, p: const FPoint<T>&, q: const FPoint<T>&) 
     return FPoint { x: x3, y: y3, z: z3 };
 }
 
-fn fx_dbl_m3<T>(k: const FCurve<T>&, p: const FPoint<T>&) -> FPoint<T> {
+fn bignum_detail::fx_dbl_m3<T>(k: const FCurve<T>&, p: const FPoint<T>&) -> FPoint<T> {
     var t0 = fxq(k, p.x);
     var t1 = fxq(k, p.y);
     var t2 = fxq(k, p.z);
@@ -1057,7 +1057,7 @@ fn fx_dbl_m3<T>(k: const FCurve<T>&, p: const FPoint<T>&) -> FPoint<T> {
     return FPoint { x: x3, y: y3, z: z3 };
 }
 
-fn fx_dbl_any<T>(k: const FCurve<T>&, p: const FPoint<T>&) -> FPoint<T> {
+fn bignum_detail::fx_dbl_any<T>(k: const FCurve<T>&, p: const FPoint<T>&) -> FPoint<T> {
     var t0 = fxq(k, p.x);
     var t1 = fxq(k, p.y);
     var t2 = fxq(k, p.z);
@@ -1093,13 +1093,13 @@ fn fx_dbl_any<T>(k: const FCurve<T>&, p: const FPoint<T>&) -> FPoint<T> {
 }
 
 // dst = src when mask is all ones.
-fn fx_select<T>(dst: FPoint<T>&, src: const FPoint<T>&, mask: u32) {
+fn bignum_detail::fx_select<T>(dst: FPoint<T>&, src: const FPoint<T>&, mask: u32) {
     fx_sel(dst.x, src.x, mask);
     fx_sel(dst.y, src.y, mask);
     fx_sel(dst.z, src.z, mask);
 }
 
-fn fx_sel<T>(dst: T&, src: const T&, mask: u32) {
+fn bignum_detail::fx_sel<T>(dst: T&, src: const T&, mask: u32) {
     let m: u64 = mask;
     let m2 = m | m << 32;
     for i in dst.len { dst[i] = dst[i] ^ (m2 & (src[i] ^ dst[i])); }
@@ -1115,7 +1115,7 @@ fn fx_sel<T>(dst: T&, src: const T&, mask: u32) {
 // for a scalar below n (the accumulator, a multiple 16 a of p with 16 a +
 // w <= s < n, never equals the w p added to it unless both are 0), and
 // p = -q gives infinity correctly (Z3 = 0).
-fn fx_jdbl<T>(k: const FCurve<T>&, p: const FPoint<T>&) -> FPoint<T> {
+fn bignum_detail::fx_jdbl<T>(k: const FCurve<T>&, p: const FPoint<T>&) -> FPoint<T> {
     let delta = fxq(k, p.z);
     let gamma = fxq(k, p.y);
     let beta = fxm(k, p.x, gamma);
@@ -1145,7 +1145,7 @@ fn fx_jdbl<T>(k: const FCurve<T>&, p: const FPoint<T>&) -> FPoint<T> {
 
 // p + q for p != q (Jacobian, add-2007-bl), with p or q at infinity taken
 // care of by selection: the time is the same in every case.
-fn fx_jadd<T>(k: const FCurve<T>&, p: const FPoint<T>&, q: const FPoint<T>&) -> FPoint<T> {
+fn bignum_detail::fx_jadd<T>(k: const FCurve<T>&, p: const FPoint<T>&, q: const FPoint<T>&) -> FPoint<T> {
     let z1z1 = fxq(k, p.z);
     let z2z2 = fxq(k, q.z);
     let u1 = fxm(k, p.x, z2z2);
@@ -1157,13 +1157,13 @@ fn fx_jadd<T>(k: const FCurve<T>&, p: const FPoint<T>&, q: const FPoint<T>&) -> 
     let h = fxs(k, u2, u1);
     let r1 = fxs(k, s2, s1);
     var out = fx_jadd_hr(k, p, q, z1z1, z2z2, u1, s1, h, r1);
-    fx_select(out, q, ct_mask(fx_is_zero(p.z)));
-    fx_select(out, p, ct_mask(fx_is_zero(q.z)));
+    fx_select(out, q, bignum::ct_mask(fx_is_zero(p.z)));
+    fx_select(out, p, bignum::ct_mask(fx_is_zero(q.z)));
     return out;
 }
 
 // The rest of add-2007-bl from H = U2 - U1 and S2 - S1.
-fn fx_jadd_hr<T>(k: const FCurve<T>&, p: const FPoint<T>&, q: const FPoint<T>&, z1z1: const T&, z2z2: const T&,
+fn bignum_detail::fx_jadd_hr<T>(k: const FCurve<T>&, p: const FPoint<T>&, q: const FPoint<T>&, z1z1: const T&, z2z2: const T&,
                  u1: const T&, s1: const T&, h: const T&, r1: const T&) -> FPoint<T> {
     let h2 = fxa(k, h, h);
     let i = fxq(k, h2);
@@ -1192,7 +1192,7 @@ fn fx_jadd_hr<T>(k: const FCurve<T>&, p: const FPoint<T>&, q: const FPoint<T>&, 
 // as fx_jadd: p at infinity is selected around it (giving q), and p = q
 // and p = -q do not occur in the comb (fx_mul_base_jac). The time is the
 // same in every case.
-fn fx_jmadd<T>(k: const FCurve<T>&, p: const FPoint<T>&, q: const FPoint<T>&) -> FPoint<T> {
+fn bignum_detail::fx_jmadd<T>(k: const FCurve<T>&, p: const FPoint<T>&, q: const FPoint<T>&) -> FPoint<T> {
     let z1z1 = fxq(k, p.z);
     let u2 = fxm(k, q.x, z1z1);
     let z3z = fxm(k, p.z, z1z1);
@@ -1200,12 +1200,12 @@ fn fx_jmadd<T>(k: const FCurve<T>&, p: const FPoint<T>&, q: const FPoint<T>&) ->
     let h = fxs(k, u2, p.x);
     let r1 = fxs(k, s2, p.y);
     var out = fx_jmadd_hr(k, p, z1z1, h, r1);
-    fx_select(out, q, ct_mask(fx_is_zero(p.z)));
+    fx_select(out, q, bignum::ct_mask(fx_is_zero(p.z)));
     return out;
 }
 
 // The rest of madd-2007-bl from H = U2 - X1 and S2 - Y1.
-fn fx_jmadd_hr<T>(k: const FCurve<T>&, p: const FPoint<T>&, z1z1: const T&, h: const T&, r1: const T&) -> FPoint<T> {
+fn bignum_detail::fx_jmadd_hr<T>(k: const FCurve<T>&, p: const FPoint<T>&, z1z1: const T&, h: const T&, r1: const T&) -> FPoint<T> {
     let hh = fxq(k, h);
     let i2 = fxa(k, hh, hh);
     let i = fxa(k, i2, i2);                            // 4 H^2
@@ -1239,7 +1239,7 @@ fn fx_jmadd_hr<T>(k: const FCurve<T>&, p: const FPoint<T>&, z1z1: const T&, h: c
 // is E G, E = sum of 2^(t d) c_t with bits c_t; A + E <= s < n, so A G =
 // +-E G only when A = E = 0 (each a_t even, each c_t a bit), the case of
 // column 0 with the accumulator at infinity.
-fn fx_mul_base_jac<T>(k: const FCurve<T>&, tab: const FPoint<T>[16]&, s: const u32[:]) -> FPoint<T> {
+fn bignum_detail::fx_mul_base_jac<T>(k: const FCurve<T>&, tab: const FPoint<T>[16]&, s: const u32[:]) -> FPoint<T> {
     let d = (k.bits + 3) / 4;
     var acc = tab[0];
     var j = d;
@@ -1250,12 +1250,12 @@ fn fx_mul_base_jac<T>(k: const FCurve<T>&, tab: const FPoint<T>[16]&, s: const u
         let col = comb_digit(s, j, d);
         var sel = tab[1];
         for t in 2..16 {
-            let m = ct_mask(ct_eq_u32(col, t as! u32));
+            let m = bignum::ct_mask(bignum::ct_eq_u32(col, t as! u32));
             fx_sel(sel.x, tab[t].x, m);
             fx_sel(sel.y, tab[t].y, m);
         }
         let sum = fx_jmadd(k, acc, sel);
-        fx_select(acc, sum, ct_mask(ct_is_zero_u32(col) ^ 1));
+        fx_select(acc, sum, bignum::ct_mask(bignum::ct_is_zero_u32(col) ^ 1));
     }
     return fx_from_jac(k, acc);
 }
@@ -1263,11 +1263,11 @@ fn fx_mul_base_jac<T>(k: const FCurve<T>&, tab: const FPoint<T>[16]&, s: const u
 // s * G from a curve's own precomputed table into q, true; false where it
 // has none. Only P-256 has one: the one curve of its width with its own
 // field code (special).
-fn fx_mul_base_table<T>(k: const FCurve<T>&, c: const Curve&, s: const u32[:], q: FPoint<T>&) -> bool {
+fn bignum_detail::fx_mul_base_table<T>(k: const FCurve<T>&, c: const bignum::Curve&, s: const u32[:], q: FPoint<T>&) -> bool {
     return false;
 }
 
-fn fx_mul_base_table(k: const FCurve<u64[4]>&, c: const Curve&, s: const u32[:], q: FPoint<u64[4]>&) -> bool {
+fn bignum_detail::fx_mul_base_table(k: const FCurve<u64[4]>&, c: const bignum::Curve&, s: const u32[:], q: FPoint<u64[4]>&) -> bool {
     if !k.special { return false; }
     q = fx_mul_base_p256(k, c.n[..8], s);
     return true;
@@ -1285,11 +1285,11 @@ fn fx_mul_base_table(k: const FCurve<u64[4]>&, c: const Curve&, s: const u32[:],
 // below n / 2; in the top one A + d 2^252 = s < n rules it out. A digit of
 // 0 keeps the accumulator by selection, and the accumulator at infinity
 // takes the entry (fx_jmadd).
-fn fx_mul_base_p256(k: const FCurve<u64[4]>&, n: const u32[:], s0: const u32[:]) -> FPoint<u64[4]> {
+fn bignum_detail::fx_mul_base_p256(k: const FCurve<u64[4]>&, n: const u32[:], s0: const u32[:]) -> FPoint<u64[4]> {
     assert(s0.len == 8 && n.len == 8);
     var s: u32[8] = [0; 8];
     for i in 8 { s[i] = s0[i]; }
-    ct_cond_sub(s[..], 0, n);
+    bignum::ct_cond_sub(s[..], 0, n);
     var zero = k.one;
     for &x in zero { x = 0; }
     var acc = fx_jinf(k);
@@ -1298,7 +1298,7 @@ fn fx_mul_base_p256(k: const FCurve<u64[4]>&, n: const u32[:], s0: const u32[:])
         var q = FPoint { x: zero, y: zero, z: k.one };
         let row = P256_G_TABLE[256 * w..256 * w + 256];
         for j in 32 {
-            let m32: u64 = ct_mask(ct_eq_u32(digit, j as! u32 + 1));
+            let m32: u64 = bignum::ct_mask(bignum::ct_eq_u32(digit, j as! u32 + 1));
             let m = m32 | m32 << 32;
             let e = row[8 * j..8 * j + 8];
             for t in 4 {
@@ -1307,32 +1307,32 @@ fn fx_mul_base_p256(k: const FCurve<u64[4]>&, n: const u32[:], s0: const u32[:])
             }
         }
         let ny = fxs(k, zero, q.y);
-        fx_sel(q.y, ny, ct_mask(sign));
+        fx_sel(q.y, ny, bignum::ct_mask(sign));
         let sum = fx_jmadd(k, acc, q);
-        fx_select(acc, sum, ct_mask(ct_is_zero_u32(digit) ^ 1));
+        fx_select(acc, sum, bignum::ct_mask(bignum::ct_is_zero_u32(digit) ^ 1));
     }
     return fx_from_jac(k, acc);
 }
 
 // 1 if every limb of a is zero, else 0.
-fn fx_is_zero<T>(a: const T&) -> u32 {
+fn bignum_detail::fx_is_zero<T>(a: const T&) -> u32 {
     var acc = a[0];
     for i in 1..a.len { acc |= a[i]; }
     return fx_word_zero(acc);
 }
 
-fn fx_word_zero(x: u64) -> u32 { ct_is_zero_u32((x | x >> 32) as! u32) }
+fn bignum_detail::fx_word_zero(x: u64) -> u32 { bignum::ct_is_zero_u32((x | x >> 32) as! u32) }
 
 // Between the projective (X : Y : Z) of EcPoint and FPoint (x = X/Z) and
 // Jacobian: (X Z : Y Z^2 : Z) and back (X Z : Y : Z^3).
-fn fx_to_jac<T>(k: const FCurve<T>&, p: const FPoint<T>&) -> FPoint<T> {
+fn bignum_detail::fx_to_jac<T>(k: const FCurve<T>&, p: const FPoint<T>&) -> FPoint<T> {
     let z2 = fxq(k, p.z);
     let x = fxm(k, p.x, p.z);
     let y = fxm(k, p.y, z2);
     return FPoint { x: x, y: y, z: p.z };
 }
 
-fn fx_from_jac<T>(k: const FCurve<T>&, p: const FPoint<T>&) -> FPoint<T> {
+fn bignum_detail::fx_from_jac<T>(k: const FCurve<T>&, p: const FPoint<T>&) -> FPoint<T> {
     let z2 = fxq(k, p.z);
     let x = fxm(k, p.x, p.z);
     let z = fxm(k, z2, p.z);
@@ -1350,7 +1350,7 @@ fn fx_from_jac<T>(k: const FCurve<T>&, p: const FPoint<T>&) -> FPoint<T> {
 // equals +-d p only when both are 0 (the addition selects around
 // infinity); in the last one 32 A = n + d can happen with d < 0 (s = n +
 // 2d, as n - 18 for P-521), a doubling: that addition is fx_jadd_complete.
-fn fx_mul_jac<T>(k: const FCurve<T>&, s: const u32[:], pp: const FPoint<T>&) -> FPoint<T> {
+fn bignum_detail::fx_mul_jac<T>(k: const FCurve<T>&, s: const u32[:], pp: const FPoint<T>&) -> FPoint<T> {
     let p = fx_to_jac(k, pp);
     let inf = fx_jinf(k);
     var tab: FPoint<T>[17] = [inf; 17];
@@ -1374,9 +1374,9 @@ fn fx_mul_jac<T>(k: const FCurve<T>&, s: const u32[:], pp: const FPoint<T>&) -> 
         }
         let sign, digit = ec_booth(s, w);
         var sel = inf;
-        for j in 17 { fx_select(sel, tab[j], ct_mask(ct_eq_u32(digit, j as! u32))); }
+        for j in 17 { fx_select(sel, tab[j], bignum::ct_mask(bignum::ct_eq_u32(digit, j as! u32))); }
         let ny = fxs(k, zero, sel.y);
-        fx_sel(sel.y, ny, ct_mask(sign));
+        fx_sel(sel.y, ny, bignum::ct_mask(sign));
         if w > 0 {
             let sum = fx_jadd(k, acc, sel);
             acc = sum;
@@ -1391,7 +1391,7 @@ fn fx_mul_jac<T>(k: const FCurve<T>&, s: const u32[:], pp: const FPoint<T>&) -> 
 // fx_jadd made complete, for the one addition of fx_mul_jac where p = q
 // can occur: the doubling is computed too, and selected when H = 0 and S2
 // = S1 with neither input at infinity. Constant time.
-fn fx_jadd_complete<T>(k: const FCurve<T>&, p: const FPoint<T>&, q: const FPoint<T>&) -> FPoint<T> {
+fn bignum_detail::fx_jadd_complete<T>(k: const FCurve<T>&, p: const FPoint<T>&, q: const FPoint<T>&) -> FPoint<T> {
     var out = fx_jadd(k, p, q);
     let z1z1 = fxq(k, p.z);
     let z2z2 = fxq(k, q.z);
@@ -1405,7 +1405,7 @@ fn fx_jadd_complete<T>(k: const FCurve<T>&, p: const FPoint<T>&, q: const FPoint
     let r1 = fxs(k, s2, s1);
     let same = fx_is_zero(h) & fx_is_zero(r1) & (fx_is_zero(p.z) ^ 1) & (fx_is_zero(q.z) ^ 1);
     let d = fx_jdbl(k, p);
-    fx_select(out, d, ct_mask(same));
+    fx_select(out, d, bignum::ct_mask(same));
     return out;
 }
 
@@ -1413,7 +1413,7 @@ fn fx_jadd_complete<T>(k: const FCurve<T>&, p: const FPoint<T>&, q: const FPoint
 // past s's ends read as 0) give a sign and a digit in [0, 16], in constant
 // time (BoringSSL's ec_GFp_nistp_recode_scalar_bits). s = sum over w of
 // +-digit 32^w.
-fn ec_booth(s: const u32[:], w: i64) -> u32, u32 {
+fn bignum_detail::ec_booth(s: const u32[:], w: i64) -> u32, u32 {
     var v: u32 = 0;
     for t in 6 {
         let i = 5 * w - 1 + t;
@@ -1427,7 +1427,7 @@ fn ec_booth(s: const u32[:], w: i64) -> u32, u32 {
 
 // ec_booth for 6-bit windows: the seven bits 6w - 1 to 6w + 5 give a sign
 // and a digit in [0, 32]; s = sum over w of +-digit 64^w.
-fn ec_booth6(s: const u32[:], w: i64) -> u32, u32 {
+fn bignum_detail::ec_booth6(s: const u32[:], w: i64) -> u32, u32 {
     var v: u32 = 0;
     for t in 7 {
         let i = 6 * w - 1 + t;
@@ -1441,7 +1441,7 @@ fn ec_booth6(s: const u32[:], w: i64) -> u32, u32 {
 
 // s * p: 4-bit windows over the full width of the scalars (n's), the
 // table read by scanning, so the time depends on neither s nor p.
-fn fx_mul<T>(k: const FCurve<T>&, s: const u32[:], p: const FPoint<T>&) -> FPoint<T> {
+fn bignum_detail::fx_mul<T>(k: const FCurve<T>&, s: const u32[:], p: const FPoint<T>&) -> FPoint<T> {
     if k.m3 { return fx_mul_jac(k, s, p); }
     var zero = k.one;
     for &x in zero { x = 0; }
@@ -1459,7 +1459,7 @@ fn fx_mul<T>(k: const FCurve<T>&, s: const u32[:], p: const FPoint<T>&) -> FPoin
         }
         let win = exp_window(s, w);
         var sel = inf;
-        for j in 16 { fx_select(sel, tab[j], ct_mask(ct_eq_u32(win, j as! u32))); }
+        for j in 16 { fx_select(sel, tab[j], bignum::ct_mask(bignum::ct_eq_u32(win, j as! u32))); }
         let sum = fx_add(k, acc, sel);
         acc = sum;
     }
@@ -1469,7 +1469,7 @@ fn fx_mul<T>(k: const FCurve<T>&, s: const u32[:], p: const FPoint<T>&) -> FPoin
 // x^e mod m in normal form, for a public exponent e (p - 2, n - 2 or (p +
 // 1) / 4): 4-bit windows from e's top nonzero one, the table indexed by
 // e's digits; r2 is R^2 mod m.
-fn fx_pow<T>(x: const T&, e: const u32[:], m: const T&, m0i: u64, r2: const T&, special: bool) -> T {
+fn bignum_detail::fx_pow<T>(x: const T&, e: const u32[:], m: const T&, m0i: u64, r2: const T&, special: bool) -> T {
     var one = x;
     for &v in one { v = 0; }
     one[0] = 1;
@@ -1499,9 +1499,9 @@ fn fx_pow<T>(x: const T&, e: const u32[:], m: const T&, m0i: u64, r2: const T&, 
 }
 
 // a^e mod m at the curve's width, a and the result in normal form.
-fn fx_inv(c: const Curve&, a: const u32[:], m: const u32[:], r2: const u32[:],
+fn bignum_detail::fx_inv(c: const bignum::Curve&, a: const u32[:], m: const u32[:], r2: const u32[:],
           e: const u32[:], special: bool) -> u32[..18] {
-    var r = ec_zero(c);
+    var r = bignum::ec_zero(c);
     const for <N> in [4, 6, 8, 9] {
         if c.nl == 2 * N {
             let z: u64[N] = [0; N];
@@ -1512,7 +1512,7 @@ fn fx_inv(c: const Curve&, a: const u32[:], m: const u32[:], r2: const u32[:],
 }
 
 // fx_inv with field elements of the type of z.
-fn fx_inv_at<T>(r: u32[:], z: T, a: const u32[:], m: const u32[:], r2: const u32[:],
+fn bignum_detail::fx_inv_at<T>(r: u32[:], z: T, a: const u32[:], m: const u32[:], r2: const u32[:],
                 e: const u32[:], special: bool) {
     var x = z;
     var mf = z;
@@ -1525,18 +1525,18 @@ fn fx_inv_at<T>(r: u32[:], z: T, a: const u32[:], m: const u32[:], r2: const u32
 }
 
 // Bit i of s.
-fn ec_bit(s: const u32[:], i: i64) -> u32 { (s[i / 32] >> (i % 32) as! u32) & 1 }
+fn bignum_detail::ec_bit(s: const u32[:], i: i64) -> u32 { (s[i / 32] >> (i % 32) as! u32) & 1 }
 
 // Column j of a comb with four teeth over s, d apart: bits j, j + d,
 // j + 2d and j + 3d of s.
-fn comb_digit(s: const u32[:], j: i64, d: i64) -> u32 {
+fn bignum_detail::comb_digit(s: const u32[:], j: i64, d: i64) -> u32 {
     ec_bit(s, j) | ec_bit(s, j + d) << 1 | ec_bit(s, j + 2 * d) << 2 | ec_bit(s, j + 3 * d) << 3
 }
 
 // The comb's table: entry t is the sum of G, 2^d G, 2^2d G and 2^3d G for
 // the bits of t, d = bits / 4 rounded up; entries 1 to 15 are the curve's
 // precomputed affine points, with Z = 1, and entry 0 is infinity.
-fn fx_comb_table<T>(k: const FCurve<T>&, c: const Curve&, z: T) -> FPoint<T>[16] {
+fn bignum_detail::fx_comb_table<T>(k: const FCurve<T>&, c: const bignum::Curve&, z: T) -> FPoint<T>[16] {
     var zero = k.one;
     for &x in zero { x = 0; }
     let inf = FPoint { x: zero, y: k.one, z: zero };
@@ -1553,7 +1553,7 @@ fn fx_comb_table<T>(k: const FCurve<T>&, c: const Curve&, z: T) -> FPoint<T>[16]
 // s * G by the comb (Lim and Lee), d a quarter of the scalars' width: d
 // doublings and d additions, the table read by scanning, so the time does
 // not depend on s.
-fn fx_mul_base<T>(k: const FCurve<T>&, tab: const FPoint<T>[16]&, s: const u32[:]) -> FPoint<T> {
+fn bignum_detail::fx_mul_base<T>(k: const FCurve<T>&, tab: const FPoint<T>[16]&, s: const u32[:]) -> FPoint<T> {
     let d = (k.bits + 3) / 4;
     var acc = tab[0];
     var j = d;
@@ -1563,7 +1563,7 @@ fn fx_mul_base<T>(k: const FCurve<T>&, tab: const FPoint<T>[16]&, s: const u32[:
         acc = dbl;
         let col = comb_digit(s, j, d);
         var sel = tab[0];
-        for t in 16 { fx_select(sel, tab[t], ct_mask(ct_eq_u32(col, t as! u32))); }
+        for t in 16 { fx_select(sel, tab[t], bignum::ct_mask(bignum::ct_eq_u32(col, t as! u32))); }
         let sum = fx_add(k, acc, sel);
         acc = sum;
     }
@@ -1573,7 +1573,7 @@ fn fx_mul_base<T>(k: const FCurve<T>&, tab: const FPoint<T>[16]&, s: const u32[:
 // u1 G + u2 q for public u1 and u2, as ECDSA verification needs, in
 // variable time: the comb for u1, interleaved with sliding windows of up
 // to five bits over u2 and the odd multiples q, 3q, ..., 31q.
-fn fx_mul2_vartime<T>(k: const FCurve<T>&, tab: const FPoint<T>[16]&, u1: const u32[:], q: const FPoint<T>&,
+fn bignum_detail::fx_mul2_vartime<T>(k: const FCurve<T>&, tab: const FPoint<T>[16]&, u1: const u32[:], q: const FPoint<T>&,
               u2: const u32[:]) -> FPoint<T> {
     var odd: FPoint<T>[16] = [q; 16];
     let q2 = fx_dbl(k, q);
@@ -1616,7 +1616,7 @@ fn fx_mul2_vartime<T>(k: const FCurve<T>&, tab: const FPoint<T>[16]&, u1: const 
 // fx_jadd for public points, made complete by branching: an input at
 // infinity gives the other, H = 0 means p = +-q, a doubling or infinity.
 // Variable time.
-fn fx_jadd_vartime<T>(k: const FCurve<T>&, p: const FPoint<T>&, q: const FPoint<T>&) -> FPoint<T> {
+fn bignum_detail::fx_jadd_vartime<T>(k: const FCurve<T>&, p: const FPoint<T>&, q: const FPoint<T>&) -> FPoint<T> {
     if fx_is_zero(p.z) == 1 { return q; }
     if fx_is_zero(q.z) == 1 { return p; }
     let z1z1 = fxq(k, p.z);
@@ -1637,7 +1637,7 @@ fn fx_jadd_vartime<T>(k: const FCurve<T>&, p: const FPoint<T>&, q: const FPoint<
 }
 
 // fx_jmadd for public points, complete by branching as fx_jadd_vartime.
-fn fx_jmadd_vartime<T>(k: const FCurve<T>&, p: const FPoint<T>&, q: const FPoint<T>&) -> FPoint<T> {
+fn bignum_detail::fx_jmadd_vartime<T>(k: const FCurve<T>&, p: const FPoint<T>&, q: const FPoint<T>&) -> FPoint<T> {
     if fx_is_zero(p.z) == 1 { return q; }
     let z1z1 = fxq(k, p.z);
     let u2 = fxm(k, q.x, z1z1);
@@ -1653,14 +1653,14 @@ fn fx_jmadd_vartime<T>(k: const FCurve<T>&, p: const FPoint<T>&, q: const FPoint
 }
 
 // The point at infinity in Jacobian coordinates: (1 : 1 : 0).
-fn fx_jinf<T>(k: const FCurve<T>&) -> FPoint<T> {
+fn bignum_detail::fx_jinf<T>(k: const FCurve<T>&) -> FPoint<T> {
     var zero = k.one;
     for &x in zero { x = 0; }
     return FPoint { x: k.one, y: k.one, z: zero };
 }
 
 // -p: (X : -Y : Z).
-fn fx_neg<T>(k: const FCurve<T>&, p: const FPoint<T>&) -> FPoint<T> {
+fn bignum_detail::fx_neg<T>(k: const FCurve<T>&, p: const FPoint<T>&) -> FPoint<T> {
     var zero = k.one;
     for &x in zero { x = 0; }
     return FPoint { x: p.x, y: fxs(k, zero, p.y), z: p.z };
@@ -1669,7 +1669,7 @@ fn fx_neg<T>(k: const FCurve<T>&, p: const FPoint<T>&) -> FPoint<T> {
 // The width-5 NAF of s (public), for s < 2^bits: naf[i] is 0 or odd in
 // [-15, 15], s = sum of naf[i] 2^i, and of any five consecutive digits at
 // most one is nonzero. Bits past s's limbs read as 0.
-fn ec_wnaf_vartime(naf: i8[:], s: const u32[:], bits: i64) {
+fn bignum_detail::ec_wnaf_vartime(naf: i8[:], s: const u32[:], bits: i64) {
     for &v in naf { v = 0; }
     let width = 32 * s.len;
     var carry: u32 = 0;
@@ -1695,7 +1695,7 @@ fn ec_wnaf_vartime(naf: i8[:], s: const u32[:], bits: i64) {
 // the width-5 NAF of u2 over q, 3q, ..., 15q (Jacobian) or their
 // negatives; the doublings are shared. The additions branch on their
 // exceptions, all of them public.
-fn fx_mul2_jac_vartime<T>(k: const FCurve<T>&, tab: const FPoint<T>[16]&, u1: const u32[:],
+fn bignum_detail::fx_mul2_jac_vartime<T>(k: const FCurve<T>&, tab: const FPoint<T>[16]&, u1: const u32[:],
                           q: const FPoint<T>&, u2: const u32[:]) -> FPoint<T> {
     let qj = fx_to_jac(k, q);
     var odd: FPoint<T>[8] = [qj; 8];
@@ -1739,13 +1739,13 @@ fn ec_mul_base(c: const Curve&, k: const u32[:]) -> EcPoint {
     const for <N> in [4, 6, 8, 9] {
         if c.nl == 2 * N {
             let z: u64[N] = [0; N];
-            r = ec_mul_base_at(c, k, z);
+            r = bignum_detail::ec_mul_base_at(c, k, z);
         }
     }
     return r;
 }
 
-fn ec_mul_base_at<T>(c: const Curve&, k: const u32[:], z: T) -> EcPoint {
+fn bignum_detail::ec_mul_base_at<T>(c: const bignum::Curve&, k: const u32[:], z: T) -> bignum::EcPoint {
     let fc = fx_curve(c, z);
     var q = FPoint { x: z, y: z, z: z };
     if fx_mul_base_table(fc, c, k, q) { return fx_store(c, q); }
@@ -1759,9 +1759,9 @@ fn ec_mul_base_at<T>(c: const Curve&, k: const u32[:], z: T) -> EcPoint {
 }
 
 // u1 G + u2 q, in variable time: for public scalars only.
-fn ec_mul2_vartime(c: const Curve&, u1: const u32[:], q: const EcPoint&, u2: const u32[:]) -> EcPoint {
+fn bignum_detail::ec_mul2_vartime(c: const bignum::Curve&, u1: const u32[:], q: const bignum::EcPoint&, u2: const u32[:]) -> bignum::EcPoint {
     assert(u1.len == c.nl && u2.len == c.nl);
-    var r = ec_infinity(c);
+    var r = bignum::ec_infinity(c);
     const for <N> in [4, 6, 8, 9] {
         if c.nl == 2 * N {
             let z: u64[N] = [0; N];
@@ -1771,7 +1771,7 @@ fn ec_mul2_vartime(c: const Curve&, u1: const u32[:], q: const EcPoint&, u2: con
     return r;
 }
 
-fn ec_mul2_at_vartime<T>(c: const Curve&, u1: const u32[:], q: const EcPoint&, u2: const u32[:], z: T) -> EcPoint {
+fn bignum_detail::ec_mul2_at_vartime<T>(c: const bignum::Curve&, u1: const u32[:], q: const bignum::EcPoint&, u2: const u32[:], z: T) -> bignum::EcPoint {
     let fc = fx_curve(c, z);
     let tab = fx_comb_table(fc, c, z);
     let fq = fx_point(q, z);
@@ -1789,13 +1789,13 @@ fn ec_mul(c: const Curve&, k: const u32[:], p: const EcPoint&) -> EcPoint {
     const for <N> in [4, 6, 8, 9] {
         if c.nl == 2 * N {
             let z: u64[N] = [0; N];
-            r = ec_mul_at(c, k, p, z);
+            r = bignum_detail::ec_mul_at(c, k, p, z);
         }
     }
     return r;
 }
 
-fn ec_mul_at<T>(c: const Curve&, k: const u32[:], p: const EcPoint&, z: T) -> EcPoint {
+fn bignum_detail::ec_mul_at<T>(c: const bignum::Curve&, k: const u32[:], p: const bignum::EcPoint&, z: T) -> bignum::EcPoint {
     let fc = fx_curve(c, z);
     let fp = fx_point(p, z);
     let q = fx_mul(fc, k, fp);
@@ -1804,11 +1804,11 @@ fn ec_mul_at<T>(c: const Curve&, k: const u32[:], p: const EcPoint&, z: T) -> Ec
 
 // Affine x and y in normal form, and false for infinity.
 fn ec_affine(c: const Curve&, p: const EcPoint&) -> u32[..18], u32[..18], bool {
-    let z = from_mont(c, p.z[..]);
+    let z = bignum_detail::from_mont(c, p.z[..]);
     let ok = ct_is_zero(z[..]) == 0;
-    let zi = to_mont(c, finv(c, z[..])[..]);
-    let x = from_mont(c, fmul(c, p.x[..], zi[..])[..]);
-    let y = from_mont(c, fmul(c, p.y[..], zi[..])[..]);
+    let zi = bignum_detail::to_mont(c, bignum_detail::finv(c, z[..])[..]);
+    let x = bignum_detail::from_mont(c, bignum_detail::fmul(c, p.x[..], zi[..])[..]);
+    let y = bignum_detail::from_mont(c, bignum_detail::fmul(c, p.y[..], zi[..])[..]);
     return x, y, ok;
 }
 
@@ -1825,7 +1825,7 @@ fn ec_encode(c: const Curve&, p: const EcPoint&) -> u8[>..] {
 }
 
 // x^3 + ax + b, for x in Montgomery form.
-fn ec_rhs(c: const Curve&, xm: const u32[:]) -> u32[..18] {
+fn bignum_detail::ec_rhs(c: const bignum::Curve&, xm: const u32[:]) -> u32[..18] {
     let x2 = fmul(c, xm, xm);
     let x3 = fmul(c, x2[..], xm);
     let ax = fmul(c, c.a[..], xm);
@@ -1842,23 +1842,23 @@ fn ec_decode(c: const Curve&, s: const u8[:]) -> EcPoint, bool {
     limbs_from_be(x[..], s[1..1 + c.len]);
     limbs_from_be(y[..], s[1 + c.len..]);
     if ct_lt(x[..], c.p[..]) == 0 || ct_lt(y[..], c.p[..]) == 0 { return p, false; }
-    let xm = to_mont(c, x[..]);
-    let ym = to_mont(c, y[..]);
+    let xm = bignum_detail::to_mont(c, x[..]);
+    let ym = bignum_detail::to_mont(c, y[..]);
     // y^2 == x^3 + ax + b
-    let lhs = fmul(c, ym[..], ym[..]);
-    let rhs = ec_rhs(c, xm[..]);
+    let lhs = bignum_detail::fmul(c, ym[..], ym[..]);
+    let rhs = bignum_detail::ec_rhs(c, xm[..]);
     if ct_eq(lhs[..], rhs[..]) == 0 { return p, false; }
     p.x = xm;
     p.y = ym;
     var one = ec_zero(c);
     one[0] = 1;
-    p.z = to_mont(c, one[..]);
+    p.z = bignum_detail::to_mont(c, one[..]);
     return p, true;
 }
 
 // -p: (X : -Y : Z).
 fn ec_neg(c: const Curve&, p: const EcPoint&) -> EcPoint {
-    return EcPoint { x: p.x, y: fsub(c, ec_zero(c)[..], p.y[..]), z: p.z };
+    return EcPoint { x: p.x, y: bignum_detail::fsub(c, ec_zero(c)[..], p.y[..]), z: p.z };
 }
 
 // The compressed encoding 02 or 03 (y's parity) || x (SEC 1 §2.3.3).
@@ -1882,8 +1882,8 @@ fn ec_decode_compressed(c: const Curve&, s: const u8[:]) -> EcPoint, bool {
     var x = ec_zero(c);
     limbs_from_be(x[..], s[1..]);
     if ct_lt(x[..], c.p[..]) == 0 { return p, false; }
-    let xm = to_mont(c, x[..]);
-    let rhs = ec_rhs(c, xm[..]);
+    let xm = bignum_detail::to_mont(c, x[..]);
+    let rhs = bignum_detail::ec_rhs(c, xm[..]);
     // (p + 1) / 4 = (p >> 2) + 1, as p = 3 (mod 4).
     var e = ec_zero(c);
     for i in c.nl {
@@ -1896,15 +1896,15 @@ fn ec_decode_compressed(c: const Curve&, s: const u8[:]) -> EcPoint, bool {
         e[i] = t as! u32;
         carry = t >> 32;
     }
-    let y = fx_inv(c, from_mont(c, rhs[..])[..], c.p[..], c.r2p[..], e[..], ec_special(c));
-    var ym = to_mont(c, y[..]);
-    if ct_eq(fmul(c, ym[..], ym[..])[..], rhs[..]) == 0 { return p, false; }
-    if (y[0] & 1) != (s[0] & 1) { ym = fsub(c, ec_zero(c)[..], ym[..]); }
+    let y = bignum_detail::fx_inv(c, bignum_detail::from_mont(c, rhs[..])[..], c.p[..], c.r2p[..], e[..], bignum_detail::ec_special(c));
+    var ym = bignum_detail::to_mont(c, y[..]);
+    if ct_eq(bignum_detail::fmul(c, ym[..], ym[..])[..], rhs[..]) == 0 { return p, false; }
+    if (y[0] & 1) != (s[0] & 1) { ym = bignum_detail::fsub(c, ec_zero(c)[..], ym[..]); }
     p.x = xm;
     p.y = ym;
     var one = ec_zero(c);
     one[0] = 1;
-    p.z = to_mont(c, one[..]);
+    p.z = bignum_detail::to_mont(c, one[..]);
     return p, true;
 }
 
@@ -1975,10 +1975,10 @@ fn ecdh_shared_into(c: const Curve&, sk: const u8[:], peer: const u8[:], out: u8
 
 // The leftmost bits of a string, as many as the order has, as a scalar
 // (bits2int of RFC 6979 §2.3.2).
-fn ec_bits2int(c: const Curve&, h: const u8[:]) -> u32[..18] {
-    var e = ec_zero(c);
+fn bignum_detail::ec_bits2int(c: const bignum::Curve&, h: const u8[:]) -> u32[..18] {
+    var e = bignum::ec_zero(c);
     let nb = ::min(h.len, c.len);
-    limbs_from_be(e[..], h[..nb]);
+    bignum::limbs_from_be(e[..], h[..nb]);
     let excess = 8 * nb - c.bits;
     if excess > 0 {
         let sh: u32 = excess as! u32;
@@ -2019,7 +2019,7 @@ fn ecdsa_sign_digest(c: const Curve&, sk: const u8[:], h: const u8[:], hash_id: 
 fn ecdsa_sign_digest_into(c: const Curve&, sk: const u8[:], h: const u8[:], hash_id: i64, out: u8[:]) -> bool {
     let d, okd = ec_scalar(c, sk);
     if !okd || h.len == 0 || out.len != 2 * c.len { return false; }
-    let e = nreduce(c, ec_bits2int(c, h)[..]);
+    let e = bignum_detail::nreduce(c, bignum_detail::ec_bits2int(c, h)[..]);
     let hl = hash_len(hash_id);
     var h1: u8[>..] = [];
     h1.resize(c.len, 0);
@@ -2048,14 +2048,14 @@ fn ecdsa_sign_digest_into(c: const Curve&, sk: const u8[:], h: const u8[:], hash
             v = copy(nv);
             tt.append(v);
         }
-        let kk = ec_bits2int(c, tt);
+        let kk = bignum_detail::ec_bits2int(c, tt);
         let okk = (ct_lt(kk[..], c.n[..]) & (ct_is_zero(kk[..]) ^ 1)) == 1;
         if okk {
             let kg = ec_mul_base(c, kk[..]);
             let x, y, ok = ec_affine(c, kg);
-            let r = nreduce(c, x[..]);
+            let r = bignum_detail::nreduce(c, x[..]);
             if ct_is_zero(r[..]) == 0 {
-                let s = nmul(c, ninv(c, kk[..])[..], nadd(c, e[..], nmul(c, r[..], d[..])[..])[..]);
+                let s = bignum_detail::nmul(c, bignum_detail::ninv(c, kk[..])[..], bignum_detail::nadd(c, e[..], bignum_detail::nmul(c, r[..], d[..])[..])[..]);
                 if ct_is_zero(s[..]) == 0 {
                     be_from_limbs(out[..c.len], r[..]);
                     be_from_limbs(out[c.len..], s[..]);
@@ -2080,24 +2080,24 @@ fn ecdsa_verify_digest(c: const Curve&, pk: const u8[:], digest: const u8[:], si
     let r, okr = ec_scalar(c, sig[..c.len]);
     let s, oks = ec_scalar(c, sig[c.len..]);
     if !okq || !okr || !oks { return false; }
-    let e = nreduce(c, ec_bits2int(c, digest)[..]);
-    let w = ninv(c, s[..]);
-    let u1 = nmul(c, e[..], w[..]);
-    let u2 = nmul(c, r[..], w[..]);
-    let pt = ec_mul2_vartime(c, u1[..], q, u2[..]);
-    return ec_x_is(c, pt, r[..]);
+    let e = bignum_detail::nreduce(c, bignum_detail::ec_bits2int(c, digest)[..]);
+    let w = bignum_detail::ninv(c, s[..]);
+    let u1 = bignum_detail::nmul(c, e[..], w[..]);
+    let u2 = bignum_detail::nmul(c, r[..], w[..]);
+    let pt = bignum_detail::ec_mul2_vartime(c, u1[..], q, u2[..]);
+    return bignum_detail::ec_x_is(c, pt, r[..]);
 }
 
 // Whether x(p) mod n = r for a projective p (x = X/Z), without inverting
 // Z: as x < p < 2n, x mod n = r means x = r, or x = r + n when r + n < p;
 // and x = v means X = v Z. False at infinity. Public data.
-fn ec_x_is(c: const Curve&, p: const EcPoint&, r: const u32[:]) -> bool {
-    if ct_is_zero(p.z[..]) == 1 { return false; }
-    if ct_eq(fmul(c, to_mont(c, r)[..], p.z[..])[..], p.x[..]) == 1 { return true; }
-    var rn = ec_zero(c);
-    let carry = ct_add(rn[..], r, c.n[..]);
-    if carry != 0 || ct_lt(rn[..], c.p[..]) == 0 { return false; }
-    return ct_eq(fmul(c, to_mont(c, rn[..])[..], p.z[..])[..], p.x[..]) == 1;
+fn bignum_detail::ec_x_is(c: const bignum::Curve&, p: const bignum::EcPoint&, r: const u32[:]) -> bool {
+    if bignum::ct_is_zero(p.z[..]) == 1 { return false; }
+    if bignum::ct_eq(fmul(c, to_mont(c, r)[..], p.z[..])[..], p.x[..]) == 1 { return true; }
+    var rn = bignum::ec_zero(c);
+    let carry = bignum::ct_add(rn[..], r, c.n[..]);
+    if carry != 0 || bignum::ct_lt(rn[..], c.p[..]) == 0 { return false; }
+    return bignum::ct_eq(fmul(c, to_mont(c, rn[..])[..], p.z[..])[..], p.x[..]) == 1;
 }
 
 // Verifies an r || s signature on msg, hashed with the curve's hash.
@@ -2106,7 +2106,7 @@ fn ecdsa_verify(c: const Curve&, pk: const u8[:], msg: const u8[:], sig: const u
 }
 
 // r || s as the DER SEQUENCE { INTEGER r, INTEGER s } of TLS and X.509.
-fn der_uint(out: u8[>..]&, v: const u8[:]) {
+fn bignum_detail::der_uint(out: u8[>..]&, v: const u8[:]) {
     var i = 0;
     while i < v.len - 1 && v[i] == 0 { i++; }
     let lead0 = v[i] >= 0x80;
@@ -2131,8 +2131,8 @@ fn ecdsa_sig_to_der(raw: const u8[:]) -> u8[>..] {
     assert(raw.len % 2 == 0 && raw.len <= 132);
     let half = raw.len / 2;
     var body: u8[>..] = [];
-    der_uint(body, raw[..half]);
-    der_uint(body, raw[half..]);
+    bignum_detail::der_uint(body, raw[..half]);
+    bignum_detail::der_uint(body, raw[half..]);
     var out: u8[>..] = [];
     out.push(0x30);
     if body.len >= 128 { out.push(0x81); }      // P-521's and brainpoolP512r1's can pass 127 bytes
@@ -2143,7 +2143,7 @@ fn ecdsa_sig_to_der(raw: const u8[:]) -> u8[>..] {
 
 // Reads one minimally encoded non-negative INTEGER of at most len bytes
 // into out (right-aligned); returns the offset after it, or -1.
-fn der_read_uint(der: const u8[:], at: i64, out: u8[:]) -> i64 {
+fn bignum_detail::der_read_uint(der: const u8[:], at: i64, out: u8[:]) -> i64 {
     if at + 2 > der.len || der[at] != 2 { return -1; }
     let n: i64 = der[at + 1];
     let start = at + 2;
@@ -2161,20 +2161,20 @@ fn der_read_uint(der: const u8[:], at: i64, out: u8[:]) -> i64 {
 // A DER signature back to r || s of 2 * len bytes; strict, so a signature
 // has exactly one accepted encoding.
 fn ecdsa_sig_from_der(c: const Curve&, der: const u8[:]) -> u8[>..], bool {
-    let raw, ok = sig_from_der(c.len, der);
+    let raw, ok = bignum_detail::sig_from_der(c.len, der);
     return raw, ok;
 }
 
 // ecdsa_sig_from_der into out (2 c.len bytes), or false.
 fn ecdsa_sig_from_der_into(c: const Curve&, der: const u8[:], out: u8[:]) -> bool {
-    let raw, ok = sig_from_der(c.len, der);
+    let raw, ok = bignum_detail::sig_from_der(c.len, der);
     if !ok || out.len != raw.len { return false; }
     for i in raw.len { out[i] = raw[i]; }
     return true;
 }
 
 // The same for any width of r and s.
-fn sig_from_der(len: i64, der: const u8[:]) -> u8[>..], bool {
+fn bignum_detail::sig_from_der(len: i64, der: const u8[:]) -> u8[>..], bool {
     var raw: u8[>..] = [];
     raw.resize(2 * len, 0);
     // The SEQUENCE's length in the short form, or 0x81 and a byte >= 128.

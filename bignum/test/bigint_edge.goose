@@ -80,8 +80,8 @@ fn cross_check(r: rng&, n: i64, m: i64) {
     var p2: u64[>..] = [];
     p2.resize(n + m, 0);
     var scratch: u64[>..<] = [];
-    bignum::w_mul_school(p1, a, b);
-    bignum::w_mul_kara(p2, a, b, scratch);
+    bignum_detail::w_mul_school(p1, a, b);
+    bignum_detail::w_mul_kara(p2, a, b, scratch);
     cases++;
     if p1 != p2 { fail("w_mul_kara", n); }
     var s1: u64[>..] = [];
@@ -90,9 +90,9 @@ fn cross_check(r: rng&, n: i64, m: i64) {
     s2.resize(2 * n, 0);
     var s3: u64[>..] = [];
     s3.resize(2 * n, 0);
-    bignum::w_sqr_school(s1, a);
-    bignum::w_sqr_kara(s2, a, scratch);
-    bignum::w_mul_school(s3, a, a);
+    bignum_detail::w_sqr_school(s1, a);
+    bignum_detail::w_sqr_kara(s2, a, scratch);
+    bignum_detail::w_mul_school(s3, a, a);
     cases++;
     if s1 != s3 || s2 != s3 { fail("w_sqr", n); }
 }

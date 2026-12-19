@@ -15,13 +15,13 @@ import std;
 import bignum.ct;
 import os;
 
-struct Fe448 { v: i64[16] }
+struct bignum_detail::Fe448 { v: i64[16] }
 
-let FE448_MASK: i64 = (1 << 28) - 1;
+let bignum_detail::FE448_MASK: i64 = (1 << 28) - 1;
 
-fn fe448_zero() -> Fe448 { Fe448 { v: [0; 16] } }
+fn bignum_detail::fe448_zero() -> Fe448 { Fe448 { v: [0; 16] } }
 
-fn fe448_one() -> Fe448 {
+fn bignum_detail::fe448_one() -> Fe448 {
     var r = fe448_zero();
     r.v[0] = 1;
     return r;
@@ -30,7 +30,7 @@ fn fe448_one() -> Fe448 {
 // Brings every limb within 2^27 + 17 of zero, rounding each carry to
 // nearest; the carry out of limb 15 is 2^448, which goes back in at limbs
 // 0 and 8.
-fn fe448_carry(h: Fe448&) {
+fn bignum_detail::fe448_carry(h: Fe448&) {
     for i in 15 {
         let c = (h.v[i] + (1 << 27)) >> 28;
         h.v[i + 1] += c;
@@ -49,27 +49,27 @@ fn fe448_carry(h: Fe448&) {
 }
 
 // Sums and differences come back carried, so any result can be multiplied.
-fn fe448_add(f: Fe448, g: Fe448) -> Fe448 {
+fn bignum_detail::fe448_add(f: Fe448, g: Fe448) -> Fe448 {
     var r = fe448_zero();
     for i in 16 { r.v[i] = f.v[i] + g.v[i]; }
     fe448_carry(r);
     return r;
 }
 
-fn fe448_sub(f: Fe448, g: Fe448) -> Fe448 {
+fn bignum_detail::fe448_sub(f: Fe448, g: Fe448) -> Fe448 {
     var r = fe448_zero();
     for i in 16 { r.v[i] = f.v[i] - g.v[i]; }
     fe448_carry(r);
     return r;
 }
 
-fn fe448_neg(f: Fe448) -> Fe448 { fe448_sub(fe448_zero(), f) }
+fn bignum_detail::fe448_neg(f: Fe448) -> Fe448 { fe448_sub(fe448_zero(), f) }
 
 // h = f * g. Limb k of the 31-limb product is c_k; c_k for k >= 16 is
 // c_k 2^448 2^(28 (k - 16)), so it adds to c_(k - 16) and c_(k - 8),
 // from the top down so that c_24 to c_30 fold twice. Unrolled, so it
 // compiles to straight-line multiplies.
-fn fe448_mul(f: Fe448, g: Fe448) -> Fe448 {
+fn bignum_detail::fe448_mul(f: Fe448, g: Fe448) -> Fe448 {
     let f0 = f.v[0]; let f1 = f.v[1]; let f2 = f.v[2]; let f3 = f.v[3]; let f4 = f.v[4]; let f5 = f.v[5]; let f6 = f.v[6]; let f7 = f.v[7];
     let f8 = f.v[8]; let f9 = f.v[9]; let f10 = f.v[10]; let f11 = f.v[11]; let f12 = f.v[12]; let f13 = f.v[13]; let f14 = f.v[14]; let f15 = f.v[15];
     let g0 = g.v[0]; let g1 = g.v[1]; let g2 = g.v[2]; let g3 = g.v[3]; let g4 = g.v[4]; let g5 = g.v[5]; let g6 = g.v[6]; let g7 = g.v[7];
@@ -161,7 +161,7 @@ fn fe448_mul(f: Fe448, g: Fe448) -> Fe448 {
 }
 
 // f * f, with the symmetric products counted once and doubled.
-fn fe448_sq(f: Fe448) -> Fe448 {
+fn bignum_detail::fe448_sq(f: Fe448) -> Fe448 {
     let f0 = f.v[0]; let f1 = f.v[1]; let f2 = f.v[2]; let f3 = f.v[3]; let f4 = f.v[4]; let f5 = f.v[5]; let f6 = f.v[6]; let f7 = f.v[7];
     let f8 = f.v[8]; let f9 = f.v[9]; let f10 = f.v[10]; let f11 = f.v[11]; let f12 = f.v[12]; let f13 = f.v[13]; let f14 = f.v[14]; let f15 = f.v[15];
     let f0_2 = 2 * f0; let f1_2 = 2 * f1; let f2_2 = 2 * f2; let f3_2 = 2 * f3; let f4_2 = 2 * f4; let f5_2 = 2 * f5; let f6_2 = 2 * f6; let f7_2 = 2 * f7;
@@ -231,14 +231,14 @@ fn fe448_sq(f: Fe448) -> Fe448 {
 }
 
 // f^(2^n)
-fn fe448_sqn(f: Fe448, n: i64) -> Fe448 {
+fn bignum_detail::fe448_sqn(f: Fe448, n: i64) -> Fe448 {
     var r = f;
     for i in n { r = fe448_sq(r); }
     return r;
 }
 
 // f * k for a small k (|k| < 2^20), such as the curve constant 39081.
-fn fe448_mul_small(f: Fe448, k: i64) -> Fe448 {
+fn bignum_detail::fe448_mul_small(f: Fe448, k: i64) -> Fe448 {
     var h = fe448_zero();
     for i in 16 { h.v[i] = f.v[i] * k; }
     fe448_carry(h);
@@ -247,7 +247,7 @@ fn fe448_mul_small(f: Fe448, k: i64) -> Fe448 {
 
 // z^((p - 3) / 4) = z^(2^446 - 2^222 - 1), the square root's exponent
 // (p is 3 mod 4). x_n below is z^(2^n - 1).
-fn fe448_pow_p34(z: Fe448) -> Fe448 {
+fn bignum_detail::fe448_pow_p34(z: Fe448) -> Fe448 {
     let x2 = fe448_mul(fe448_sq(z), z);
     let x3 = fe448_mul(fe448_sq(x2), z);
     let x6 = fe448_mul(fe448_sqn(x3, 3), x3);
@@ -263,10 +263,10 @@ fn fe448_pow_p34(z: Fe448) -> Fe448 {
 }
 
 // z^(p - 2) == 1/z (and 0 for 0): 4 (p - 3) / 4 + 1.
-fn fe448_invert(z: Fe448) -> Fe448 { fe448_mul(fe448_sqn(fe448_pow_p34(z), 2), z) }
+fn bignum_detail::fe448_invert(z: Fe448) -> Fe448 { fe448_mul(fe448_sqn(fe448_pow_p34(z), 2), z) }
 
 // Swaps f and g when bit is 1.
-fn fe448_cswap(f: Fe448&, g: Fe448&, bit: i64) {
+fn bignum_detail::fe448_cswap(f: Fe448&, g: Fe448&, bit: i64) {
     let mask = 0 - bit;
     for i in 16 {
         let t = mask & (f.v[i] ^ g.v[i]);
@@ -276,7 +276,7 @@ fn fe448_cswap(f: Fe448&, g: Fe448&, bit: i64) {
 }
 
 // mask ? f : g, with mask 0 or -1.
-fn fe448_select(f: Fe448, g: Fe448, mask: i64) -> Fe448 {
+fn bignum_detail::fe448_select(f: Fe448, g: Fe448, mask: i64) -> Fe448 {
     var r = g;
     for i in 16 { r.v[i] = g.v[i] ^ (mask & (f.v[i] ^ g.v[i])); }
     return r;
@@ -284,7 +284,7 @@ fn fe448_select(f: Fe448, g: Fe448, mask: i64) -> Fe448 {
 
 // 56 little-endian bytes, every bit used: a value up to 2^448 - 1, which
 // may be p or more (RFC 7748 §5 takes such u mod p).
-fn fe448_from_bytes(s: const u8[:]) -> Fe448 {
+fn bignum_detail::fe448_from_bytes(s: const u8[:]) -> Fe448 {
     assert(s.len == 56);
     var h = fe448_zero();
     for i in 8 {
@@ -298,7 +298,7 @@ fn fe448_from_bytes(s: const u8[:]) -> Fe448 {
 }
 
 // The canonical encoding, fully reduced into [0, p).
-fn fe448_to_bytes(f: Fe448) -> u8[56] {
+fn bignum_detail::fe448_to_bytes(f: Fe448) -> u8[56] {
     var h = f;
     fe448_carry(h);
     // |h| < 2^448 < 2p, so h + 2p is positive and below 4p. 2p in limbs:
@@ -345,37 +345,37 @@ fn x448(scalar: const u8[:], u: const u8[:]) -> u8[56] {
     k[0] = k[0] & 252;
     k[55] = k[55] | 128;
 
-    let x1 = fe448_from_bytes(u);
-    var x2 = fe448_one();
-    var z2 = fe448_zero();
+    let x1 = bignum_detail::fe448_from_bytes(u);
+    var x2 = bignum_detail::fe448_one();
+    var z2 = bignum_detail::fe448_zero();
     var x3 = x1;
-    var z3 = fe448_one();
+    var z3 = bignum_detail::fe448_one();
     var swap = 0;
     var t = 448;
     while t > 0 {
         t--;
         let bit: i64 = (k[t / 8] >> (t % 8)) & 1;
         swap ^= bit;
-        fe448_cswap(x2, x3, swap);
-        fe448_cswap(z2, z3, swap);
+        bignum_detail::fe448_cswap(x2, x3, swap);
+        bignum_detail::fe448_cswap(z2, z3, swap);
         swap = bit;
-        let a = fe448_add(x2, z2);
-        let aa = fe448_sq(a);
-        let b = fe448_sub(x2, z2);
-        let bb = fe448_sq(b);
-        let e = fe448_sub(aa, bb);
-        let c = fe448_add(x3, z3);
-        let d = fe448_sub(x3, z3);
-        let da = fe448_mul(d, a);
-        let cb = fe448_mul(c, b);
-        x3 = fe448_sq(fe448_add(da, cb));
-        z3 = fe448_mul(x1, fe448_sq(fe448_sub(da, cb)));
-        x2 = fe448_mul(aa, bb);
-        z2 = fe448_mul(e, fe448_add(aa, fe448_mul_small(e, 39081)));
+        let a = bignum_detail::fe448_add(x2, z2);
+        let aa = bignum_detail::fe448_sq(a);
+        let b = bignum_detail::fe448_sub(x2, z2);
+        let bb = bignum_detail::fe448_sq(b);
+        let e = bignum_detail::fe448_sub(aa, bb);
+        let c = bignum_detail::fe448_add(x3, z3);
+        let d = bignum_detail::fe448_sub(x3, z3);
+        let da = bignum_detail::fe448_mul(d, a);
+        let cb = bignum_detail::fe448_mul(c, b);
+        x3 = bignum_detail::fe448_sq(bignum_detail::fe448_add(da, cb));
+        z3 = bignum_detail::fe448_mul(x1, bignum_detail::fe448_sq(bignum_detail::fe448_sub(da, cb)));
+        x2 = bignum_detail::fe448_mul(aa, bb);
+        z2 = bignum_detail::fe448_mul(e, bignum_detail::fe448_add(aa, bignum_detail::fe448_mul_small(e, 39081)));
     }
-    fe448_cswap(x2, x3, swap);
-    fe448_cswap(z2, z3, swap);
-    return fe448_to_bytes(fe448_mul(x2, fe448_invert(z2)));
+    bignum_detail::fe448_cswap(x2, x3, swap);
+    bignum_detail::fe448_cswap(z2, z3, swap);
+    return bignum_detail::fe448_to_bytes(bignum_detail::fe448_mul(x2, bignum_detail::fe448_invert(z2)));
 }
 
 // The public key for a private scalar: scalar times the base point u = 5.

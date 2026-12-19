@@ -28,7 +28,7 @@ fn product(xs: const u32[:]) -> bignum::BigInt {
             if i + 2 < starts.len {
                 let b = level[starts[i + 1]..starts[i + 2]];
                 var p: u32[>..] = [];
-                bignum::mag_mul(p, a, b);
+                bignum_detail::mag_mul(p, a, b);
                 for limb in p { next.push(limb); }
             } else {
                 for limb in a { next.push(limb); }
@@ -40,7 +40,7 @@ fn product(xs: const u32[:]) -> bignum::BigInt {
         starts = copy(nstarts);
     }
     for limb in level { acc.mag.push(limb); }
-    bignum::mag_trim(acc.mag);
+    bignum_detail::mag_trim(acc.mag);
     if acc.mag.len == 0 { acc = bignum::one(); }
     return acc;
 }

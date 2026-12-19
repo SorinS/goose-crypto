@@ -118,12 +118,12 @@ fn sha256_paths(line: const u8[:], m: const u8[:], want: const u8[:]) {
     let iv = bignum::sha256_init().h;
     for path in 3 {
         var st = iv;
-        if path == 0 { bignum::sha256_blocks1(st, p, bignum::sha256_rot()); }
-        else if path == 1 { bignum::sha256_blocks1(st, p, bignum::SHA256_ROT_MEM); }
+        if path == 0 { bignum_detail::sha256_blocks1(st, p, bignum_detail::sha256_rot()); }
+        else if path == 1 { bignum_detail::sha256_blocks1(st, p, bignum_detail::SHA256_ROT_MEM); }
         else {
             let n4 = p.len / 256 * 256;
-            if n4 > 0 { bignum::sha256_blocks4(st, p[..n4]); }
-            bignum::sha256_blocks1(st, p[n4..], bignum::sha256_rot());
+            if n4 > 0 { bignum_detail::sha256_blocks4(st, p[..n4]); }
+            bignum_detail::sha256_blocks1(st, p[n4..], bignum_detail::sha256_rot());
         }
         var d: u8[>..] = [];
         for w in 8 {
@@ -138,12 +138,12 @@ fn sha512_paths(line: const u8[:], m: const u8[:], want: const u8[:]) {
     let iv = bignum::sha512_init().h;
     for path in 3 {
         var st = iv;
-        if path == 0 { bignum::sha512_blocks1(st, p, bignum::sha512_rot()); }
-        else if path == 1 { bignum::sha512_blocks1(st, p, bignum::SHA512_ROT_MEM); }
+        if path == 0 { bignum_detail::sha512_blocks1(st, p, bignum_detail::sha512_rot()); }
+        else if path == 1 { bignum_detail::sha512_blocks1(st, p, bignum_detail::SHA512_ROT_MEM); }
         else {
             let n4 = p.len / 512 * 512;
-            if n4 > 0 { bignum::sha512_blocks4(st, p[..n4]); }
-            bignum::sha512_blocks1(st, p[n4..], bignum::sha512_rot());
+            if n4 > 0 { bignum_detail::sha512_blocks4(st, p[..n4]); }
+            bignum_detail::sha512_blocks1(st, p[n4..], bignum_detail::sha512_rot());
         }
         var d: u8[>..] = [];
         for w in 8 {

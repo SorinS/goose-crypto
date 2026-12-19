@@ -162,9 +162,9 @@ fn vectors() {
 // then the portable code.
 fn main() {
     for soft in [false, true] {
-        bignum::sha1_soft_only = soft;
-        bignum::sha256_soft_only = soft;
-        bignum::sha512_soft_only = soft;
+        bignum_detail::sha1_soft_only = soft;
+        bignum_detail::sha256_soft_only = soft;
+        bignum_detail::sha512_soft_only = soft;
         vectors();
     }
     print("hash vectors: ", checks, " checks, ", failures, " failed");

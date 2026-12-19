@@ -48,23 +48,23 @@ struct RsaPrivateKey {
 }
 
 // r = R^2 mod m: the key's cached copy when it has one for m, else computed.
-fn r2_of(r: u32[:], cached: const u32[:], m: const u32[:]) {
+fn bignum_detail::r2_of(r: u32[:], cached: const u32[:], m: const u32[:]) {
     if cached.len == m.len {
         for i in m.len { r[i] = cached[i]; }
     } else {
-        mont_r2(r, m);
+        bignum::mont_r2(r, m);
     }
 }
 
 
 // dst = the limbs of v >= 0, exactly w of them.
-fn set_limbs<A>(dst: A&, v, w: i64) {
+fn bignum_detail::set_limbs<A>(dst: A&, v, w: i64) {
     assert(v.mag.len <= w);
     dst.clear();
     for i in w { dst.push(if i < v.mag.len { v.mag[i] } else { 0 }); }
 }
 
-fn zero_limbs(n: i64) -> u32[>..] {
+fn bignum_detail::zero_limbs(n: i64) -> u32[>..] {
     var r: u32[>..] = [];
     r.resize(n, 0);
     return r;
@@ -72,10 +72,10 @@ fn zero_limbs(n: i64) -> u32[>..] {
 
 // The modulus size in bits, and in bytes (the size of every signature
 // and ciphertext).
-fn rsa_bits(key) -> i64 { mag_bit_len(key.n) }
+fn rsa_bits(key) -> i64 { bignum_detail::mag_bit_len(key.n) }
 fn rsa_size(key) -> i64 { (rsa_bits(key) + 7) / 8 }
 
-fn mag_bit_len(xs) -> i64 {
+fn bignum_detail::mag_bit_len(xs) -> i64 {
     if xs.len == 0 { return 0; }
     return 32 * xs.len - ::clz(xs[xs.len - 1] as u64) + 32;
 }
@@ -103,8 +103,8 @@ fn rsa_public_from(n, e) -> RsaPublicKey, bool {
         || cmp_i64(e, 1) <= 0 || bit_len(e) > 31 {
         return r, false;
     }
-    set_limbs(r.n, n, n.mag.len);
-    set_limbs(r.e, e, e.mag.len);
+    bignum_detail::set_limbs(r.n, n, n.mag.len);
+    bignum_detail::set_limbs(r.e, e, e.mag.len);
     r.r2.resize(r.n.len, 0);
     mont_r2(r.r2[..], r.n[..]);
     return r, true;
@@ -112,8 +112,8 @@ fn rsa_public_from(n, e) -> RsaPublicKey, bool {
 
 // A public key from big-endian modulus and exponent bytes (as DER / JWK hold them).
 fn rsa_public_from_bytes(n: const u8[:], e: const u8[:]) -> RsaPublicKey, bool {
-    let nl = be_limbs(n);
-    let el = be_limbs(e);
+    let nl = bignum_detail::be_limbs(n);
+    let el = bignum_detail::be_limbs(e);
     return rsa_public_from(big_of(nl), big_of(el));
 }
 
@@ -123,18 +123,18 @@ fn rsa_key_from(n, e, d, p, q) -> RsaPrivateKey, bool {
     if n.neg || e.neg || d.neg || p.neg || q.neg {
         return RsaPrivateKey { n: [], e: [], d: [], p: [], q: [], dp: [], dq: [], qinv: [] }, false;
     }
-    return rsa_key_from_limbs(n.mag, e.mag, d.mag, p.mag, q.mag);
+    return bignum_detail::rsa_key_from_limbs(n.mag, e.mag, d.mag, p.mag, q.mag);
 }
 
 // The same from big-endian bytes, as PKCS #1 holds them.
 fn rsa_key_from_bytes(n: const u8[:], e: const u8[:], d: const u8[:], p: const u8[:], q: const u8[:])
         -> RsaPrivateKey, bool {
-    let nl = be_limbs(n);
-    let el = be_limbs(e);
-    let dl = be_limbs(d);
-    let pl = be_limbs(p);
-    let ql = be_limbs(q);
-    return rsa_key_from_limbs(nl, el, dl, pl, ql);
+    let nl = bignum_detail::be_limbs(n);
+    let el = bignum_detail::be_limbs(e);
+    let dl = bignum_detail::be_limbs(d);
+    let pl = bignum_detail::be_limbs(p);
+    let ql = bignum_detail::be_limbs(q);
+    return bignum_detail::rsa_key_from_limbs(nl, el, dl, pl, ql);
 }
 
 // A private key from n, e and d alone, for keys that come without their
@@ -147,28 +147,28 @@ fn rsa_key_from_nd(n, e, d) -> RsaPrivateKey, bool {
     if n.neg || e.neg || d.neg {
         return RsaPrivateKey { n: [], e: [], d: [], p: [], q: [], dp: [], dq: [], qinv: [] }, false;
     }
-    return rsa_key_from_nd_limbs(n.mag, e.mag, d.mag);
+    return bignum_detail::rsa_key_from_nd_limbs(n.mag, e.mag, d.mag);
 }
 
 fn rsa_key_from_bytes_nd(n: const u8[:], e: const u8[:], d: const u8[:]) -> RsaPrivateKey, bool {
-    let nl = be_limbs(n);
-    let el = be_limbs(e);
-    let dl = be_limbs(d);
-    return rsa_key_from_nd_limbs(nl, el, dl);
+    let nl = bignum_detail::be_limbs(n);
+    let el = bignum_detail::be_limbs(e);
+    let dl = bignum_detail::be_limbs(d);
+    return bignum_detail::rsa_key_from_nd_limbs(nl, el, dl);
 }
 
 // Whether a key has its primes, and so a CRT (rsa_key_from_nd's have not):
 // PKCS #1 and OpenSSH need them to write the key.
 fn rsa_has_primes(key: const RsaPrivateKey&) -> bool { key.p.len > 0 }
 
-fn rsa_key_from_nd_limbs(n: const u32[:], e: const u32[:], d: const u32[:]) -> RsaPrivateKey, bool {
-    var k = RsaPrivateKey { n: [], e: [], d: [], p: [], q: [], dp: [], dq: [], qinv: [] };
-    let pub, ok = rsa_public_from(big_of(n), big_of(e));
+fn bignum_detail::rsa_key_from_nd_limbs(n: const u32[:], e: const u32[:], d: const u32[:]) -> bignum::RsaPrivateKey, bool {
+    var k = bignum::RsaPrivateKey { n: [], e: [], d: [], p: [], q: [], dp: [], dq: [], qinv: [] };
+    let pub, ok = bignum::rsa_public_from(bignum::big_of(n), bignum::big_of(e));
     if !ok { return k, false; }
     let nl = pub.n.len;
     var dn = zero_limbs(nl);
     put_limbs(dn, d);
-    let good = ct_zero_above(d, nl) & ct_lt(dn, pub.n);
+    let good = ct_zero_above(d, nl) & bignum::ct_lt(dn, pub.n);
     if good == 0 || ct_bit_len(dn) <= mag_bit_len(pub.n) / 2 { return k, false; }
     for v in pub.n { k.n.push(v); }
     for v in pub.e { k.e.push(v); }
@@ -185,54 +185,54 @@ fn rsa_key_from_nd_limbs(n: const u32[:], e: const u32[:], d: const u32[:]) -> R
 
 // Big-endian bytes as limbs, every byte read: leading zero bytes (a DER
 // INTEGER's sign byte) give zero top limbs.
-fn be_limbs(b: const u8[:]) -> u32[>..] {
+fn bignum_detail::be_limbs(b: const u8[:]) -> u32[>..] {
     var r = zero_limbs((b.len + 3) / 4);
-    limbs_from_be(r, b);
+    bignum::limbs_from_be(r, b);
     return r;
 }
 
 // The number of limbs below the zero top ones, every limb read. For the
 // widths of p and q: the result is public, as in Go (each is half the
 // key's size), but not the values that give it.
-fn limb_len(xs: const u32[:]) -> i64 {
+fn bignum_detail::limb_len(xs: const u32[:]) -> i64 {
     var k: u32 = 0;
-    for i in xs.len { k = ct_select_u32(ct_mask(ct_is_zero_u32(xs[i]) ^ 1), (i + 1) as! u32, k); }
+    for i in xs.len { k = bignum::ct_select_u32(bignum::ct_mask(bignum::ct_is_zero_u32(xs[i]) ^ 1), (i + 1) as! u32, k); }
     let r: i64 = k;
     return r;
 }
 
 // The bit length of xs, every limb read, without BigInt: the result is
 // branched on (as Go does for |p - q| and d), but not the limbs.
-fn ct_bit_len(xs: const u32[:]) -> i64 {
+fn bignum_detail::ct_bit_len(xs: const u32[:]) -> i64 {
     var bits: u32 = 0;
     for i in xs.len {
         let x = xs[i];
         let b = (32 * i + 64 - ::clz(x | 1)) as! u32;    // x | 1: the same length, and never 0
-        bits = ct_select_u32(ct_mask(ct_is_zero_u32(x) ^ 1), b, bits);
+        bits = bignum::ct_select_u32(bignum::ct_mask(bignum::ct_is_zero_u32(x) ^ 1), b, bits);
     }
     let r: i64 = bits;
     return r;
 }
 
 // 1 if every limb of xs from the from-th on is zero, else 0.
-fn ct_zero_above(xs: const u32[:], from: i64) -> u32 {
+fn bignum_detail::ct_zero_above(xs: const u32[:], from: i64) -> u32 {
     var acc: u32 = 0;
     for i in from..xs.len { acc = acc | xs[i]; }
-    return ct_is_zero_u32(acc);
+    return bignum::ct_is_zero_u32(acc);
 }
 
 // dst = xs, padded with zero limbs or cut to dst's width.
-fn put_limbs(dst: u32[:], xs: const u32[:]) {
+fn bignum_detail::put_limbs(dst: u32[:], xs: const u32[:]) {
     for i in dst.len { dst[i] = if i < xs.len { xs[i] } else { 0 }; }
 }
 
 // 1 if e x == 1 mod m, else 0.
-fn ct_inverse_check(e: const u32[:], x: const u32[:], m: const u32[:]) -> u32 {
+fn bignum_detail::ct_inverse_check(e: const u32[:], x: const u32[:], m: const u32[:]) -> u32 {
     var ex = zero_limbs(e.len + x.len);
-    ct_mul(ex, e, x);
+    bignum::ct_mul(ex, e, x);
     var r = zero_limbs(m.len);
-    ct_reduce(r, ex, m);
-    return ct_is_one(r);
+    bignum::ct_reduce(r, ex, m);
+    return bignum::ct_is_one(r);
 }
 
 // A private key from little-endian limbs, in constant time: dp = d mod
@@ -246,10 +246,10 @@ fn ct_inverse_check(e: const u32[:], x: const u32[:], m: const u32[:]) -> u32 {
 // factors n when p and q are close) and d > 2^(nbits/2) (Wiener and
 // Boneh-Durfee recover a small d). Last, one private operation is checked
 // against the public key.
-fn rsa_key_from_limbs(n: const u32[:], e: const u32[:], d: const u32[:], p: const u32[:], q: const u32[:])
-        -> RsaPrivateKey, bool {
-    var k = RsaPrivateKey { n: [], e: [], d: [], p: [], q: [], dp: [], dq: [], qinv: [] };
-    let pub, ok = rsa_public_from(big_of(n), big_of(e));
+fn bignum_detail::rsa_key_from_limbs(n: const u32[:], e: const u32[:], d: const u32[:], p: const u32[:], q: const u32[:])
+        -> bignum::RsaPrivateKey, bool {
+    var k = bignum::RsaPrivateKey { n: [], e: [], d: [], p: [], q: [], dp: [], dq: [], qinv: [] };
+    let pub, ok = bignum::rsa_public_from(bignum::big_of(n), bignum::big_of(e));
     let nl = pub.n.len;
     let pl = limb_len(p);
     let ql = limb_len(q);
@@ -258,15 +258,15 @@ fn rsa_key_from_limbs(n: const u32[:], e: const u32[:], d: const u32[:], p: cons
     }
     let pn = p[..pl];
     let qn = q[..ql];
-    var good = pn[0] & qn[0] & 1 & (ct_is_one(pn) ^ 1) & (ct_is_one(qn) ^ 1);
+    var good = pn[0] & qn[0] & 1 & (bignum::ct_is_one(pn) ^ 1) & (bignum::ct_is_one(qn) ^ 1);
     var pq = zero_limbs(pl + ql);
-    ct_mul(pq, pn, qn);
+    bignum::ct_mul(pq, pn, qn);
     var nw = zero_limbs(pl + ql);
     put_limbs(nw, pub.n);
-    good = good & ct_eq(pq, nw);
+    good = good & bignum::ct_eq(pq, nw);
     var dn = zero_limbs(nl);
     put_limbs(dn, d);
-    good = good & ct_zero_above(d, nl) & ct_lt(dn, pub.n);
+    good = good & ct_zero_above(d, nl) & bignum::ct_lt(dn, pub.n);
     if good == 0 { return k, false; }
 
     let nbits = mag_bit_len(pub.n);
@@ -277,10 +277,10 @@ fn rsa_key_from_limbs(n: const u32[:], e: const u32[:], d: const u32[:], p: cons
     put_limbs(qw, qn);
     var pmq = zero_limbs(w);
     var qmp = zero_limbs(w);
-    let borrow = ct_sub(pmq, pw, qw);
-    ct_sub(qmp, qw, pw);
+    let borrow = bignum::ct_sub(pmq, pw, qw);
+    bignum::ct_sub(qmp, qw, pw);
     var pqdiff = zero_limbs(w);
-    ct_select(pqdiff, ct_mask(borrow), qmp, pmq);
+    bignum::ct_select(pqdiff, bignum::ct_mask(borrow), qmp, pmq);
     if ct_bit_len(pqdiff) <= nbits / 2 - 100 || ct_bit_len(dn) <= nbits / 2 {
         return k, false;
     }
@@ -293,28 +293,28 @@ fn rsa_key_from_limbs(n: const u32[:], e: const u32[:], d: const u32[:], p: cons
     put_limbs(q1, qn);
     q1[0] = q1[0] & 0xfffffffe;
     var dp = zero_limbs(pl);
-    ct_reduce(dp, dn, p1);
+    bignum::ct_reduce(dp, dn, p1);
     var dq = zero_limbs(ql);
-    ct_reduce(dq, dn, q1);
+    bignum::ct_reduce(dq, dn, q1);
 
-    let p0i = mont_m0i(pn[0]);
+    let p0i = bignum::mont_m0i(pn[0]);
     var r2p = zero_limbs(pl);
-    mont_r2(r2p, pn);
+    bignum::mont_r2(r2p, pn);
     var qp = zero_limbs(pl);
-    ct_reduce(qp, qn, pn);
+    bignum::ct_reduce(qp, qn, pn);
     var p2 = zero_limbs(pl);
     var two = zero_limbs(pl);
     two[0] = 2;
-    ct_sub(p2, pn, two);                         // p >= 3: no borrow
+    bignum::ct_sub(p2, pn, two);                         // p >= 3: no borrow
     var qinv = zero_limbs(pl);
-    mont_modexp(qinv, qp, p2, pn, p0i, r2p);
+    bignum::mont_modexp(qinv, qp, p2, pn, p0i, r2p);
 
     var t = zero_limbs(pl + 2);
     var x = zero_limbs(pl);
     var y = zero_limbs(pl);
-    mont_mul(x, qinv, qp, pn, p0i, t);           // qinv q / R
-    mont_mul(y, x, r2p, pn, p0i, t);             // qinv q
-    good = ct_is_one(y) & ct_inverse_check(pub.e, dp, p1) & ct_inverse_check(pub.e, dq, q1);
+    bignum::mont_mul(x, qinv, qp, pn, p0i, t);           // qinv q / R
+    bignum::mont_mul(y, x, r2p, pn, p0i, t);             // qinv q
+    good = bignum::ct_is_one(y) & ct_inverse_check(pub.e, dp, p1) & ct_inverse_check(pub.e, dq, q1);
     if good == 0 { return k, false; }
 
     for v in pub.n { k.n.push(v); }
@@ -328,7 +328,7 @@ fn rsa_key_from_limbs(n: const u32[:], e: const u32[:], d: const u32[:], p: cons
     for v in pub.r2 { k.r2.push(v); }
     for v in r2p { k.r2p.push(v); }
     k.r2q.resize(ql, 0);
-    mont_r2(k.r2q[..], qn);
+    bignum::mont_r2(k.r2q[..], qn);
 
     // A pairwise consistency test: numbers that pass every check above
     // with a q (or p) that is not prime give a CRT that is wrong, which
@@ -342,7 +342,7 @@ fn rsa_key_from_limbs(n: const u32[:], e: const u32[:], d: const u32[:], p: cons
 }
 
 // The odd primes below 2000, for trial division.
-fn small_primes() -> u32[>..] {
+fn bignum_detail::small_primes() -> u32[>..] {
     var sieve: bool[2000] = [true; 2000];
     var out: u32[>..] = [];
     for i in 3..2000 {
@@ -357,21 +357,21 @@ fn small_primes() -> u32[>..] {
 
 // A uniform random integer in [0, 2^bits), and in [lo, hi) for lo < hi.
 // Variable time: for public values (DSA's domain parameters).
-fn random_bits_vartime(bits: i64) -> BigInt {
+fn bignum_detail::random_bits_vartime(bits: i64) -> bignum::BigInt {
     var b: u8[>..] = [];
     b.resize((bits + 7) / 8, 0);
     assert(::random_bytes(b));
     let extra = 8 * b.len - bits;
     if extra > 0 { b[0] = b[0] & (255 >> extra) as! u8; }
-    return from_bytes_be(b);
+    return bignum::from_bytes_be(b);
 }
 
-fn random_range_vartime(lo, hi) -> BigInt {
-    let span = sub(hi, lo);
-    let bits = bit_len(span);
+fn bignum_detail::random_range_vartime(lo, hi) -> bignum::BigInt {
+    let span = bignum::sub(hi, lo);
+    let bits = bignum::bit_len(span);
     loop {
         let r = random_bits_vartime(bits);
-        if lt(r, span) { return add(r, lo); }
+        if bignum::lt(r, span) { return bignum::add(r, lo); }
     }
 }
 
@@ -379,34 +379,34 @@ fn random_range_vartime(lo, hi) -> BigInt {
 // top limb), in constant time: random bits up to m's length, drawn again
 // until they fall in range. Only the rejected draws are branched on, and
 // they are thrown away.
-fn random_below(r: u32[:], m: const u32[:]) {
+fn bignum_detail::random_below(r: u32[:], m: const u32[:]) {
     assert(r.len == m.len && m[m.len - 1] != 0);
     let top = mag_bit_len(m) - 32 * (m.len - 1);  // m's length is public
     var b: u8[>..] = [];
     b.resize(4 * m.len, 0);
     loop {
         assert(::random_bytes(b));
-        limbs_from_be(r, b);
+        bignum::limbs_from_be(r, b);
         if top < 32 { r[m.len - 1] = r[m.len - 1] & ((1 << top) - 1) as! u32; }
-        if (ct_lt(r, m) & (ct_is_zero(r) ^ 1)) == 1 { return; }
+        if (bignum::ct_lt(r, m) & (bignum::ct_is_zero(r) ^ 1)) == 1 { return; }
     }
 }
 
 // Miller-Rabin with `rounds` random bases, for odd p > 3. Variable time
 // (s and d come from BigInt): for public candidates, as DSA's p and q.
-fn miller_rabin_vartime(p, rounds: i64) -> bool {
+fn bignum_detail::miller_rabin_vartime(p, rounds: i64) -> bool {
     // An odd p of 5 or more: below, p - 1 has no odd part to find (p = 1
     // loops) or no base in [2, p - 1) to draw.
-    assert(is_odd(p) && cmp_i64(p, 5) >= 0);
+    assert(bignum::is_odd(p) && bignum::cmp_i64(p, 5) >= 0);
     let n = p.mag.len;
     let m = p.mag;
-    let m0i = mont_m0i(m[0]);
+    let m0i = bignum::mont_m0i(m[0]);
     var r2 = zero_limbs(n);
-    mont_r2(r2, m);
-    let p1 = sub(p, one());
+    bignum::mont_r2(r2, m);
+    let p1 = bignum::sub(p, bignum::one());
     var s = 0;
-    while !test_bit(p1, s) { s++; }
-    let dexp = shr(p1, s);
+    while !bignum::test_bit(p1, s) { s++; }
+    let dexp = bignum::shr(p1, s);
     var minus1 = zero_limbs(n);
     for i in p1.mag.len { minus1[i] = p1.mag[i]; }
     var one_l = zero_limbs(n);
@@ -416,15 +416,15 @@ fn miller_rabin_vartime(p, rounds: i64) -> bool {
     var t = zero_limbs(n + 2);
     var tmp = zero_limbs(n);
     for round in rounds {
-        let base = random_range_vartime(big(2), p1);
+        let base = random_range_vartime(bignum::big(2), p1);
         for i in n { a[i] = if i < base.mag.len { base.mag[i] } else { 0 }; }
-        mont_modexp(x, a, dexp.mag, m, m0i, r2);
-        if ct_eq(x, one_l) == 1 || ct_eq(x, minus1) == 1 { continue; }
+        bignum::mont_modexp(x, a, dexp.mag, m, m0i, r2);
+        if bignum::ct_eq(x, one_l) == 1 || bignum::ct_eq(x, minus1) == 1 { continue; }
         var witness = true;
         for i in s - 1 {
-            mont_mul(tmp, x, x, m, m0i, t);              // x^2 / R
-            mont_mul(x, tmp, r2, m, m0i, t);             // x^2
-            if ct_eq(x, minus1) == 1 { witness = false; break; }
+            bignum::mont_mul(tmp, x, x, m, m0i, t);              // x^2 / R
+            bignum::mont_mul(x, tmp, r2, m, m0i, t);             // x^2
+            if bignum::ct_eq(x, minus1) == 1 { witness = false; break; }
         }
         if witness { return false; }
     }
@@ -435,26 +435,26 @@ fn miller_rabin_vartime(p, rounds: i64) -> bool {
 // constant time. Such a p has p - 1 = 2 d with d odd, so a base passes
 // when a^d is 1 or -1, and every round is one exponentiation of p's
 // length. Only a composite's failed round is branched on.
-fn rsa_miller_rabin(p: const u32[:], rounds: i64) -> bool {
+fn bignum_detail::rsa_miller_rabin(p: const u32[:], rounds: i64) -> bool {
     let n = p.len;
-    let m0i = mont_m0i(p[0]);
+    let m0i = bignum::mont_m0i(p[0]);
     var r2 = zero_limbs(n);
-    mont_r2(r2, p);
+    bignum::mont_r2(r2, p);
     var minus1 = zero_limbs(n);                  // p - 1: p is odd
     put_limbs(minus1, p);
     minus1[0] = minus1[0] & 0xfffffffe;
     var dexp = zero_limbs(n);                    // (p - 1) / 2
     put_limbs(dexp, minus1);
-    ct_shr1(dexp);
+    bignum::ct_shr1(dexp);
     var a = zero_limbs(n);
     var x = zero_limbs(n);
     for round in rounds {
         loop {                                   // a in [2, p - 2]
             random_below(a, minus1);
-            if ct_is_one(a) == 0 { break; }
+            if bignum::ct_is_one(a) == 0 { break; }
         }
-        mont_modexp(x, a, dexp, p, m0i, r2);
-        if (ct_is_one(x) | ct_eq(x, minus1)) == 0 { return false; }
+        bignum::mont_modexp(x, a, dexp, p, m0i, r2);
+        if (bignum::ct_is_one(x) | bignum::ct_eq(x, minus1)) == 0 { return false; }
     }
     return true;
 }
@@ -464,7 +464,7 @@ fn rsa_miller_rabin(p: const u32[:], rounds: i64) -> bool {
 // constant time: trial division without dividing, a gcd test with e by
 // ct_mod_inv, then rsa_miller_rabin. Only a failed candidate is branched
 // on, and it is thrown away.
-fn rsa_random_prime(limbs: i64, e: const u32[:], primes: const u32[:]) -> u32[>..] {
+fn bignum_detail::rsa_random_prime(limbs: i64, e: const u32[:], primes: const u32[:]) -> u32[>..] {
     let bits = 32 * limbs;
     let rounds = if bits >= 1024 { 5 } else if bits >= 512 { 8 } else { 40 };
     var b: u8[>..] = [];
@@ -475,18 +475,18 @@ fn rsa_random_prime(limbs: i64, e: const u32[:], primes: const u32[:]) -> u32[>.
     var inv = zero_limbs(1);
     loop {
         assert(::random_bytes(b));
-        limbs_from_be(p, b);
+        bignum::limbs_from_be(p, b);
         p[limbs - 1] = p[limbs - 1] | 0xc0000000;
         p[0] = p[0] | 3;
         var sieved = true;
         for sp in primes {
-            if ct_mod_small(p, sp) == 0 { sieved = false; break; }
+            if bignum::ct_mod_small(p, sp) == 0 { sieved = false; break; }
         }
         if !sieved { continue; }
         put_limbs(p1, p);
         p1[0] = p1[0] & 0xfffffffe;
-        ct_reduce(t, p1, e);
-        if ct_mod_inv(inv, t, e) == 0 { continue; }   // gcd(p - 1, e) != 1
+        bignum::ct_reduce(t, p1, e);
+        if bignum::ct_mod_inv(inv, t, e) == 0 { continue; }   // gcd(p - 1, e) != 1
         if rsa_miller_rabin(p, rounds) { return p; }
     }
 }
@@ -496,13 +496,13 @@ fn rsa_random_prime(limbs: i64, e: const u32[:], primes: const u32[:]) -> u32[>.
 // e, and its exact quotient by e is d. This is the RSA paper's d, as Go's
 // crypto/rsa had it before its FIPS module; FIPS 186-5 asks for 1/e mod
 // lcm(p - 1, q - 1), a gcd of two secret even numbers away.
-fn rsa_private_exponent(d: u32[:], phi: const u32[:], e: u32) {
+fn bignum_detail::rsa_private_exponent(d: u32[:], phi: const u32[:], e: u32) {
     var em = zero_limbs(1);
     em[0] = e;
     var t = zero_limbs(1);
-    ct_reduce(t, phi, em);
+    bignum::ct_reduce(t, phi, em);
     var ti = zero_limbs(1);
-    let ok = ct_mod_inv(ti, t, em);
+    let ok = bignum::ct_mod_inv(ti, t, em);
     assert(ok == 1);                             // p - 1 and q - 1 are prime to e
     let k: u64 = e - ti[0];                      // -1/phi mod e, in [1, e - 1]
     var x = zero_limbs(phi.len + 1);
@@ -515,7 +515,7 @@ fn rsa_private_exponent(d: u32[:], phi: const u32[:], e: u32) {
     }
     x[phi.len] = carry as! u32;
     var qd = zero_limbs(phi.len + 1);
-    ct_div_exact(qd, x, e);
+    bignum::ct_div_exact(qd, x, e);
     for i in d.len { d[i] = qd[i]; }             // d < phi: the top limb is 0
 }
 
@@ -527,27 +527,27 @@ fn rsa_generate(bits: i64, e: u64 = 65537) -> RsaPrivateKey {
     assert(bits % 64 == 0 && bits >= 1024 && bits <= 8192);
     assert(e >= 3 && e % 2 == 1 && e < 2147483648);         // as rsa_public_from takes
     let half = bits / 64;
-    var el = zero_limbs(1);
+    var el = bignum_detail::zero_limbs(1);
     el[0] = e as! u32;
-    let primes = small_primes();
-    var n = zero_limbs(2 * half);
-    var phi = zero_limbs(2 * half);
-    var d = zero_limbs(2 * half);
-    var p1 = zero_limbs(half);
-    var q1 = zero_limbs(half);
+    let primes = bignum_detail::small_primes();
+    var n = bignum_detail::zero_limbs(2 * half);
+    var phi = bignum_detail::zero_limbs(2 * half);
+    var d = bignum_detail::zero_limbs(2 * half);
+    var p1 = bignum_detail::zero_limbs(half);
+    var q1 = bignum_detail::zero_limbs(half);
     loop {
-        var p = rsa_random_prime(half, el, primes);
-        var q = rsa_random_prime(half, el, primes);
+        var p = bignum_detail::rsa_random_prime(half, el, primes);
+        var q = bignum_detail::rsa_random_prime(half, el, primes);
         if ct_eq(p, q) == 1 { continue; }
         ct_cswap(ct_mask(ct_lt(p, q)), p, q);    // p > q, the usual order: qinv = 1/q mod p
         ct_mul(n, p, q);
-        put_limbs(p1, p);
+        bignum_detail::put_limbs(p1, p);
         p1[0] = p1[0] & 0xfffffffe;
-        put_limbs(q1, q);
+        bignum_detail::put_limbs(q1, q);
         q1[0] = q1[0] & 0xfffffffe;
         ct_mul(phi, p1, q1);
-        rsa_private_exponent(d, phi, el[0]);
-        let k, ok = rsa_key_from_limbs(n, el, d, p, q);
+        bignum_detail::rsa_private_exponent(d, phi, el[0]);
+        let k, ok = bignum_detail::rsa_key_from_limbs(n, el, d, p, q);
         if ok { return k; }
     }
 }
@@ -557,30 +557,30 @@ fn rsa_generate(bits: i64, e: u64 = 65537) -> RsaPrivateKey {
 // r s is uniform too and independent of r and of the key, so its timing
 // tells nothing of either (BoringSSL's bn_mod_inverse_blinded); then 1/r
 // = s / (r s). An s with no inverse fails as an r without one would.
-fn rsa_blind_inverse(rinv: u32[:], r: const u32[:], n: const u32[:], n0i: u32, r2n: const u32[:]) -> bool {
+fn bignum_detail::rsa_blind_inverse(rinv: u32[:], r: const u32[:], n: const u32[:], n0i: u32, r2n: const u32[:]) -> bool {
     let nl = n.len;
     var s = zero_limbs(nl);
     random_below(s, n);
     var t = zero_limbs(nl + 2);
     var a = zero_limbs(nl);
     var rs = zero_limbs(nl);
-    mont_mul(a, r, s, n, n0i, t);                        // r s / R
-    mont_mul(rs, a, r2n, n, n0i, t);                     // r s
-    let inv, ok = modinv(big_of(rs[..]), big_of(n));
+    bignum::mont_mul(a, r, s, n, n0i, t);                        // r s / R
+    bignum::mont_mul(rs, a, r2n, n, n0i, t);                     // r s
+    let inv, ok = bignum::modinv(bignum::big_of(rs[..]), bignum::big_of(n));
     if !ok { return false; }
     var il = zero_limbs(nl);
     for i in inv.mag.len { il[i] = inv.mag[i]; }
-    mont_mul(a, s, il, n, n0i, t);                       // s / (r s R)
-    mont_mul(rinv, a, r2n, n, n0i, t);                   // 1 / r
+    bignum::mont_mul(a, s, il, n, n0i, t);                       // s / (r s R)
+    bignum::mont_mul(rinv, a, r2n, n, n0i, t);                   // 1 / r
     return true;
 }
 
 // out = c^d mod n for c < n, both at n's width, in constant time, and 1
 // if out^e == c, else 0 (a fault: out is then not to be released).
-fn rsa_private_checked(key, out: u32[:], c: const u32[:]) -> u32 {
+fn bignum_detail::rsa_private_checked(key, out: u32[:], c: const u32[:]) -> u32 {
     let nl = key.n.len;
     let n = key.n[..];
-    let n0i = mont_m0i(n[0]);
+    let n0i = bignum::mont_m0i(n[0]);
     var r2n = zero_limbs(nl);
     r2_of(r2n, key.r2[..], n);
     var tn = zero_limbs(nl + 2);
@@ -598,35 +598,35 @@ fn rsa_private_checked(key, out: u32[:], c: const u32[:]) -> u32 {
     mont_modexp_public(re, rl, key.e[..], n, n0i, r2n);
     var tmp = zero_limbs(nl);
     var cb = zero_limbs(nl);
-    mont_mul(tmp, c, re, n, n0i, tn);
-    mont_mul(cb, tmp, r2n, n, n0i, tn);
+    bignum::mont_mul(tmp, c, re, n, n0i, tn);
+    bignum::mont_mul(cb, tmp, r2n, n, n0i, tn);
 
     var mb = zero_limbs(nl);
     if key.p.len == 0 {
         // A key without its primes (rsa_key_from_nd): cb^d mod n, about
         // four times the work of the CRT.
-        mont_modexp(mb, cb, key.d[..], n, n0i, r2n);
+        bignum::mont_modexp(mb, cb, key.d[..], n, n0i, r2n);
     } else {
         rsa_crt(key, mb, cb);
     }
 
     // Unblind, then check m^e == c before letting m out.
-    mont_mul(tmp, mb, rinvl, n, n0i, tn);
-    mont_mul(out, tmp, r2n, n, n0i, tn);
+    bignum::mont_mul(tmp, mb, rinvl, n, n0i, tn);
+    bignum::mont_mul(out, tmp, r2n, n, n0i, tn);
     var check = zero_limbs(nl);
     mont_modexp_public(check, out, key.e[..], n, n0i, r2n);
-    return ct_eq(check, c);
+    return bignum::ct_eq(check, c);
 }
 
 // mb = cb^d mod n through the primes (Garner's CRT), cb < n at n's width.
-fn rsa_crt(key, mb: u32[:], cb: const u32[:]) {
+fn bignum_detail::rsa_crt(key, mb: u32[:], cb: const u32[:]) {
     let nl = key.n.len;
     let pl = key.p.len;
     let ql = key.q.len;
     let p = key.p[..];
     let q = key.q[..];
-    let p0i = mont_m0i(p[0]);
-    let q0i = mont_m0i(q[0]);
+    let p0i = bignum::mont_m0i(p[0]);
+    let q0i = bignum::mont_m0i(q[0]);
     var r2p = zero_limbs(pl);
     var r2q = zero_limbs(ql);
     r2_of(r2p, key.r2p[..], p);
@@ -637,23 +637,23 @@ fn rsa_crt(key, mb: u32[:], cb: const u32[:]) {
     var cp = zero_limbs(pl);
     var m1 = zero_limbs(pl);
     mont_reduce(cp, cb, p, p0i, r2p);
-    mont_modexp(m1, cp, key.dp[..], p, p0i, r2p);
+    bignum::mont_modexp(m1, cp, key.dp[..], p, p0i, r2p);
     var cq = zero_limbs(ql);
     var m2 = zero_limbs(ql);
     mont_reduce(cq, cb, q, q0i, r2q);
-    mont_modexp(m2, cq, key.dq[..], q, q0i, r2q);
+    bignum::mont_modexp(m2, cq, key.dq[..], q, q0i, r2q);
 
     // Garner: h = qinv (m1 - m2) mod p, m = m2 + h q.
     var m2p = zero_limbs(pl);
     mont_reduce(m2p, m2, p, p0i, r2p);
     var diff = zero_limbs(pl);
-    ct_mod_sub(diff, m1, m2p, p);
+    bignum::ct_mod_sub(diff, m1, m2p, p);
     var tp1 = zero_limbs(pl);
     var h = zero_limbs(pl);
-    mont_mul(tp1, key.qinv[..], diff, p, p0i, tp);
-    mont_mul(h, tp1, r2p, p, p0i, tp);
+    bignum::mont_mul(tp1, key.qinv[..], diff, p, p0i, tp);
+    bignum::mont_mul(h, tp1, r2p, p, p0i, tp);
     var prod = zero_limbs(pl + ql);
-    ct_mul(prod, h, q);
+    bignum::ct_mul(prod, h, q);
     var carry: u64 = 0;
     for i in pl + ql {
         let x: u64 = prod[i];
@@ -679,14 +679,14 @@ fn rsa_public_op_ct(key, x: const u8[:]) -> u8[>..], bool {
     var out: u8[>..] = [];
     let nl = key.n.len;
     if x.len != rsa_size(key) { return out, false; }
-    var c = zero_limbs(nl);
+    var c = bignum_detail::zero_limbs(nl);
     limbs_from_be(c, x);
     let n = key.n[..];
     if ct_lt(c, n) == 0 { return out, false; }
-    var r2n = zero_limbs(nl);
-    r2_of(r2n, key.r2[..], n);
-    var m = zero_limbs(nl);
-    mont_modexp_public(m, c, key.e[..], n, mont_m0i(n[0]), r2n);
+    var r2n = bignum_detail::zero_limbs(nl);
+    bignum_detail::r2_of(r2n, key.r2[..], n);
+    var m = bignum_detail::zero_limbs(nl);
+    bignum_detail::mont_modexp_public(m, c, key.e[..], n, mont_m0i(n[0]), r2n);
     out.resize(x.len, 0);
     be_from_limbs(out, m);
     return out, true;
@@ -712,11 +712,11 @@ fn rsa_private_raw(key: const RsaPrivateKey&, x: const u8[:]) -> u8[>..], bool, 
     var out: u8[>..] = [];
     let nl = key.n.len;
     if x.len != rsa_size(key) { return out, false, 0; }
-    var c = zero_limbs(nl);
+    var c = bignum_detail::zero_limbs(nl);
     limbs_from_be(c, x);
     if ct_lt(c, key.n[..]) == 0 { return out, false, 0; }
-    var m = zero_limbs(nl);
-    let good = rsa_private_checked(key, m, c);
+    var m = bignum_detail::zero_limbs(nl);
+    let good = bignum_detail::rsa_private_checked(key, m, c);
     out.resize(x.len, 0);
     be_from_limbs(out, m);
     return out, true, good;
@@ -762,9 +762,9 @@ fn digest_info(bits: i64) -> u8[>..] {
     return di;
 }
 
-fn pkcs1_encode(em: u8[:], bits: i64, digest: const u8[:]) {
-    let di = digest_info(bits);
-    assert(digest.len == hash_len(bits));
+fn bignum_detail::pkcs1_encode(em: u8[:], bits: i64, digest: const u8[:]) {
+    let di = bignum::digest_info(bits);
+    assert(digest.len == bignum::hash_len(bits));
     let tlen = di.len + digest.len;
     assert(em.len >= tlen + 11);
     em[0] = 0;
@@ -792,7 +792,7 @@ fn rsa_sign_pkcs1_digest(key: const RsaPrivateKey&, digest: const u8[:], hash: i
     if !has_digest_info(hash) || digest.len != hash_len(hash) ||
        rsa_size(key) < digest_info(hash).len + hash_len(hash) + 11 { return em, false; }
     em.resize(rsa_size(key), 0);
-    pkcs1_encode(em, hash, digest);
+    bignum_detail::pkcs1_encode(em, hash, digest);
     let sig, ok = rsa_private_op(key, em);
     return sig, ok;
 }
@@ -809,7 +809,7 @@ fn rsa_verify_pkcs1_digest(key, digest: const u8[:], sig: const u8[:], hash: i64
     if !ok || m.len < hash_len(hash) + 30 { return false; }
     var em: u8[>..] = [];
     em.resize(m.len, 0);
-    pkcs1_encode(em, hash, digest);
+    bignum_detail::pkcs1_encode(em, hash, digest);
     return ct_eq_bytes(em, m) == 1;
 }
 
@@ -817,13 +817,13 @@ fn rsa_verify_pkcs1_digest(key, digest: const u8[:], sig: const u8[:], hash: i64
 // the hash unless salt_len says otherwise; TLS 1.3 requires that length.
 
 // H = Hash(0^8 || mhash || salt)
-fn pss_hash(bits: i64, mhash: const u8[:], salt: const u8[:]) -> u8[>..] {
+fn bignum_detail::pss_hash(bits: i64, mhash: const u8[:], salt: const u8[:]) -> u8[>..] {
     let z: u8[8] = [0; 8];
     var m: u8[>..] = [];
     m.append(z);
     m.append(mhash);
     m.append(salt);
-    return hash_bits(bits, m);
+    return bignum::hash_bits(bits, m);
 }
 
 // The signature and true, or empty and false: for a key too small for the
@@ -844,7 +844,7 @@ fn rsa_sign_pss_digest_with_salt(key: const RsaPrivateKey&, digest: const u8[:],
     let emlen = (embits + 7) / 8;
     var em: u8[>..] = [];
     if digest.len != hl || emlen < hl + salt.len + 2 { return em, false; }
-    let h = pss_hash(hash, digest, salt);
+    let h = bignum_detail::pss_hash(hash, digest, salt);
     // em holds EM right-aligned: one leading zero byte when emlen < k.
     em.resize(k, 0);
     let off = k - emlen;
@@ -905,7 +905,7 @@ fn rsa_verify_pss_digest(key, digest: const u8[:], sig: const u8[:], salt_len: i
     let ps = dblen - slen - 1;
     for i in ps { if db[i] != 0 { return false; } }
     if db[ps] != 1 { return false; }
-    let h2 = pss_hash(hash, digest, db[ps + 1..]);
+    let h2 = bignum_detail::pss_hash(hash, digest, db[ps + 1..]);
     return ct_eq_bytes(h2, h) == 1;
 }
 
@@ -1011,18 +1011,18 @@ fn rsa_encrypt_pkcs1(key, msg: const u8[:]) -> u8[>..] {
 
 // Decodes 00 02 PS 00 M in constant time: 1 when well formed (PS at least
 // 8 bytes, all nonzero), and where M starts.
-fn pkcs1_decode(em: const u8[:]) -> u32, i64 {
-    let first = ct_is_zero_u32(em[0]);
-    let second = ct_eq_u32(em[1], 2);
+fn bignum_detail::pkcs1_decode(em: const u8[:]) -> u32, i64 {
+    let first = bignum::ct_is_zero_u32(em[0]);
+    let second = bignum::ct_eq_u32(em[1], 2);
     var looking: u32 = 1;
     var index: u32 = 0;
     for i in 2..em.len {
-        let is0 = ct_is_zero_u32(em[i]);
-        index = ct_select_u32(ct_mask(looking & is0), i as! u32, index);
+        let is0 = bignum::ct_is_zero_u32(em[i]);
+        index = bignum::ct_select_u32(bignum::ct_mask(looking & is0), i as! u32, index);
         looking = looking & (is0 ^ 1);
     }
-    let valid = first & second & (looking ^ 1) & (ct_lt_u32(index, 10) ^ 1);
-    let start: i64 = ct_select_u32(ct_mask(valid), index + 1, 0);
+    let valid = first & second & (looking ^ 1) & (bignum::ct_lt_u32(index, 10) ^ 1);
+    let start: i64 = bignum::ct_select_u32(bignum::ct_mask(valid), index + 1, 0);
     return valid, start;
 }
 
@@ -1035,7 +1035,7 @@ fn rsa_decrypt_pkcs1(key: const RsaPrivateKey&, ct: const u8[:]) -> u8[>..], boo
     if rsa_size(key) < 11 { return out, false; }
     let em, ok, checked = rsa_private_raw(key, ct);
     if !ok { return out, false; }
-    let valid, start = pkcs1_decode(em);
+    let valid, start = bignum_detail::pkcs1_decode(em);
     if (valid & checked) == 0 { return out, false; }
     out.append(em[start..]);
     return out, true;
@@ -1053,7 +1053,7 @@ fn rsa_decrypt_pkcs1_session_key(key: const RsaPrivateKey&, ct: const u8[:], key
     if key_out.len > k - 11 { return false; }
     let em, ok, checked = rsa_private_raw(key, ct);
     if !ok { return false; }
-    let valid, start = pkcs1_decode(em);
+    let valid, start = bignum_detail::pkcs1_decode(em);
     let use = checked & valid & ct_eq_u32(start as! u32, (k - key_out.len) as! u32);
     let mask = ct_mask(use);
     for i in key_out.len {

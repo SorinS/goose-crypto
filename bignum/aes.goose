@@ -24,7 +24,7 @@ import bignum.ct;
 // n is all ones for S itself, or 0 for S ^ 0x63, its four NOTs left out
 // (the rounds fold them into the round keys). The x and s names run from
 // the high bit down, as in the paper.
-inline fn aes_sbox_n<T>(q: T[:], n: T) {
+inline fn bignum_detail::aes_sbox_n<T>(q: T[:], n: T) {
     let x0 = q[7]; let x1 = q[6]; let x2 = q[5]; let x3 = q[4];
     let x4 = q[3]; let x5 = q[2]; let x6 = q[1]; let x7 = q[0];
 
@@ -155,10 +155,10 @@ inline fn aes_sbox_n<T>(q: T[:], n: T) {
     q[3] = s4; q[2] = s5; q[1] = s6; q[0] = s7;
 }
 
-fn aes_sbox(q: u32[:]) { aes_sbox_n(q, 0xffffffff); }
+fn bignum_detail::aes_sbox(q: u32[:]) { aes_sbox_n(q, 0xffffffff); }
 
 // The inverse affine map with 0x63 folded in: B(x ^ 0x63) on the planes.
-fn aes_inv_affine(q: u32[:]) {
+fn bignum_detail::aes_inv_affine(q: u32[:]) {
     let q0 = ~q[0]; let q1 = ~q[1]; let q2 = q[2]; let q3 = q[3];
     let q4 = q[4]; let q5 = ~q[5]; let q6 = ~q[6]; let q7 = q[7];
     q[7] = q1 ^ q4 ^ q6;
@@ -173,7 +173,7 @@ fn aes_inv_affine(q: u32[:]) {
 
 // S(x) = A(I(x)) ^ 0x63 with A linear and I an involution, so the inverse
 // S-box is B(S(B(x ^ 0x63)) ^ 0x63) for B the inverse of A.
-fn aes_inv_sbox(q: u32[:]) {
+fn bignum_detail::aes_inv_sbox(q: u32[:]) {
     aes_inv_affine(q);
     aes_sbox(q);
     aes_inv_affine(q);
@@ -181,14 +181,14 @@ fn aes_inv_sbox(q: u32[:]) {
 
 // Swaps bit groups between word pairs so that word j collects bit j of
 // every byte; its own inverse.
-fn aes_swapn(q: u32[:], i: i64, j: i64, cl: u32, ch: u32, s: u32) {
+fn bignum_detail::aes_swapn(q: u32[:], i: i64, j: i64, cl: u32, ch: u32, s: u32) {
     let a = q[i];
     let b = q[j];
     q[i] = (a & cl) | ((b & cl) << s);
     q[j] = ((a & ch) >> s) | (b & ch);
 }
 
-fn aes_ortho(q: u32[:]) {
+fn bignum_detail::aes_ortho(q: u32[:]) {
     aes_swapn(q, 0, 1, 0x55555555, 0xaaaaaaaa, 1);
     aes_swapn(q, 2, 3, 0x55555555, 0xaaaaaaaa, 1);
     aes_swapn(q, 4, 5, 0x55555555, 0xaaaaaaaa, 1);
@@ -203,23 +203,23 @@ fn aes_ortho(q: u32[:]) {
     aes_swapn(q, 3, 7, 0x0f0f0f0f, 0xf0f0f0f0, 4);
 }
 
-fn le32(p: const u8[:]) -> u32 {
+fn bignum_detail::le32(p: const u8[:]) -> u32 {
     p[0] | (p[1] as u32) << 8 | (p[2] as u32) << 16 | (p[3] as u32) << 24
 }
 
-fn put_le32(p: u8[:], x: u32) {
+fn bignum_detail::put_le32(p: u8[:], x: u32) {
     p[0] = x as! u8; p[1] = (x >> 8) as! u8; p[2] = (x >> 16) as! u8; p[3] = (x >> 24) as! u8;
 }
 
 // The 8 bytes of p from i, little-endian, and back: one load or store each
 // once the C compiler sees the 8 bytes checked together.
-inline fn aes_ld64(p: const u8[:], i: i64) -> u64 {
+inline fn bignum_detail::aes_ld64(p: const u8[:], i: i64) -> u64 {
     let c = p[i..i + 8];
     c[0] | (c[1] as u64) << 8 | (c[2] as u64) << 16 | (c[3] as u64) << 24 |
         (c[4] as u64) << 32 | (c[5] as u64) << 40 | (c[6] as u64) << 48 | (c[7] as u64) << 56
 }
 
-inline fn aes_st64(p: u8[:], i: i64, x: u64) {
+inline fn bignum_detail::aes_st64(p: u8[:], i: i64, x: u64) {
     let c = p[i..i + 8];
     c[0] = x as! u8; c[1] = (x >> 8) as! u8; c[2] = (x >> 16) as! u8; c[3] = (x >> 24) as! u8;
     c[4] = (x >> 32) as! u8; c[5] = (x >> 40) as! u8; c[6] = (x >> 48) as! u8; c[7] = (x >> 56) as! u8;
@@ -237,13 +237,13 @@ inline fn aes_st64(p: u8[:], i: i64, x: u64) {
 // low bit of the column) must go to plane p, bit 16 r + 4 c + b. Six
 // exchanges of an index bit of the word with one of the bit do that, each
 // on four pairs of words: delta swaps, after Knuth.
-inline fn aes_swap64(q: u64[8]&, i: i64, j: i64, s: i64, m: u64) {
+inline fn bignum_detail::aes_swap64(q: u64[8]&, i: i64, j: i64, s: i64, m: u64) {
     let t = ((q[i] >> s) ^ q[j]) & m;
     q[j] ^= t;
     q[i] ^= t << s;
 }
 
-inline fn aes_swap64x4(q: u64[8]&, d: i64, s: i64, m: u64) {
+inline fn bignum_detail::aes_swap64x4(q: u64[8]&, d: i64, s: i64, m: u64) {
     // The four pairs of words that differ in word-index bit d.
     if d == 1 {
         aes_swap64(q, 0, 1, s, m); aes_swap64(q, 2, 3, s, m);
@@ -262,7 +262,7 @@ inline fn aes_swap64x4(q: u64[8]&, d: i64, s: i64, m: u64) {
 // r0, c1, c0, b1, b0). b0 and b1 trade places with p0 and p1; c1 then
 // trades with r0, r1, c0 and p2 in turn, which runs the cycle through the
 // other five.
-inline fn aes_bitslice(q: u64[8]&) {
+inline fn bignum_detail::aes_bitslice(q: u64[8]&) {
     aes_swap64x4(q, 1, 1, 0x5555555555555555);
     aes_swap64x4(q, 2, 2, 0x3333333333333333);
     aes_swap64x4(q, 4, 8, 0x00ff00ff00ff00ff);
@@ -272,7 +272,7 @@ inline fn aes_bitslice(q: u64[8]&) {
 }
 
 // The same exchanges in the opposite order.
-inline fn aes_unbitslice(q: u64[8]&) {
+inline fn bignum_detail::aes_unbitslice(q: u64[8]&) {
     aes_swap64x4(q, 4, 4, 0x0f0f0f0f0f0f0f0f);
     aes_swap64x4(q, 4, 32, 0x00000000ffffffff);
     aes_swap64x4(q, 4, 16, 0x0000ffff0000ffff);
@@ -282,7 +282,7 @@ inline fn aes_unbitslice(q: u64[8]&) {
 }
 
 // ShiftRows applied k times to a plane: row r turns by k r columns.
-fn aes_shift_rows64(x: u64, k: i64) -> u64 {
+fn bignum_detail::aes_shift_rows64(x: u64, k: i64) -> u64 {
     var out = x & 0xffff;
     for r in 1..4 {
         let f = (x >> (16 * r)) & 0xffff;
@@ -293,7 +293,7 @@ fn aes_shift_rows64(x: u64, k: i64) -> u64 {
 }
 
 // ShiftRows twice, on every plane: rows 1 and 3 swap their halves.
-inline fn aes_shift_rows2(q: u64[8]&) {
+inline fn bignum_detail::aes_shift_rows2(q: u64[8]&) {
     for i in 8 {
         let x = q[i];
         q[i] = (x & 0x0000ffff0000ffff) | ((x & 0xff000000ff000000) >> 8)
@@ -304,7 +304,7 @@ inline fn aes_shift_rows2(q: u64[8]&) {
 // Row r, column c of the result holds row r + rows, column c + cols of x
 // (both modulo 4): a rotation of the plane, and a second one for the
 // columns that wrap around their row.
-inline fn aes_rot64(x: u64, rows: i64, cols: i64) -> u64 {
+inline fn bignum_detail::aes_rot64(x: u64, rows: i64, cols: i64) -> u64 {
     if cols == 0 { return rotr(x, 16 * rows); }
     let lo: u64 = if cols == 1 { 0x0fff0fff0fff0fff } else if cols == 2 { 0x00ff00ff00ff00ff }
                   else { 0x000f000f000f000f };
@@ -317,7 +317,7 @@ inline fn aes_rot64(x: u64, rows: i64, cols: i64) -> u64 {
 // rows also turning the columns by i mod 4 (k here). Round i's key is
 // stored shifted to match, and the last round shifts by what is left, R
 // mod 4 of ShiftRows.
-inline fn aes_mix64(q: u64[8]&, k: i64) {
+inline fn bignum_detail::aes_mix64(q: u64[8]&, k: i64) {
     let k2 = (2 * k) % 4;
     let a0 = q[0]; let a1 = q[1]; let a2 = q[2]; let a3 = q[3];
     let a4 = q[4]; let a5 = q[5]; let a6 = q[6]; let a7 = q[7];
@@ -337,7 +337,7 @@ inline fn aes_mix64(q: u64[8]&, k: i64) {
     q[7] = b7 ^ c6 ^ aes_rot64(c7, 2, k2);
 }
 
-inline fn aes_inv_mix64(q: u64[8]&, k: i64) {
+inline fn bignum_detail::aes_inv_mix64(q: u64[8]&, k: i64) {
     let k2 = (2 * k) % 4;
     let q0 = q[0]; let q1 = q[1]; let q2 = q[2]; let q3 = q[3];
     let q4 = q[4]; let q5 = q[5]; let q6 = q[6]; let q7 = q[7];
@@ -360,7 +360,7 @@ inline fn aes_inv_mix64(q: u64[8]&, k: i64) {
 }
 
 // A^-1, the inverse of the S-box's linear map, without its constant.
-inline fn aes_inv_linear64(q: u64[8]&) {
+inline fn bignum_detail::aes_inv_linear64(q: u64[8]&) {
     let q0 = q[0]; let q1 = q[1]; let q2 = q[2]; let q3 = q[3];
     let q4 = q[4]; let q5 = q[5]; let q6 = q[6]; let q7 = q[7];
     q[7] = q1 ^ q4 ^ q6;
@@ -375,13 +375,13 @@ inline fn aes_inv_linear64(q: u64[8]&) {
 
 // The S-box without its NOTs computes A(I(x)); the inverse S-box of y ^
 // 0x63 is then A^-1(that(A^-1(y))), and the 0x63 is in the round keys.
-inline fn aes_inv_sbox64(q: u64[8]&) {
+inline fn bignum_detail::aes_inv_sbox64(q: u64[8]&) {
     aes_inv_linear64(q);
     aes_sbox_n(q, 0);
     aes_inv_linear64(q);
 }
 
-inline fn aes_ark64(q: u64[8]&, sk: const u64[:], u: i64) {
+inline fn bignum_detail::aes_ark64(q: u64[8]&, sk: const u64[:], u: i64) {
     let o = 8 * u;
     let rk = sk[o..o + 8];
     q[0] ^= rk[0]; q[1] ^= rk[1]; q[2] ^= rk[2]; q[3] ^= rk[3];
@@ -409,23 +409,23 @@ fn aes_zeroize(k: Aes&) {
 
 // Set to make aes_init (and gcm_init) take the bitsliced code whatever the
 // CPU has: for tests and comparisons.
-var aes_soft_only = false;
+var bignum_detail::aes_soft_only = false;
 
 // Whether a new key takes the CPU's AES instructions.
-fn aes_use_hw() -> bool { cpu::hardware_aes() && !aes_soft_only }
+fn bignum_detail::aes_use_hw() -> bool { cpu::hardware_aes() && !aes_soft_only }
 
-let AES_RCON: u32[10] = [0x01, 0x02, 0x04, 0x08, 0x10, 0x20, 0x40, 0x80, 0x1b, 0x36];
+let bignum_detail::AES_RCON: u32[10] = [0x01, 0x02, 0x04, 0x08, 0x10, 0x20, 0x40, 0x80, 0x1b, 0x36];
 
 // The S-box on each byte of a word, for the key schedule: the bitsliced
 // one, or the CPU's last round on the word in all four columns, where
 // ShiftRows then moves nothing.
-fn aes_sub_word_by(x: u32, hw: bool) -> u32 {
+fn bignum_detail::aes_sub_word_by(x: u32, hw: bool) -> u32 {
     if !hw { return aes_sub_word(x); }
     let v: u64 = x | (x as u64) << 32;
     return (cpu::aes_enc_last([v, v], [0, 0])[0] & 0xffffffff) as! u32;
 }
 
-fn aes_sub_word(x: u32) -> u32 {
+fn bignum_detail::aes_sub_word(x: u32) -> u32 {
     var q: u32[8] = [x; 8];
     aes_ortho(q);
     aes_sbox(q);
@@ -436,7 +436,7 @@ fn aes_sub_word(x: u32) -> u32 {
 // The key schedule for a 16-, 24- or 32-byte key, for the CPU's AES
 // instructions where it has them. The branches depend on the position in
 // the schedule only.
-fn aes_init(key: const u8[:]) -> Aes { aes_init_with(key, aes_use_hw()) }
+fn aes_init(key: const u8[:]) -> Aes { aes_init_with(key, bignum_detail::aes_use_hw()) }
 
 // The key schedule for the instructions (hw, which must then be there) or
 // the bitsliced code.
@@ -447,15 +447,15 @@ fn aes_init_with(key: const u8[:], hw: bool) -> Aes {
     let rounds = nk + 6;
     let nw = 4 * (rounds + 1);
     var w: u32[60] = [0; 60];
-    for i in nk { w[i] = le32(key[4 * i..]); }
+    for i in nk { w[i] = bignum_detail::le32(key[4 * i..]); }
     var j = 0;
     var k = 0;
     for i in nk..nw {
         var t = w[i - 1];
         if j == 0 {
-            t = aes_sub_word_by((t >> 8) | (t << 24), hw) ^ AES_RCON[k];
+            t = bignum_detail::aes_sub_word_by((t >> 8) | (t << 24), hw) ^ bignum_detail::AES_RCON[k];
         } else if nk > 6 && j == 4 {
-            t = aes_sub_word_by(t, hw);
+            t = bignum_detail::aes_sub_word_by(t, hw);
         }
         w[i] = w[i - nk] ^ t;
         j++;
@@ -478,9 +478,9 @@ fn aes_init_with(key: const u8[:], hw: bool) -> Aes {
         let lo = w[4 * u] | (w[4 * u + 1] as u64) << 32;
         let hi = w[4 * u + 2] | (w[4 * u + 3] as u64) << 32;
         for b in 4 { q[b] = lo; q[4 + b] = hi; }
-        aes_bitslice(q);
+        bignum_detail::aes_bitslice(q);
         if u > 0 && u < rounds {
-            for i in 8 { q[i] = aes_shift_rows64(q[i], 4 - u % 4); }
+            for i in 8 { q[i] = bignum_detail::aes_shift_rows64(q[i], 4 - u % 4); }
         }
         if u > 0 {
             q[0] = ~q[0]; q[1] = ~q[1]; q[5] = ~q[5]; q[6] = ~q[6];
@@ -492,13 +492,13 @@ fn aes_init_with(key: const u8[:], hw: bool) -> Aes {
 
 // One round of each kind: round i's S-box, its MixColumns (k = i mod 4)
 // and key.
-inline fn aes_round64(q: u64[8]&, sk: const u64[:], u: i64, k: i64) {
+inline fn bignum_detail::aes_round64(q: u64[8]&, sk: const u64[:], u: i64, k: i64) {
     aes_sbox_n(q, 0);
     aes_mix64(q, k);
     aes_ark64(q, sk, u);
 }
 
-inline fn aes_inv_round64(q: u64[8]&, sk: const u64[:], u: i64, k: i64) {
+inline fn bignum_detail::aes_inv_round64(q: u64[8]&, sk: const u64[:], u: i64, k: i64) {
     aes_ark64(q, sk, u);
     aes_inv_mix64(q, k);
     aes_inv_sbox64(q);
@@ -507,7 +507,7 @@ inline fn aes_inv_round64(q: u64[8]&, sk: const u64[:], u: i64, k: i64) {
 // Encrypts the four bitsliced blocks of q. Rounds 1 to R - 1 run four to a
 // pass so that each MixColumns has its rotations as constants; R - 1 is 1
 // mod 4 for AES-128 and AES-256 and 3 for AES-192.
-fn aes_encrypt4(k: const Aes&, q: u64[8]&) {
+fn bignum_detail::aes_encrypt4(k: const bignum::Aes&, q: u64[8]&) {
     assert(!k.hw);
     let sk = k.sk[..8 * k.rounds + 8];
     let last = k.rounds;
@@ -529,7 +529,7 @@ fn aes_encrypt4(k: const Aes&, q: u64[8]&) {
 
 // Decrypts the four bitsliced blocks of q: the rounds backwards, with the
 // same keys.
-fn aes_decrypt4(k: const Aes&, q: u64[8]&) {
+fn bignum_detail::aes_decrypt4(k: const bignum::Aes&, q: u64[8]&) {
     assert(!k.hw);
     let sk = k.sk[..8 * k.rounds + 8];
     let last = k.rounds;
@@ -559,18 +559,18 @@ fn aes_encrypt_block(k: const Aes&, blk: const u8[:]) -> u8[16] {
     assert(blk.len == 16);
     if k.hw {
         var out: u8[16] = [0; 16];
-        aes_st128(out, 0, aes_hw_encrypt(k, aes_ld128(blk, 0)));
+        bignum_detail::aes_st128(out, 0, bignum_detail::aes_hw_encrypt(k, bignum_detail::aes_ld128(blk, 0)));
         return out;
     }
     var q: u64[8] = [0; 8];
-    q[0] = aes_ld64(blk, 0);
-    q[4] = aes_ld64(blk, 8);
-    aes_bitslice(q);
-    aes_encrypt4(k, q);
-    aes_unbitslice(q);
+    q[0] = bignum_detail::aes_ld64(blk, 0);
+    q[4] = bignum_detail::aes_ld64(blk, 8);
+    bignum_detail::aes_bitslice(q);
+    bignum_detail::aes_encrypt4(k, q);
+    bignum_detail::aes_unbitslice(q);
     var out: u8[16] = [0; 16];
-    aes_st64(out, 0, q[0]);
-    aes_st64(out, 8, q[4]);
+    bignum_detail::aes_st64(out, 0, q[0]);
+    bignum_detail::aes_st64(out, 8, q[4]);
     return out;
 }
 
@@ -578,24 +578,24 @@ fn aes_decrypt_block(k: const Aes&, blk: const u8[:]) -> u8[16] {
     assert(blk.len == 16);
     if k.hw {
         var out: u8[16] = [0; 16];
-        aes_st128(out, 0, aes_hw_decrypt(k, aes_ld128(blk, 0)));
+        bignum_detail::aes_st128(out, 0, bignum_detail::aes_hw_decrypt(k, bignum_detail::aes_ld128(blk, 0)));
         return out;
     }
     var q: u64[8] = [0; 8];
-    q[0] = aes_ld64(blk, 0);
-    q[4] = aes_ld64(blk, 8);
-    aes_bitslice(q);
-    aes_decrypt4(k, q);
-    aes_unbitslice(q);
+    q[0] = bignum_detail::aes_ld64(blk, 0);
+    q[4] = bignum_detail::aes_ld64(blk, 8);
+    bignum_detail::aes_bitslice(q);
+    bignum_detail::aes_decrypt4(k, q);
+    bignum_detail::aes_unbitslice(q);
     var out: u8[16] = [0; 16];
-    aes_st64(out, 0, q[0]);
-    aes_st64(out, 8, q[4]);
+    bignum_detail::aes_st64(out, 0, q[0]);
+    bignum_detail::aes_st64(out, 8, q[4]);
     return out;
 }
 
 // One block as two little-endian words (bytes 0-7 and 8-15), for the modes
 // that chain blocks and keep them in registers.
-fn aes_encrypt_words(k: const Aes&, w0: u64, w1: u64) -> u64, u64 {
+fn bignum_detail::aes_encrypt_words(k: const bignum::Aes&, w0: u64, w1: u64) -> u64, u64 {
     if k.hw {
         let e = aes_hw_encrypt(k, [w0, w1]);
         return e[0], e[1];
@@ -610,7 +610,7 @@ fn aes_encrypt_words(k: const Aes&, w0: u64, w1: u64) -> u64, u64 {
 }
 
 // Decrypts n whole blocks (1 to 4) of data in place, in one pass.
-fn aes_decrypt_n(k: const Aes&, data: u8[:], n: i64) {
+fn bignum_detail::aes_decrypt_n(k: const bignum::Aes&, data: u8[:], n: i64) {
     assert(n >= 1 && n <= 4 && data.len >= 16 * n);
     if k.hw {
         for b in n { aes_st128(data, 16 * b, aes_hw_decrypt(k, aes_ld128(data, 16 * b))); }
@@ -632,7 +632,7 @@ fn aes_decrypt_n(k: const Aes&, data: u8[:], n: i64) {
 
 // Adds one to the counter block: the whole 16 bytes big-endian, or only the
 // last 4 (GCM's inc32) when `low32`.
-fn ctr_increment(cb: u8[:], low32: bool) {
+fn bignum_detail::ctr_increment(cb: u8[:], low32: bool) {
     var carry: u32 = 1;
     let stop = if low32 { 12 } else { 0 };
     var i = 16;
@@ -646,7 +646,7 @@ fn ctr_increment(cb: u8[:], low32: bool) {
 
 // The counter block hi:lo (big-endian halves) plus n, n < 2^32: carried
 // through all 128 bits, or through the low 32 only when `low32`.
-inline fn aes_ctr_add(hi: u64, lo: u64, n: u64, low32: bool) -> u64, u64 {
+inline fn bignum_detail::aes_ctr_add(hi: u64, lo: u64, n: u64, low32: bool) -> u64, u64 {
     if low32 { return hi, (lo & 0xffffffff00000000) | ((lo + n) & 0xffffffff); }
     let s, c = cpu::add_carry(lo, n, 0);
     return hi + c, s;
@@ -657,42 +657,42 @@ inline fn aes_ctr_add(hi: u64, lo: u64, n: u64, low32: bool) -> u64, u64 {
 // registers and the keystream XORed in 8-byte words.
 fn aes_ctr_xor(k: const Aes&, cb: u8[:], data: u8[:], low32: bool) {
     assert(cb.len == 16);
-    if k.hw { aes_hw_ctr_xor(k, cb, data, low32); return; }
-    var hi = byte_swap(aes_ld64(cb, 0));
-    var lo = byte_swap(aes_ld64(cb, 8));
+    if k.hw { bignum_detail::aes_hw_ctr_xor(k, cb, data, low32); return; }
+    var hi = byte_swap(bignum_detail::aes_ld64(cb, 0));
+    var lo = byte_swap(bignum_detail::aes_ld64(cb, 8));
     var q: u64[8] = [0; 8];
     var off = 0;
     while off < data.len {
         for b in 4 {
-            let h, l = aes_ctr_add(hi, lo, b as u64, low32);
+            let h, l = bignum_detail::aes_ctr_add(hi, lo, b as u64, low32);
             q[b] = byte_swap(h);
             q[4 + b] = byte_swap(l);
         }
-        aes_bitslice(q);
-        aes_encrypt4(k, q);
-        aes_unbitslice(q);
+        bignum_detail::aes_bitslice(q);
+        bignum_detail::aes_encrypt4(k, q);
+        bignum_detail::aes_unbitslice(q);
         let n = ::min(64, data.len - off);
         if n == 64 {
             let d = data[off..off + 64];
             for b in 4 {
-                aes_st64(d, 16 * b, aes_ld64(d, 16 * b) ^ q[b]);
-                aes_st64(d, 16 * b + 8, aes_ld64(d, 16 * b + 8) ^ q[4 + b]);
+                bignum_detail::aes_st64(d, 16 * b, bignum_detail::aes_ld64(d, 16 * b) ^ q[b]);
+                bignum_detail::aes_st64(d, 16 * b + 8, bignum_detail::aes_ld64(d, 16 * b + 8) ^ q[4 + b]);
             }
         } else {
             var ks: u8[64] = [0; 64];
             for b in 4 {
-                aes_st64(ks, 16 * b, q[b]);
-                aes_st64(ks, 16 * b + 8, q[4 + b]);
+                bignum_detail::aes_st64(ks, 16 * b, q[b]);
+                bignum_detail::aes_st64(ks, 16 * b + 8, q[4 + b]);
             }
             for i in n { data[off + i] ^= ks[i]; }
         }
-        let h, l = aes_ctr_add(hi, lo, ((n + 15) / 16) as u64, low32);
+        let h, l = bignum_detail::aes_ctr_add(hi, lo, ((n + 15) / 16) as u64, low32);
         hi = h;
         lo = l;
         off += n;
     }
-    aes_st64(cb, 0, byte_swap(hi));
-    aes_st64(cb, 8, byte_swap(lo));
+    bignum_detail::aes_st64(cb, 0, byte_swap(hi));
+    bignum_detail::aes_st64(cb, 8, byte_swap(lo));
 }
 
 // AES-CTR (SP 800-38A): data ^= the keystream from a 16-byte initial
@@ -718,13 +718,13 @@ fn aes_ctr(k: const Aes&, iv: const u8[:], data: u8[:]) {
 // lanes every round), and so are the eight lanes' loads, stores and XORs
 // (a loop over the lanes leaves the array in memory).
 
-inline fn aes_ld128(p: const u8[:], i: i64) -> u64[2] { cpu::load_block(p, i) }
-inline fn aes_st128(p: u8[:], i: i64, x: u64[2]) { cpu::store_block(p, i, x); }
-inline fn aes_x128(a: u64[2], b: u64[2]) -> u64[2] { cpu::xor_block(a, b) }
+inline fn bignum_detail::aes_ld128(p: const u8[:], i: i64) -> u64[2] { cpu::load_block(p, i) }
+inline fn bignum_detail::aes_st128(p: u8[:], i: i64, x: u64[2]) { cpu::store_block(p, i, x); }
+inline fn bignum_detail::aes_x128(a: u64[2], b: u64[2]) -> u64[2] { cpu::xor_block(a, b) }
 
 // Rounds 1 to R - 1 of a block that has had round key 0, or of its
 // decryption with the inverse cipher's keys.
-inline fn aes_hw_middle(rk: const u64[2][15]&, rounds: i64, x: u64[2]) -> u64[2] {
+inline fn bignum_detail::aes_hw_middle(rk: const u64[2][15]&, rounds: i64, x: u64[2]) -> u64[2] {
     var s = cpu::aes_enc(x, rk[1]);
     s = cpu::aes_enc(s, rk[2]);
     s = cpu::aes_enc(s, rk[3]);
@@ -745,7 +745,7 @@ inline fn aes_hw_middle(rk: const u64[2][15]&, rounds: i64, x: u64[2]) -> u64[2]
     return s;
 }
 
-inline fn aes_hw_inv_middle(rk: const u64[2][15]&, rounds: i64, x: u64[2]) -> u64[2] {
+inline fn bignum_detail::aes_hw_inv_middle(rk: const u64[2][15]&, rounds: i64, x: u64[2]) -> u64[2] {
     var s = cpu::aes_dec(x, rk[1]);
     s = cpu::aes_dec(s, rk[2]);
     s = cpu::aes_dec(s, rk[3]);
@@ -766,11 +766,11 @@ inline fn aes_hw_inv_middle(rk: const u64[2][15]&, rounds: i64, x: u64[2]) -> u6
     return s;
 }
 
-inline fn aes_hw_encrypt(k: const Aes&, x: u64[2]) -> u64[2] {
+inline fn bignum_detail::aes_hw_encrypt(k: const bignum::Aes&, x: u64[2]) -> u64[2] {
     cpu::aes_enc_last(aes_hw_middle(k.ek, k.rounds, aes_x128(x, k.ek[0])), k.ek[k.rounds])
 }
 
-inline fn aes_hw_decrypt(k: const Aes&, x: u64[2]) -> u64[2] {
+inline fn bignum_detail::aes_hw_decrypt(k: const bignum::Aes&, x: u64[2]) -> u64[2] {
     cpu::aes_dec_last(aes_hw_inv_middle(k.dk, k.rounds, aes_x128(x, k.dk[0])), k.dk[k.rounds])
 }
 
@@ -780,7 +780,7 @@ inline fn aes_hw_decrypt(k: const Aes&, x: u64[2]) -> u64[2] {
 // with rk = dk. The blocks are eight variables rather than an array: GCC
 // keeps an array of eight blocks in memory, too big for its scalar
 // replacement, and then every round loads and stores each block.
-inline fn aes_hw_encrypt8(rk: const u64[2][15]&, rounds: i64, b0: u64[2]&, b1: u64[2]&, b2: u64[2]&, b3: u64[2]&, b4: u64[2]&, b5: u64[2]&, b6: u64[2]&, b7: u64[2]&) {
+inline fn bignum_detail::aes_hw_encrypt8(rk: const u64[2][15]&, rounds: i64, b0: u64[2]&, b1: u64[2]&, b2: u64[2]&, b3: u64[2]&, b4: u64[2]&, b5: u64[2]&, b6: u64[2]&, b7: u64[2]&) {
     let k0 = rk[0];
     b0 = aes_x128(b0, k0);
     b1 = aes_x128(b1, k0);
@@ -922,7 +922,7 @@ inline fn aes_hw_encrypt8(rk: const u64[2][15]&, rounds: i64, b0: u64[2]&, b1: u
     b7 = cpu::aes_enc_last(b7, kl);
 }
 
-inline fn aes_hw_decrypt8(rk: const u64[2][15]&, rounds: i64, b0: u64[2]&, b1: u64[2]&, b2: u64[2]&, b3: u64[2]&, b4: u64[2]&, b5: u64[2]&, b6: u64[2]&, b7: u64[2]&) {
+inline fn bignum_detail::aes_hw_decrypt8(rk: const u64[2][15]&, rounds: i64, b0: u64[2]&, b1: u64[2]&, b2: u64[2]&, b3: u64[2]&, b4: u64[2]&, b5: u64[2]&, b6: u64[2]&, b7: u64[2]&) {
     let k0 = rk[0];
     b0 = aes_x128(b0, k0);
     b1 = aes_x128(b1, k0);
@@ -1067,7 +1067,7 @@ inline fn aes_hw_decrypt8(rk: const u64[2][15]&, rounds: i64, b0: u64[2]&, b1: u
 // aes_ctr_xor on the instructions, eight blocks of keystream a pass. The
 // keys are copied to a local first: read through k, clang would reload
 // them after every store to data, which might overlap them.
-fn aes_hw_ctr_xor(k: const Aes&, cb: u8[:], data: u8[:], low32: bool) {
+fn bignum_detail::aes_hw_ctr_xor(k: const bignum::Aes&, cb: u8[:], data: u8[:], low32: bool) {
     if cpu::aes_modes() && cpu::aes_ctr_mode(k.ek, k.rounds, cb, data, low32) == data.len { return; }
     let rk = k.ek;
     let rounds = k.rounds;

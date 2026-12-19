@@ -13,7 +13,7 @@ import std;
 // squeezing stands in the block.
 struct Keccak { a: u64[25], rate: i64, dsbyte: u8, outlen: i64, pos: i64, squeezing: bool }
 
-let KECCAK_RC: u64[24] = [
+let bignum_detail::KECCAK_RC: u64[24] = [
     0x0000000000000001, 0x0000000000008082, 0x800000000000808a, 0x8000000080008000,
     0x000000000000808b, 0x0000000080000001, 0x8000000080008081, 0x8000000000008009,
     0x000000000000008a, 0x0000000000000088, 0x0000000080008009, 0x000000008000000a,
@@ -27,7 +27,7 @@ let KECCAK_RC: u64[24] = [
 // each from its five rotated lanes (rho and pi) through chi, with iota's
 // constant on lane 0. The rotations are by constants, so each is one ror;
 // chi's ~x & y is one bic on arm64 (no lane complementing needed).
-inline fn keccak_round(a0: u64&, a1: u64&, a2: u64&, a3: u64&, a4: u64&, a5: u64&, a6: u64&, a7: u64&, a8: u64&,
+inline fn bignum_detail::keccak_round(a0: u64&, a1: u64&, a2: u64&, a3: u64&, a4: u64&, a5: u64&, a6: u64&, a7: u64&, a8: u64&,
                       a9: u64&, a10: u64&, a11: u64&, a12: u64&, a13: u64&, a14: u64&, a15: u64&, a16: u64&,
                       a17: u64&, a18: u64&, a19: u64&, a20: u64&, a21: u64&, a22: u64&, a23: u64&, a24: u64&, rc: u64) {
     let c0 = a0 ^ a5 ^ a10 ^ a15 ^ a20;
@@ -88,7 +88,7 @@ inline fn keccak_round(a0: u64&, a1: u64&, a2: u64&, a3: u64&, a4: u64&, a5: u64
 // block's round trip through memory. Twice as fast as the loops over a and
 // a temporary it replaced, which kept the state in memory and branched on
 // the rotation amount.
-fn keccak_xor_f(a: u64[25]&, data: const u8[:], at: i64, lanes: i64) {
+fn bignum_detail::keccak_xor_f(a: u64[25]&, data: const u8[:], at: i64, lanes: i64) {
     var a0 = a[0]; var a1 = a[1]; var a2 = a[2]; var a3 = a[3]; var a4 = a[4];
     var a5 = a[5]; var a6 = a[6]; var a7 = a[7]; var a8 = a[8]; var a9 = a[9];
     var a10 = a[10]; var a11 = a[11]; var a12 = a[12]; var a13 = a[13]; var a14 = a[14];
@@ -119,14 +119,14 @@ fn keccak_xor_f(a: u64[25]&, data: const u8[:], at: i64, lanes: i64) {
     a[20] = a20; a[21] = a21; a[22] = a22; a[23] = a23; a[24] = a24;
 }
 
-fn keccak_f(a: u64[25]&) { keccak_xor_f(a, "", 0, 0); }
+fn bignum_detail::keccak_f(a: u64[25]&) { keccak_xor_f(a, "", 0, 0); }
 
 // Keccak-f[1600] on two states at once, their rounds interleaved: the two
 // are independent, so the M1's six integer units find twice the work to
 // overlap in each round, and a permutation costs about 10% less than one
 // at a time (186 against 204 ns), with no vector instructions. For the
 // independent SHAKE streams of ML-KEM's matrix and noise.
-fn keccak_f2(a: u64[25]&, b: u64[25]&) {
+fn bignum_detail::keccak_f2(a: u64[25]&, b: u64[25]&) {
     var a0 = a[0]; var a1 = a[1]; var a2 = a[2]; var a3 = a[3]; var a4 = a[4];
     var a5 = a[5]; var a6 = a[6]; var a7 = a[7]; var a8 = a[8]; var a9 = a[9];
     var a10 = a[10]; var a11 = a[11]; var a12 = a[12]; var a13 = a[13]; var a14 = a[14];
@@ -167,20 +167,20 @@ fn shake_init(bits: i64) -> Keccak {
     Keccak { a: [0; 25], rate: 200 - bits / 4, dsbyte: 0x1f, outlen: 0, pos: 0, squeezing: false }
 }
 
-fn xor_byte(s: Keccak&, i: i64, v: u8) {
+fn bignum_detail::xor_byte(s: bignum::Keccak&, i: i64, v: u8) {
     let lane: u64 = v;
     s.a[i / 8] ^= lane << (8 * (i % 8));
 }
 
 // Eight bytes of p from i as a little-endian lane, and a lane back into
 // eight bytes: clang turns each into one load or store.
-inline fn keccak_ld64(p: const u8[:], i: i64) -> u64 {
+inline fn bignum_detail::keccak_ld64(p: const u8[:], i: i64) -> u64 {
     let c = p[i..i + 8];
     c[0] | (c[1] as u64) << 8 | (c[2] as u64) << 16 | (c[3] as u64) << 24 |
         (c[4] as u64) << 32 | (c[5] as u64) << 40 | (c[6] as u64) << 48 | (c[7] as u64) << 56
 }
 
-inline fn keccak_st64(p: u8[:], i: i64, x: u64) {
+inline fn bignum_detail::keccak_st64(p: u8[:], i: i64, x: u64) {
     let c = p[i..i + 8];
     c[0] = x as! u8; c[1] = (x >> 8) as! u8; c[2] = (x >> 16) as! u8; c[3] = (x >> 24) as! u8;
     c[4] = (x >> 32) as! u8; c[5] = (x >> 40) as! u8; c[6] = (x >> 48) as! u8; c[7] = (x >> 56) as! u8;
@@ -196,38 +196,38 @@ fn sha3_update(s: Keccak&, data: const u8[:]) {
     let rate = s.rate;
     var i = 0;
     while i < n && s.pos % 8 != 0 {
-        xor_byte(s, s.pos, data[i]);
+        bignum_detail::xor_byte(s, s.pos, data[i]);
         i++;
         s.pos++;
         if s.pos == rate {
-            keccak_f(s.a);
+            bignum_detail::keccak_f(s.a);
             s.pos = 0;
         }
     }
     if s.pos == 0 {
         let lanes = rate / 8;
         while n - i >= rate {
-            keccak_xor_f(s.a, data, i, lanes);
+            bignum_detail::keccak_xor_f(s.a, data, i, lanes);
             i += rate;
         }
     }
     while n - i >= 8 {
-        s.a[s.pos / 8] ^= keccak_ld64(data, i);
+        s.a[s.pos / 8] ^= bignum_detail::keccak_ld64(data, i);
         i += 8;
         s.pos += 8;
         if s.pos == rate {
-            keccak_f(s.a);
+            bignum_detail::keccak_f(s.a);
             s.pos = 0;
         }
     }
     while i < n {
-        xor_byte(s, s.pos, data[i]);
+        bignum_detail::xor_byte(s, s.pos, data[i]);
         i++;
         s.pos++;
     }
 }
 
-fn keccak_pad(s: Keccak&) {
+fn bignum_detail::keccak_pad(s: bignum::Keccak&) {
     xor_byte(s, s.pos, s.dsbyte);
     xor_byte(s, s.rate - 1, 0x80);
     keccak_f(s.a);
@@ -238,16 +238,16 @@ fn keccak_pad(s: Keccak&) {
 // The next out.len bytes of a SHAKE stream, a lane at a time where both
 // the stream and the rest of out allow it.
 fn shake_read(s: Keccak&, out: u8[:]) {
-    if !s.squeezing { keccak_pad(s); }
+    if !s.squeezing { bignum_detail::keccak_pad(s); }
     let n = out.len;
     var i = 0;
     while i < n {
         if s.pos == s.rate {
-            keccak_f(s.a);
+            bignum_detail::keccak_f(s.a);
             s.pos = 0;
         }
         if s.pos % 8 == 0 && n - i >= 8 {
-            keccak_st64(out, i, s.a[s.pos / 8]);
+            bignum_detail::keccak_st64(out, i, s.a[s.pos / 8]);
             i += 8;
             s.pos += 8;
         } else {
@@ -293,7 +293,7 @@ fn shake(bits: i64, data: const u8[:], n: i64) -> u8[>..] {
 
 // left_encode (SP 800-185 §2.3.1): x in as few big-endian bytes as it
 // takes (at least one), after their count.
-fn left_encode(out: u8[>..]&, x: u64) {
+fn bignum_detail::left_encode(out: u8[>..]&, x: u64) {
     var n = 1;
     while n < 8 && (x >> (8 * n)) != 0 { n++; }
     out.push(n as! u8);
@@ -313,10 +313,10 @@ fn cshake_init(bits: i64, name: const u8[:], custom: const u8[:]) -> Keccak {
     if name.len == 0 && custom.len == 0 { return s; }
     s.dsbyte = 0x04;
     var pre: u8[>..] = [];
-    left_encode(pre, s.rate as! u64);
-    left_encode(pre, 8 * name.len as! u64);
+    bignum_detail::left_encode(pre, s.rate as! u64);
+    bignum_detail::left_encode(pre, 8 * name.len as! u64);
     pre.append(name);
-    left_encode(pre, 8 * custom.len as! u64);
+    bignum_detail::left_encode(pre, 8 * custom.len as! u64);
     pre.append(custom);
     while pre.len % s.rate != 0 { pre.push(0); }
     sha3_update(s, pre);

@@ -76,7 +76,7 @@ fn curve(c: bignum::Curve) {
         e.y = c.ty[t - 1];
         var one = zero(c);
         one[0] = 1;
-        e.z = bignum::to_mont(c, one[..]);
+        e.z = bignum_detail::to_mont(c, one[..]);
         check("table entry", same(c, e, bignum::ec_mul(c, k[..], g)));
     }
     var k = zero(c);
@@ -109,26 +109,26 @@ fn curve(c: bignum::Curve) {
     for len in [5, 31, 64, c.bits - 2, c.bits - 1] {
         k = zero(c);
         for b in len { set_bit(k, b); }
-        check("k Q ones", same(c, bignum::ec_mul(c, k[..], qq), bignum::ec_mul2_vartime(c, zero(c)[..], qq, k[..])));
+        check("k Q ones", same(c, bignum::ec_mul(c, k[..], qq), bignum_detail::ec_mul2_vartime(c, zero(c)[..], qq, k[..])));
     }
     let last = c.bits / 5 - 1;
     for i in [0, 1, 2, last / 2, last - 1, last] {
         k = zero(c);
         set_bit(k, 5 * i + 4);
-        check("k Q 16", same(c, bignum::ec_mul(c, k[..], qq), bignum::ec_mul2_vartime(c, zero(c)[..], qq, k[..])));
+        check("k Q 16", same(c, bignum::ec_mul(c, k[..], qq), bignum_detail::ec_mul2_vartime(c, zero(c)[..], qq, k[..])));
         for b in 5 { set_bit(k, 5 * i + b); }
-        check("k Q 31", same(c, bignum::ec_mul(c, k[..], qq), bignum::ec_mul2_vartime(c, zero(c)[..], qq, k[..])));
+        check("k Q 31", same(c, bignum::ec_mul(c, k[..], qq), bignum_detail::ec_mul2_vartime(c, zero(c)[..], qq, k[..])));
     }
     // n - 2j: the last window's addition is a doubling for one of these
     // (n - 18 on P-521, a Wycheproof case).
     for j in 1..17 {
         let nj = n_minus(c, (2 * j) as! u32);
-        check("(n - 2j) Q", same(c, bignum::ec_mul(c, nj[..], qq), bignum::ec_mul2_vartime(c, zero(c)[..], qq, nj[..])));
+        check("(n - 2j) Q", same(c, bignum::ec_mul(c, nj[..], qq), bignum_detail::ec_mul2_vartime(c, zero(c)[..], qq, nj[..])));
         let ng = n_minus(c, (2 * j) as! u32);
         base_vs_window(c, ng[..], "(n - 2j) G");
     }
     let nm = n_minus(c, 1);
-    check("(n - 1) Q", same(c, bignum::ec_mul(c, nm[..], qq), bignum::ec_mul2_vartime(c, zero(c)[..], qq, nm[..])));
+    check("(n - 1) Q", same(c, bignum::ec_mul(c, nm[..], qq), bignum_detail::ec_mul2_vartime(c, zero(c)[..], qq, nm[..])));
 
     // Verification's u1 G + u2 Q.
     for r in 6 {
@@ -138,63 +138,63 @@ fn curve(c: bignum::Curve) {
         let a = bignum::ec_mul_base(c, u1[..]);
         let b = bignum::ec_mul(c, u2[..], q);
         let want = bignum::ec_add(c, a, b);
-        check("u1 G + u2 Q", same(c, bignum::ec_mul2_vartime(c, u1[..], q, u2[..]), want));
+        check("u1 G + u2 Q", same(c, bignum_detail::ec_mul2_vartime(c, u1[..], q, u2[..]), want));
     }
     // Q = G: u1 = u2 (the additions meet doublings), u2 = n - u1 (infinity),
     // u1 = 0 or u2 = 0, and the edge scalars.
     let u = random_scalar(c);
-    let twice = bignum::ec_mul_base(c, bignum::nadd(c, u[..], u[..])[..]);
-    check("u G + u G", same(c, bignum::ec_mul2_vartime(c, u[..], g, u[..]), twice));
+    let twice = bignum::ec_mul_base(c, bignum_detail::nadd(c, u[..], u[..])[..]);
+    check("u G + u G", same(c, bignum_detail::ec_mul2_vartime(c, u[..], g, u[..]), twice));
     var nu = zero(c);
     bignum::ct_mod_sub(nu[..], zero(c)[..], u[..], c.n[..]);
-    check("u G - u G", same(c, bignum::ec_mul2_vartime(c, u[..], g, nu[..]), bignum::ec_infinity(c)));
+    check("u G - u G", same(c, bignum_detail::ec_mul2_vartime(c, u[..], g, nu[..]), bignum::ec_infinity(c)));
     let q = bignum::ec_mul_base(c, random_scalar(c)[..]);
-    check("0 G + u Q", same(c, bignum::ec_mul2_vartime(c, zero(c)[..], q, u[..]), bignum::ec_mul(c, u[..], q)));
-    check("u G + 0 Q", same(c, bignum::ec_mul2_vartime(c, u[..], q, zero(c)[..]), bignum::ec_mul_base(c, u[..])));
+    check("0 G + u Q", same(c, bignum_detail::ec_mul2_vartime(c, zero(c)[..], q, u[..]), bignum::ec_mul(c, u[..], q)));
+    check("u G + 0 Q", same(c, bignum_detail::ec_mul2_vartime(c, u[..], q, zero(c)[..]), bignum::ec_mul_base(c, u[..])));
     let nm1 = n_minus(c, 1);
     let a = bignum::ec_mul_base(c, nm1[..]);
     let b = bignum::ec_mul(c, nm1[..], q);
     let want = bignum::ec_add(c, a, b);
-    check("(n - 1) G + (n - 1) Q", same(c, bignum::ec_mul2_vartime(c, nm1[..], q, nm1[..]), want));
+    check("(n - 1) G + (n - 1) Q", same(c, bignum_detail::ec_mul2_vartime(c, nm1[..], q, nm1[..]), want));
 }
 
-fn jsame<T>(c: const bignum::Curve&, k: const bignum::FCurve<T>&, p: const bignum::FPoint<T>&,
+fn jsame<T>(c: const bignum::Curve&, k: const bignum_detail::FCurve<T>&, p: const bignum_detail::FPoint<T>&,
             q: bignum::EcPoint) -> bool {
-    let pp = bignum::fx_from_jac(k, p);
-    return same(c, bignum::fx_store(c, pp), q);
+    let pp = bignum_detail::fx_from_jac(k, p);
+    return same(c, bignum_detail::fx_store(c, pp), q);
 }
 
 // The variable-time Jacobian additions on their exceptions (a = -3
 // curves): p + p is the doubling, p + (-p) and p + infinity.
 fn vartime_adds<T>(c: const bignum::Curve&, z: T) {
-    let k = bignum::fx_curve(c, z);
+    let k = bignum_detail::fx_curve(c, z);
     let g = bignum::ec_generator(c);
     let g2 = bignum::ec_add(c, g, g);
-    let gp = bignum::fx_point(g, z);
-    let p = bignum::fx_to_jac(k, gp);                              // Z = 1: affine too
-    let q = bignum::fx_jdbl(k, p);
-    let np = bignum::fx_neg(k, p);
-    let inf = bignum::fx_jinf(k);
-    let a1 = bignum::fx_jadd_vartime(k, p, p);
+    let gp = bignum_detail::fx_point(g, z);
+    let p = bignum_detail::fx_to_jac(k, gp);                              // Z = 1: affine too
+    let q = bignum_detail::fx_jdbl(k, p);
+    let np = bignum_detail::fx_neg(k, p);
+    let inf = bignum_detail::fx_jinf(k);
+    let a1 = bignum_detail::fx_jadd_vartime(k, p, p);
     check("jadd p + p", jsame(c, k, a1, g2));
-    let a2 = bignum::fx_jmadd_vartime(k, p, p);
+    let a2 = bignum_detail::fx_jmadd_vartime(k, p, p);
     check("jmadd p + p", jsame(c, k, a2, g2));
-    let a3 = bignum::fx_jadd_vartime(k, q, np);
+    let a3 = bignum_detail::fx_jadd_vartime(k, q, np);
     check("jadd 2p - p", jsame(c, k, a3, g));
-    let a4 = bignum::fx_jadd_vartime(k, p, np);
-    check("jadd p - p", bignum::fx_is_zero(a4.z) == 1);
-    let a5 = bignum::fx_jmadd_vartime(k, p, np);
-    check("jmadd p - p", bignum::fx_is_zero(a5.z) == 1);
-    let a6 = bignum::fx_jadd_vartime(k, inf, q);
+    let a4 = bignum_detail::fx_jadd_vartime(k, p, np);
+    check("jadd p - p", bignum_detail::fx_is_zero(a4.z) == 1);
+    let a5 = bignum_detail::fx_jmadd_vartime(k, p, np);
+    check("jmadd p - p", bignum_detail::fx_is_zero(a5.z) == 1);
+    let a6 = bignum_detail::fx_jadd_vartime(k, inf, q);
     check("jadd inf + q", jsame(c, k, a6, g2));
-    let a7 = bignum::fx_jmadd_vartime(k, inf, p);
+    let a7 = bignum_detail::fx_jmadd_vartime(k, inf, p);
     check("jmadd inf + p", jsame(c, k, a7, g));
-    let a8 = bignum::fx_jadd(k, q, p);                              // the constant-time one
-    let a9 = bignum::fx_jmadd(k, q, p);
+    let a8 = bignum_detail::fx_jadd(k, q, p);                              // the constant-time one
+    let a9 = bignum_detail::fx_jmadd(k, q, p);
     let g3 = bignum::ec_add(c, g2, g);
     check("jadd 2p + p", jsame(c, k, a8, g3));
     check("jmadd 2p + p", jsame(c, k, a9, g3));
-    let a10 = bignum::fx_jmadd(k, inf, p);
+    let a10 = bignum_detail::fx_jmadd(k, inf, p);
     check("jmadd inf + p (ct)", jsame(c, k, a10, g));
 }
 
@@ -247,24 +247,24 @@ fn field_p256() {
     let p = bignum::big_of(c.p);
     let vs = field_values(c);
     var pm: u64[4] = [0; 4];
-    bignum::load64(pm, c.p[..]);
+    bignum_detail::load64(pm, c.p[..]);
     for &a in vs {
         for &b in vs {
             var x: u64[4] = [0; 4];
             var y: u64[4] = [0; 4];
-            bignum::load64(x, a[..]);
-            bignum::load64(y, b[..]);
+            bignum_detail::load64(x, a[..]);
+            bignum_detail::load64(y, b[..]);
             var r: u64[4] = [0; 4];
             var g: u64[4] = [0; 4];
-            bignum::p256_mul(r, x, y);
-            bignum::mont_mul64(g, x, y, pm, 1);
+            bignum_detail::p256_mul(r, x, y);
+            bignum_detail::mont_mul64(g, x, y, pm, 1);
             check("p256_mul", r == g);
-            bignum::p256_sqr(r, x);
-            bignum::mont_mul64(g, x, x, pm, 1);
+            bignum_detail::p256_sqr(r, x);
+            bignum_detail::mont_mul64(g, x, x, pm, 1);
             check("p256_sqr", r == g);
             var out: u32[8] = [0; 8];
-            bignum::p256_mul(r, x, y);
-            bignum::store64(out[..], r);
+            bignum_detail::p256_mul(r, x, y);
+            bignum_detail::store64(out[..], r);
             // out 2^256 = a b mod p
             var sh: u32[16] = [0; 16];
             for i in 8 { sh[8 + i] = out[i]; }
@@ -283,16 +283,16 @@ fn field_p521() {
         for &b in vs {
             var x: u64[9] = [0; 9];
             var y: u64[9] = [0; 9];
-            bignum::load64(x, a[..]);
-            bignum::load64(y, b[..]);
+            bignum_detail::load64(x, a[..]);
+            bignum_detail::load64(y, b[..]);
             var r: u64[9] = [0; 9];
             var out: u32[18] = [0; 18];
             let want = bignum::to_bytes_be(bignum::rem(bignum::mul(bignum::big_of(a), bignum::big_of(b)), p), 66);
-            bignum::p521_mul(r, x, y);
-            bignum::store64(out[..], r);
+            bignum_detail::p521_mul(r, x, y);
+            bignum_detail::store64(out[..], r);
             check("p521_mul", bignum::to_bytes_be(bignum::big_of(out), 66) == want);
-            bignum::p521_sqr(r, x);
-            bignum::store64(out[..], r);
+            bignum_detail::p521_sqr(r, x);
+            bignum_detail::store64(out[..], r);
             let want2 = bignum::to_bytes_be(bignum::rem(bignum::mul(bignum::big_of(a), bignum::big_of(a)), p), 66);
             check("p521_sqr", bignum::to_bytes_be(bignum::big_of(out), 66) == want2);
         }

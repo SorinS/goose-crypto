@@ -106,7 +106,7 @@ fn vectors() {
 // then the bitsliced code.
 fn main() {
     for soft in [false, true] {
-        bignum::aes_soft_only = soft;
+        bignum_detail::aes_soft_only = soft;
         vectors();
     }
     var g = bignum::gcm_init("0123456789abcdef");

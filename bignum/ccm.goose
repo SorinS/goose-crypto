@@ -20,19 +20,19 @@ fn ccm_fits(nonce_len: i64, tag_len: i64, n: i64, aad_len: i64) -> bool {
 }
 
 // x = E(x ^ block) over data, the last block zero-padded.
-fn ccm_mac_update(k: const Aes&, x: u8[:], data: const u8[:]) {
+fn bignum_detail::ccm_mac_update(k: const bignum::Aes&, x: u8[:], data: const u8[:]) {
     var off = 0;
     while off < data.len {
         let n = ::min(16, data.len - off);
         for i in n { x[i] ^= data[off + i]; }
-        let e = aes_encrypt_block(k, x);
+        let e = bignum::aes_encrypt_block(k, x);
         for i in 16 { x[i] = e[i]; }
         off += n;
     }
 }
 
 // The CBC-MAC T over B0, the encoded AAD and the plaintext.
-fn ccm_mac(k: const Aes&, nonce: const u8[:], aad: const u8[:], pt: const u8[:], tag_len: i64) -> u8[16] {
+fn bignum_detail::ccm_mac(k: const bignum::Aes&, nonce: const u8[:], aad: const u8[:], pt: const u8[:], tag_len: i64) -> u8[16] {
     let q = 15 - nonce.len;
     var b0: u8[16] = [0; 16];
     var flags = ((tag_len - 2) / 2) << 3 | (q - 1);
@@ -46,7 +46,7 @@ fn ccm_mac(k: const Aes&, nonce: const u8[:], aad: const u8[:], pt: const u8[:],
         len >>= 8;
         i--;
     }
-    var x = aes_encrypt_block(k, b0);
+    var x = bignum::aes_encrypt_block(k, b0);
     if aad.len > 0 {
         var head: u8[>..] = [];
         if aad.len < 0xff00 {
@@ -65,7 +65,7 @@ fn ccm_mac(k: const Aes&, nonce: const u8[:], aad: const u8[:], pt: const u8[:],
 }
 
 // Counter block i: flags (q - 1), the nonce, i in the last q bytes.
-fn ccm_ctr0(nonce: const u8[:]) -> u8[16] {
+fn bignum_detail::ccm_ctr0(nonce: const u8[:]) -> u8[16] {
     var a: u8[16] = [0; 16];
     a[0] = (14 - nonce.len) as! u8;
     for i in nonce.len { a[1 + i] = nonce[i]; }
@@ -77,12 +77,12 @@ fn ccm_ctr0(nonce: const u8[:]) -> u8[16] {
 // ccm_fits refuses abort.
 fn ccm_encrypt(k: const Aes&, nonce: const u8[:], aad: const u8[:], data: u8[:], tag_len: i64) -> u8[16] {
     assert(ccm_fits(nonce.len, tag_len, data.len, aad.len));
-    var t = ccm_mac(k, nonce, aad, data, tag_len);
-    var cb = ccm_ctr0(nonce);
+    var t = bignum_detail::ccm_mac(k, nonce, aad, data, tag_len);
+    var cb = bignum_detail::ccm_ctr0(nonce);
     let s0 = aes_encrypt_block(k, cb);
     for i in 16 { t[i] ^= s0[i]; }
     for i in tag_len..16 { t[i] = 0; }
-    ctr_increment(cb, false);
+    bignum_detail::ctr_increment(cb, false);
     aes_ctr_xor(k, cb, data, false);
     return t;
 }
@@ -95,11 +95,11 @@ fn ccm_decrypt(k: const Aes&, nonce: const u8[:], aad: const u8[:], data: u8[:],
         for &x in data { x = 0; }
         return false;
     }
-    var cb = ccm_ctr0(nonce);
+    var cb = bignum_detail::ccm_ctr0(nonce);
     let s0 = aes_encrypt_block(k, cb);
-    ctr_increment(cb, false);
+    bignum_detail::ctr_increment(cb, false);
     aes_ctr_xor(k, cb, data, false);
-    var t = ccm_mac(k, nonce, aad, data, tag.len);
+    var t = bignum_detail::ccm_mac(k, nonce, aad, data, tag.len);
     for i in 16 { t[i] ^= s0[i]; }
     if ct_eq_bytes(t[..tag.len], tag) == 0 {
         for &x in data { x = 0; }
