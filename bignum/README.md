@@ -288,6 +288,12 @@ functions that do, each with its reason; a new call fails it until it is
 looked at. Variable-time helpers outside `bignum.goose` end in `_vartime`,
 as Go's do.
 
+`limbs_from_be(dst, bytes)` and `be_from_limbs(out, limbs)` move between
+big-endian bytes and this layer's limbs at fixed widths, and `mont_m0i(m0)`
+is Montgomery's constant −1/m mod 2^32 for an odd modulus's low limb.
+`ct_eq_u32(a, b)` and `ct_select_u32(mask, a, b)` are the single-word
+forms of the comparisons and selections above.
+
 ### RSA
 
 | Group | Functions |
@@ -331,6 +337,18 @@ it failed is a padding oracle (Bleichenbacher's attack). So, as in Go,
 good and the length right, and otherwise leaves the caller's random bytes
 in place, with no difference in time or path. Use OAEP for anything new.
 
+Keys come from `rsa_keygen(bits, e = 65537)`, `rsa_key_from_bytes(n, e, d,
+p, q)` and `rsa_key_from_bytes_nd(n, e, d)` (private) and
+`rsa_public_from_bytes(n, e)` (public), and `rsa_n`, `rsa_e`, `rsa_d`,
+`rsa_p`, `rsa_q`, `rsa_dp`, `rsa_dq` and `rsa_qinv` give their numbers back,
+big-endian and minimal (the structs' fields are not API). The raw functions
+work on k-byte strings (k = `rsa_size`): `rsa_public_op` is x^e mod n in
+constant time in x, `rsa_public_op_vartime` the same for a public x
+(verification), and `rsa_private_raw` x^d mod n through the CRT, with the
+result's check as a third result. `digest_info(hash)` is the DER prefix
+PKCS #1 v1.5 puts before a digest (`has_digest_info` says whether a hash
+has one), for signing through a raw private operation, a TPM or a token.
+
 ### DSA
 
 `dsa_generate_parameters(l, n)` makes p, q, g for (1024, 160), (2048, 224),
@@ -346,6 +364,10 @@ DER form that X.509 and openssl use. x and the nonces are drawn below q,
 checked against it and used in constant time (a nonce's length leaking
 over many signatures is enough to recover x, as the Minerva attacks
 showed); only the public parameters go through `BigInt`.
+
+`dsa_key_from(p, q, g, y, x = "")` makes a key, `dsa_keygen(p, q, g)` a
+new one, and `dsa_p`, `dsa_q`, `dsa_g`, `dsa_y` and `dsa_x` read it.
+`dsa_sign_with(k, digest, nonce)` signs with the nonce given, for tests.
 
 ### AES and GCM
 
@@ -429,6 +451,9 @@ forms. The S-boxes are bit masks selected by shifts, so no table is read
 at a secret index. `rc4_init(key)` and `rc4_xor(r, data)` are RC4, which
 is broken and, as in Go, indexes its state by secret values.
 
+`aes_ctr_xor(k, cb, data, low32)` XORs data with the keystream from counter
+block cb and leaves cb at its next unused value; low32 counts in the last
+32 bits only, as GCM does, and otherwise in all 128 (SSH's aes-ctr).
 
 ### AES Key Wrap
 
@@ -456,6 +481,10 @@ by `prime_field_ok`) above every secret of the length; a part in the
 prime field is an integer at the prime's width. Parts are 1 to 255 in
 GF(2^8), to 65535 in GF(2^16). test/shamir_vectors.goose joins the OASIS
 KMIP test cases' parts (TC-SJ-3, TC-SJ-4).
+
+`shamir_split_xor_with`, `shamir_split_gf8_with`, `shamir_split_gf16_with`
+and `shamir_split_prime_with` take the randomness, for tests.
+
 ### ChaCha20-Poly1305
 
 `chacha20_poly1305_seal(key, nonce, aad, pt)` / `_open` and the in-place
@@ -480,6 +509,13 @@ with Poly1305 four blocks at once in AVX2, which GCC compiles faster.
 24-byte nonce, long enough to pick at random, as Go's
 `chacha20poly1305.NewX`. They run ChaCha20-Poly1305 under a subkey from
 `hchacha20(key, nonce[..16])`; `xchacha20_xor` is the bare stream.
+
+In place, `chacha20_poly1305_encrypt(key, nonce, aad, data) -> tag` and
+`chacha20_poly1305_decrypt(key, nonce, aad, data, tag) -> bool` (data
+zeroed on a mismatch), with `chacha20_poly1305_open` opening a sealed
+message; `xchacha20_poly1305_encrypt`, `_decrypt` and `_open` are the same
+for XChaCha20-Poly1305's 24-byte nonces. Poly1305 alone streams as
+`poly1305_init(key)`, `poly1305_update`, `poly1305_final` on a `Poly1305`.
 
 ### Elliptic curves
 
@@ -575,6 +611,22 @@ non-canonical encodings. In a native build (Apple M1, -O2) one X448 takes
 about 460 µs, five times X25519, and an Ed448 signature or verification
 about 1 ms, three times Ed25519.
 
+Below the protocols, the points: `ec_generator(c)`, `ec_infinity(c)`,
+`ec_add`, `ec_neg`, `ec_mul(c, k, p)` and `ec_mul_base(c, k)` (constant
+time, for a scalar as the curve's limbs), `ec_affine(c, p) -> x, y, ok`
+(false at infinity), and `ec_encode` / `ec_decode` with their `_compressed`
+forms. `ec_scalar(c, bytes) -> k, ok` reads a private scalar (1 ≤ k < n)
+and `ec_zero(c)` is a zero scalar of the curve's width. `Curve` and
+`EcPoint` are values to pass around, not to look inside.
+
+The edwards25519 group is public for protocols built on it (SPAKE2, which
+gslib's krb5 PA-SPAKE uses): `ed_base()`, `ed_identity()`, `ed_add`,
+`ed_neg`, `ed_mul(k, p)` and `ed_mul_base(k)` for a 32-byte little-endian
+scalar (constant time), `ed_encode`, `ed_decode(s) -> p, ok` (RFC 8032
+§5.1.3) and `ed_reduce(x)`, x mod L for up to 64 bytes. `EdPoint`,
+`Ed25519Key` and `Ed25519PublicKey` are opaque. For X25519,
+`x25519_base(scalar)` is a private scalar's public key.
+
 ### ML-KEM
 
 `mlkem_keygen(k)` gives a 64-byte seed (the private key, as in Go's
@@ -589,6 +641,10 @@ rejection key J(z ‖ c), selected with a mask. `mlkem_encaps_with` takes
 the message, for tests. Every reduction mod q, including Compress's
 division, is a multiply and a shift (the KyberSlash class of timing leaks
 cannot occur).
+
+`mlkem_ek_len(k)`, `mlkem_dk_len(k)` and `mlkem_ct_len(k)` give the sizes,
+and `mlkem_ek_ok(k, ek)` checks an encapsulation key (FIPS 203 §7.2's length
+and modulus checks).
 
 ### ML-DSA
 
@@ -606,6 +662,10 @@ representative, as Go's `crypto.MLDSAMu` does. Products are Montgomery
 reductions with masked corrections and Decompose is a multiply and shift,
 so the secret side never divides or branches on secret values; the
 rejection loop's restarts are public, as the standard allows.
+
+`mldsa_pk_len(set)`, `mldsa_sk_len(set)` and `mldsa_sig_len(set)` give the
+sizes; `mldsa_sign_with(set, seed, msg, ctx, rnd)` takes the randomness, for
+tests.
 
 ### SLH-DSA
 
@@ -657,6 +717,21 @@ the WOTS+ signature together. Secrets (SK.seed, SK.prf) only enter hashes;
 the tree and leaf indices, FORS indices and WOTS+ digits that the code
 branches on or indexes by are all in the signature.
 
+The sets are `SLHDSA_SHA2_128S`, `_128F`, `_192S`, `_192F`, `_256S`,
+`_256F` and `SLHDSA_SHAKE_128S` to `SLHDSA_SHAKE_256F` (1 to 12);
+`slhdsa_set_ok(set)` checks one, and `slhdsa_n`, `slhdsa_pk_len`,
+`slhdsa_sk_len`, `slhdsa_seed_len` and `slhdsa_sig_len` give its sizes.
+
+### Finite-field Diffie-Hellman
+
+`ffdh_prime(group)` is RFC 3526's MODP prime 14, 15 or 16 (2048, 3072,
+4096 bits). `ffdh_keygen(p, xlen) -> x, y` makes a secret exponent of xlen
+random bytes (at least 28) and y = 2^x mod p; `ffdh_shared(p, x, peer) ->
+secret, ok` is peer^x mod p, false for a peer value outside [2, p − 2]
+(`ffdh_value_ok(v, p)` checks one). `ffdh_modexp(base, x, p)` is base^x mod
+p in time that depends on the lengths alone. SSH's diffie-hellman-group14
+and -group16 key exchanges run on them.
+
 ### HPKE
 
 Algorithms are named by their RFC 9180 and draft-ietf-hpke-pq ids
@@ -677,9 +752,24 @@ length prefix is 16 bits.
 `hpke_seal_once` and `hpke_open_once` are Go's single-shot `Seal` and
 `Open`: the encapsulated key followed by the ciphertext.
 
+The suites are RFC 9180's numbers: the modes `HPKE_MODE_BASE`,
+`HPKE_MODE_PSK`, `HPKE_MODE_AUTH` and `HPKE_MODE_AUTH_PSK`; the KEMs
+`HPKE_DHKEM_P256`, `HPKE_DHKEM_P384`, `HPKE_DHKEM_P521`, `HPKE_DHKEM_X25519`,
+`HPKE_MLKEM512`, `HPKE_MLKEM768`, `HPKE_MLKEM1024` and the hybrids
+`HPKE_MLKEM768_P256`, `HPKE_MLKEM1024_P384` and `HPKE_MLKEM768_X25519`; the
+KDFs `HPKE_HKDF_SHA256`, `HPKE_HKDF_SHA384`, `HPKE_HKDF_SHA512`,
+`HPKE_SHAKE128` and `HPKE_SHAKE256`; the AEADs `HPKE_AES128GCM`,
+`HPKE_AES256GCM`, `HPKE_CHACHA20POLY1305` and `HPKE_EXPORT_ONLY`.
+`hpke_kem_ok(kem)` says whether a KEM is one of them, `hpke_npk(kem)` gives
+its public key's length, `hpke_public_key(kem, sk)` a private key's public
+key, `hpke_empty_context()` an empty `HpkeContext`, and `hpke_sender_with`
+takes the encapsulation's randomness, for tests.
+
 ### Hashes, HMAC, HKDF
 
-Every hash comes one-shot or streaming (`*_init`, `*_update`, `*_final`):
+Every hash comes one-shot or streaming, with an init, an update and a final
+(SHA-224 updates with `sha256_update`, the SHA-512 family with
+`sha512_update`, SHA-3 and SHAKE with `sha3_update`):
 - `sha1`;
 - `sha224` and `sha256`;
 - `sha384`, `sha512`, `sha512_224` and `sha512_256`;
@@ -723,6 +813,28 @@ lanes and then each block's rounds with BMI2's `rorx` and `andn`. On a
 Core i7-8700 (clang 17) that made SHA-1 15% faster, SHA-256 13% and
 SHA-512 27%.
 
+Hash ids are the `HASH_*` constants: `HASH_MD5`, `HASH_SHA1`,
+`HASH_SHA224`, `HASH_SHA256`, `HASH_SHA384` and `HASH_SHA512` (their bit
+counts), `HASH_SHA512_224`, `HASH_SHA512_256`, `HASH_SHA3_224` to
+`HASH_SHA3_512`, `HASH_BLAKE2B_256`, `HASH_BLAKE2B_384`, `HASH_BLAKE2B_512`
+and `HASH_BLAKE2S_256`. `hash_len(id)` and `hash_block(id)` give a hash's
+digest and block lengths and abort for an id that names none; `hash_ok(id)`
+checks one that comes from outside first.
+
+Every hash streams with a state of its own type: `Sha256` (`sha256_init`,
+`sha224_init`, `sha256_update`, `sha256_final`, `sha224_final`), `Sha512`
+(`sha512_init`, `sha384_init`, `sha512_256_init`, `sha512_224_init`,
+`sha512_update` and a final for each), `Sha1`, `Md5`, `Ripemd160`
+(`ripemd160_init`, `_update`, `_final`), `Keccak` (`sha3_init(bits)`,
+`shake_init(bits)`, `sha3_update`, `sha3_final`), `Blake2b`, `Blake2s`
+(`blake2b_init`, `blake2s_init`, their `_update` and `_final`), `Blake2xb`
+and `Blake2xs` (`blake2xs_init`, `_update`, `_read`). A final takes the
+context its own init made: `sha224_init` then `sha256_final` aborts.
+`kdf_update(s, data)` and `kdf_final(s, bits, out)` absorb and finish any
+of them, for code generic over the hash. `hmac_sha256`, `hmac_sha384` and
+`hmac_sha512` return fixed arrays, and `mgf1(id, out, seed)` XORs MGF1's
+output into out (RFC 8017 §B.2.1).
+
 ### Go's x/crypto extras
 
 - `md4(data)`, `ripemd160(data)`, each also streaming (`_init`,
@@ -743,10 +855,19 @@ SHA-512 27%.
   an empty password or salt, rounds below 1 or a key over 1024 bytes).
 - `blowfish_init(key)`, `cast5_init(key16)`, `twofish_init(key)`,
   `tea_init(key, rounds = 64)`, `xtea_init(key)`, `rc2_init(key,
-  effective_bits)`, each with `_encrypt_block` / `_decrypt_block` and
+  t1)` (RFC 2268's effective key bits), each with `_encrypt_block` / `_decrypt_block` and
   usable with every mode.
 - `xts_encrypt(k1, k2, sector, data)` and `xts_decrypt`, whole 16-byte
   blocks, as Go's x/crypto/xts.
+
+Each cipher's key schedule is a type of its own (`Blowfish`, `Cast5`,
+`Des`, `Des3`, `Tea`, `Xtea`, `Twofish`, `Rc2`, `Camellia`, and `Rc4`'s
+state), made by its `_init`; `cipher_block_len(k)`, `cipher_encrypt(k,
+block)` and `cipher_decrypt(k, block)` take any of them, which is how
+`bignum.modes` and `bignum.cmac` run them, and `cfb_crypt(k, iv, data,
+decrypt)` runs CFB either way. NaCl's `SECRETBOX_OVERHEAD` (16) is what
+sealing adds, and `box_seal_anonymous_with` takes the ephemeral key, for
+tests.
 
 ### Password hashing and key derivation
 
@@ -763,6 +884,10 @@ output as running them in parallel. Argon2i, and Argon2id in the first
 half of its first pass, read memory at positions that do not depend on
 the password. Argon2d, Argon2id after that, and scrypt read at
 password-dependent positions, as their designs intend.
+
+bcrypt's cost runs from `BCRYPT_MIN_COST` (4) to `BCRYPT_MAX_COST` (31),
+`BCRYPT_DEFAULT_COST` (10) by default; `bcrypt_hash_with(password, cost,
+salt)` takes the salt, for tests.
 
 ### Into the caller's buffers
 
@@ -1377,3 +1502,59 @@ In `examples/bignum/`, run from the repository's top as `goose examples/bignum/<
   num-bigint and crypto-bigint (`tools/rustbigbench`).
 - `bench.goose`: schoolbook vs Karatsuba by size, 10000!, 2048-bit
   modpow.
+
+<!-- api-index -->
+
+## API index
+
+Every public name of `bignum`, by module: what this README describes and 1.0
+keeps. (Generated from the sources by `scripts/api_index.py`.)
+
+- **`crypto.bignum`**: types `BigInt`; constants `KARA_WORDS` `KARA_SQR_WORDS`; `zero` `one` `from_u64` `big` `limbs` `big_of` `to_i64` `to_u64` `to_f64` `is_zero` `is_neg` `is_odd` `is_even` `sign` `neg` `abs` `cmp` `eq` `ne` `lt` `le` `gt` `ge` `cmp_i64` `add` `sub` `mul` `sqr` `divmod` `div` `rem` `divmod_floor` `div_floor` `mod_floor` `add_to` `sub_from` `add_i64_to` `mul_to` `mul_add_small_to` `div_small_to` `bit_len` `shl` `shr` `bit_and` `bit_or` `bit_xor` `bit_not` `test_bit` `pow` `mod_to` `modpow` `gcd` `lcm` `ext_gcd` `modinv` `isqrt` `parse` `format_base` `to_str` `to_hex` `format` `from_bytes_be` `from_bytes_le` `to_bytes_be` `to_bytes_le`
+- **`crypto.bignum.aes`**: types `Aes`; `aes_zeroize` `aes_init` `aes_init_soft` `aes_encrypt_block` `aes_decrypt_block` `aes_ctr_xor` `aes_ctr`
+- **`crypto.bignum.argon2`**: constants `ARGON2D` `ARGON2I` `ARGON2ID`; `argon2` `argon2id_key` `argon2i_key`
+- **`crypto.bignum.bcrypt`**: constants `BCRYPT_MIN_COST` `BCRYPT_MAX_COST` `BCRYPT_DEFAULT_COST`; `bcrypt_hash_with` `bcrypt_hash` `bcrypt_verify` `bcrypt_cost` `bcrypt_pbkdf`
+- **`crypto.bignum.blake2`**: types `Blake2b` `Blake2s` `Blake2xb` `Blake2xs`; `blake2b_init` `blake2b_update` `blake2b_final` `blake2b` `blake2s_init` `blake2s_update` `blake2s_final` `blake2s` `blake2xb_init` `blake2xb_update` `blake2xb_read` `blake2xb` `blake2xs_init` `blake2xs_update` `blake2xs_read` `blake2xs`
+- **`crypto.bignum.blowfish`**: types `Blowfish`; `blowfish_init` `blowfish_encrypt_block` `blowfish_decrypt_block` `cipher_block_len` `cipher_encrypt` `cipher_decrypt`
+- **`crypto.bignum.camellia`**: types `Camellia`; `camellia_init` `camellia_encrypt_block` `camellia_decrypt_block` `cipher_block_len` `cipher_encrypt` `cipher_decrypt`
+- **`crypto.bignum.cast5`**: types `Cast5`; `cast5_init` `cast5_encrypt_block` `cast5_decrypt_block` `cipher_block_len` `cipher_encrypt` `cipher_decrypt`
+- **`crypto.bignum.ccm`**: `aes_ccm_fits` `aes_ccm_encrypt` `aes_ccm_decrypt` `aes_ccm_seal` `aes_ccm_open`
+- **`crypto.bignum.chacha20`**: types `Poly1305`; constants `CHACHA20_POLY1305_MAX`; `chacha20_block` `chacha20_fits` `chacha20_try_xor` `chacha20_xor` `poly1305_init` `poly1305_update` `poly1305_final` `poly1305` `chacha20_poly1305_encrypt` `chacha20_poly1305_decrypt` `chacha20_poly1305_seal` `chacha20_poly1305_open` `hchacha20` `xchacha20_xor` `xchacha20_poly1305_encrypt` `xchacha20_poly1305_decrypt` `xchacha20_poly1305_seal` `xchacha20_poly1305_open`
+- **`crypto.bignum.cmac`**: `cmac` `cmac_verify` `cmac_verify_len`
+- **`crypto.bignum.ct`**: `ct_barrier_u32` `ct_barrier_u64` `ct_mask` `ct_is_zero_u32` `ct_eq_u32` `ct_lt_u32` `ct_select_u32` `ct_select` `ct_cswap` `ct_is_zero` `ct_eq` `ct_eq_bytes` `ct_add` `ct_sub` `ct_lt` `ct_cond_sub` `ct_mod_add` `ct_mod_sub` `ct_is_one` `ct_shr1` `ct_mod_small` `ct_div_exact` `ct_zeroize` `ct_scrub_stack`
+- **`crypto.bignum.des`**: types `Des` `Des3`; `des_init` `des_encrypt_block` `des_decrypt_block` `des3_init` `des3_encrypt_block` `des3_decrypt_block`
+- **`crypto.bignum.dsa`**: types `DsaKey`; `dsa_p` `dsa_q` `dsa_g` `dsa_y` `dsa_x` `dsa_key_from` `dsa_public` `dsa_generate_parameters` `dsa_keygen` `dsa_sign_with` `dsa_sign_digest` `dsa_sign_deterministic` `dsa_verify_digest` `dsa_sig_to_der` `dsa_sig_from_der`
+- **`crypto.bignum.ec`**: types `Curve` `EcPoint`; `ec_zero` `p224` `p256` `p384` `p521` `bp256` `bp384` `bp512` `secp256k1` `ec_infinity` `ec_generator` `ec_add` `ec_mul_base` `ec_mul` `ec_affine` `ec_encode` `ec_decode` `ec_neg` `ec_encode_compressed` `ec_decode_compressed` `ec_scalar` `ec_public_key` `ec_public_key_into` `ec_keygen` `ecdh_shared` `ecdh_shared_into` `ecdsa_sign` `ecdsa_sign_into` `ecdsa_sign_digest` `ecdsa_sign_digest_into` `ecdsa_verify_digest` `ecdsa_verify` `ecdsa_sig_to_der_into` `ecdsa_sig_to_der` `ecdsa_sig_from_der` `ecdsa_sig_from_der_into`
+- **`crypto.bignum.ed25519`**: types `EdPoint` `Ed25519Key` `Ed25519PublicKey`; `ed_identity` `ed_add` `ed_mul_base` `ed_neg` `ed_mul` `ed_encode` `ed_decode` `ed_base` `ed_reduce` `ed25519_public` `ed25519_key` `ed25519_keygen` `ed25519_sign` `ed25519_sign_key` `ed25519_sign_ctx` `ed25519_sign_ph` `ed25519_verifying_key` `ed25519_small_order` `ed25519_verify` `ed25519_verify_key` `ed25519_verify_strict` `ed25519_verify_key_strict` `ed25519_verify_ctx` `ed25519_verify_ph`
+- **`crypto.bignum.ed448`**: `ed448_public` `ed448_keygen` `ed448_sign` `ed448_prehash` `ed448_sign_ph` `ed448_verify` `ed448_verify_ph`
+- **`crypto.bignum.ffdh`**: `ffdh_prime` `ffdh_modexp` `ffdh_value_ok` `ffdh_keygen` `ffdh_shared`
+- **`crypto.bignum.gcm`**: types `AesGcm`; constants `GCM_MAX`; `aes_gcm_zeroize` `aes_gcm_init` `gcm_fits` `aes_gcm_encrypt` `aes_gcm_decrypt` `aes_gcm_seal` `aes_gcm_open`
+- **`crypto.bignum.hmac`**: constants `HASH_MD5` `HASH_SHA1` `HASH_SHA224` `HASH_SHA256` `HASH_SHA384` `HASH_SHA512` `HASH_SHA512_224` `HASH_SHA512_256` `HASH_SHA3_224` `HASH_SHA3_256` `HASH_SHA3_384` `HASH_SHA3_512` `HASH_BLAKE2B_256` `HASH_BLAKE2B_384` `HASH_BLAKE2B_512` `HASH_BLAKE2S_256` `HMAC_PREFIX_CT_MAX`; `hash_len` `hash_ok` `hash_block` `hash2` `hash_bits` `hmac` `hmac_prefix_ct_fits` `hmac_prefix_ct` `hmac_sha256` `hmac_sha384` `hmac_sha512` `hkdf_extract_into` `hkdf_expand_into` `hkdf_extract` `hkdf_expand` `hkdf` `mgf1`
+- **`crypto.bignum.hpke`**: types `HpkeContext`; constants `HPKE_MODE_BASE` `HPKE_MODE_PSK` `HPKE_MODE_AUTH` `HPKE_MODE_AUTH_PSK` `HPKE_DHKEM_P256` `HPKE_DHKEM_P384` `HPKE_DHKEM_P521` `HPKE_DHKEM_X25519` `HPKE_MLKEM512` `HPKE_MLKEM768` `HPKE_MLKEM1024` `HPKE_MLKEM768_P256` `HPKE_MLKEM1024_P384` `HPKE_MLKEM768_X25519` `HPKE_HKDF_SHA256` `HPKE_HKDF_SHA384` `HPKE_HKDF_SHA512` `HPKE_SHAKE128` `HPKE_SHAKE256` `HPKE_AES128GCM` `HPKE_AES256GCM` `HPKE_CHACHA20POLY1305` `HPKE_EXPORT_ONLY`; `hpke_kem_ok` `hpke_npk` `hpke_public_key` `hpke_derive_key_pair` `hpke_keygen` `hpke_empty_context` `hpke_sender_with` `hpke_sender` `hpke_recipient` `hpke_seal` `hpke_open` `hpke_export` `hpke_seal_once` `hpke_open_once`
+- **`crypto.bignum.kdf`**: `kdf_update` `kdf_final` `pbkdf2` `scrypt`
+- **`crypto.bignum.keywrap`**: `aes_key_wrap` `aes_key_unwrap` `aes_key_wrap_pad` `aes_key_unwrap_pad`
+- **`crypto.bignum.kmac`**: `kmac`
+- **`crypto.bignum.md4`**: `md4`
+- **`crypto.bignum.md5`**: types `Md5`; `md5_init` `md5_update` `md5_final` `md5`
+- **`crypto.bignum.mldsa`**: `mldsa_pk_len` `mldsa_sk_len` `mldsa_sig_len` `mldsa_public_key` `mldsa_keygen` `mldsa_expand_key` `mldsa_mu` `mldsa_sign` `mldsa_sign_deterministic` `mldsa_sign_with` `mldsa_sign_mu` `mldsa_sign_mu_deterministic` `mldsa_verify_mu` `mldsa_verify`
+- **`crypto.bignum.mlkem`**: `mlkem_ek_len` `mlkem_dk_len` `mlkem_ct_len` `mlkem_key_from_seed` `mlkem_keygen` `mlkem_ek_ok` `mlkem_encaps_with` `mlkem_encaps` `mlkem_key_from_seed_into` `mlkem_encaps_with_into` `mlkem_decaps_dk_into` `mlkem_decaps_dk` `mlkem_decaps`
+- **`crypto.bignum.modes`**: `cipher_block_len` `cipher_encrypt` `cipher_decrypt` `cbc_encrypt` `cbc_decrypt` `cfb_crypt` `cfb_encrypt` `cfb_decrypt` `ofb_xor` `ctr_xor` `xts_encrypt` `xts_decrypt` `pkcs7_pad` `pkcs7_unpad`
+- **`crypto.bignum.mont`**: `mont_m0i` `mont_mul` `mont_r2` `ct_reduce` `ct_mul` `mont_modexp` `limbs_from_be` `be_from_limbs` `ct_mod_inv`
+- **`crypto.bignum.nacl`**: constants `SECRETBOX_OVERHEAD`; `secretbox_seal` `secretbox_open` `box_keygen` `box_precompute` `box_seal` `box_open` `box_seal_anonymous_with` `box_seal_anonymous` `box_open_anonymous` `nacl_sign` `nacl_sign_open` `nacl_auth` `nacl_auth_verify`
+- **`crypto.bignum.rc2`**: types `Rc2`; `rc2_init` `rc2_encrypt_block` `rc2_decrypt_block` `cipher_block_len` `cipher_encrypt` `cipher_decrypt`
+- **`crypto.bignum.rc4`**: types `Rc4`; `rc4_init` `rc4_xor`
+- **`crypto.bignum.ripemd160`**: types `Ripemd160`; `ripemd160_init` `ripemd160_update` `ripemd160_final` `ripemd160`
+- **`crypto.bignum.rsa`**: types `RsaPublicKey` `RsaPrivateKey`; `rsa_bits` `rsa_size` `rsa_public` `rsa_public_from` `rsa_public_from_bytes` `rsa_key_from` `rsa_key_from_bytes` `rsa_key_from_nd` `rsa_key_from_bytes_nd` `rsa_n` `rsa_e` `rsa_d` `rsa_p` `rsa_q` `rsa_dp` `rsa_dq` `rsa_qinv` `rsa_has_primes` `rsa_keygen` `rsa_public_op_vartime` `rsa_public_op` `rsa_private_op` `rsa_private_raw` `has_digest_info` `digest_info` `rsa_sign_pkcs1` `rsa_sign_pkcs1_digest` `rsa_verify_pkcs1` `rsa_verify_pkcs1_digest` `rsa_sign_pss_with_salt` `rsa_sign_pss_digest_with_salt` `rsa_sign_pss` `rsa_sign_pss_digest` `rsa_verify_pss` `rsa_verify_pss_digest` `rsa_oaep_max` `rsa_encrypt_oaep_with_seed` `rsa_encrypt_oaep` `rsa_decrypt_oaep` `rsa_encrypt_pkcs1` `rsa_decrypt_pkcs1` `rsa_decrypt_pkcs1_session_key`
+- **`crypto.bignum.salsa20`**: `hsalsa20` `salsa20_xor`
+- **`crypto.bignum.sha1`**: types `Sha1`; `sha1_init` `sha1_update` `sha1_final` `sha1`
+- **`crypto.bignum.sha256`**: types `Sha256`; `sha256_init` `sha256_update` `sha256_final` `sha224_init` `sha224_final` `sha224` `sha256`
+- **`crypto.bignum.sha3`**: types `Keccak`; `sha3_init` `shake_init` `sha3_update` `shake_read` `sha3_final` `sha3` `sha3_into` `shake` `cshake_init` `cshake`
+- **`crypto.bignum.sha512`**: types `Sha512`; `sha512_init` `sha384_init` `sha512_224_init` `sha512_256_init` `sha512_update` `sha512_final` `sha512` `sha384` `sha384_final` `sha512_256_final` `sha512_224_final` `sha512_224` `sha512_256`
+- **`crypto.bignum.shamir`**: `shamir_split_xor_with` `shamir_split_xor` `shamir_join_xor` `shamir_split_gf8_with` `shamir_split_gf8` `shamir_join_gf8` `shamir_split_gf16_with` `shamir_split_gf16` `shamir_join_gf16` `prime_field_ok` `shamir_split_prime_with` `shamir_split_prime` `shamir_join_prime`
+- **`crypto.bignum.slhdsa`**: constants `SLHDSA_SHA2_128S` `SLHDSA_SHA2_128F` `SLHDSA_SHA2_192S` `SLHDSA_SHA2_192F` `SLHDSA_SHA2_256S` `SLHDSA_SHA2_256F` `SLHDSA_SHAKE_128S` `SLHDSA_SHAKE_128F` `SLHDSA_SHAKE_192S` `SLHDSA_SHAKE_192F` `SLHDSA_SHAKE_256S` `SLHDSA_SHAKE_256F` `SLHDSA_PH_SHAKE128` `SLHDSA_PH_SHAKE256`; `slhdsa_set_ok` `slhdsa_name` `slhdsa_set_of_name` `slhdsa_n` `slhdsa_pk_len` `slhdsa_sk_len` `slhdsa_seed_len` `slhdsa_sig_len` `slhdsa_keygen_internal` `slhdsa_key_from_seed` `slhdsa_keygen` `slhdsa_public_key` `slhdsa_check_key` `slhdsa_sign_internal` `slhdsa_verify_internal` `slhdsa_sign` `slhdsa_sign_deterministic` `slhdsa_sign_with` `slhdsa_verify` `slhdsa_hash_sign_with` `slhdsa_hash_sign` `slhdsa_hash_sign_deterministic` `slhdsa_hash_verify`
+- **`crypto.bignum.tea`**: types `Tea` `Xtea`; `tea_init` `tea_encrypt_block` `tea_decrypt_block` `xtea_init` `xtea_encrypt_block` `xtea_decrypt_block` `cipher_block_len` `cipher_encrypt` `cipher_decrypt`
+- **`crypto.bignum.twofish`**: types `Twofish`; `twofish_init` `twofish_encrypt_block` `twofish_decrypt_block` `cipher_block_len` `cipher_encrypt` `cipher_decrypt`
+- **`crypto.bignum.x25519`**: `x25519` `x25519_base` `x25519_keygen` `x25519_shared`
+- **`crypto.bignum.x448`**: `x448` `x448_base` `x448_keygen` `x448_shared`
+
+<!-- /api-index -->
