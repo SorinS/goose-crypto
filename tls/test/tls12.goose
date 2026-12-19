@@ -63,10 +63,10 @@ fn pump(c: tls::Conn&, cc: const tls::ClientConfig&, s: tls::Conn&, sc: const tl
     for round in 20 {
         if to_server.len == 0 { break; }
         var to_client: u8[>..] = [];
-        let rs = tls::server_feed(s, sc, to_server, to_client, sapp);
+        let rs = tls::feed(s, sc, to_server, to_client, sapp);
         to_server.clear();
         if to_client.len == 0 { break; }
-        let rc = tls::client_feed(c, cc, to_client, to_server, capp);
+        let rc = tls::feed(c, cc, to_client, to_server, capp);
     }
 }
 
@@ -98,7 +98,7 @@ fn connect(cc: const tls::ClientConfig&, sc: const tls::ServerConfig&) -> Outcom
     var to_server: u8[>..] = [];
     var capp: u8[>..] = [];
     var sapp: u8[>..] = [];
-    tls::client_start(c, cc, to_server);
+    tls::start(c, cc, to_server);
     pump(c, cc, s, sc, to_server, capp, sapp);
     var ok = tls::connected(c) && tls::connected(s);
     if ok {
@@ -108,7 +108,7 @@ fn connect(cc: const tls::ClientConfig&, sc: const tls::ServerConfig&) -> Outcom
         pump(c, cc, s, sc, to_server, capp, sapp);
         var to_client: u8[>..] = [];
         let sent2 = tls::send(s, "pong", to_client);
-        let r = tls::client_feed(c, cc, to_client, to_server, capp);
+        let r = tls::feed(c, cc, to_client, to_server, capp);
         ok = sapp == big && capp == "pong";
         tls::close(c, to_server);
         pump(c, cc, s, sc, to_server, capp, sapp);
@@ -228,23 +228,23 @@ fn versions() {
         var c_old = tls::client(cc_old);
         var s = tls::server(sc);
         var ch: u8[>..] = [];
-        tls::client_start(c_old, cc_old, ch);
+        tls::start(c_old, cc_old, ch);
         var flight: u8[>..] = [];
         var app: u8[>..] = [];
-        let r = tls::server_feed(s, sc, ch, flight, app);
+        let r = tls::feed(s, sc, ch, flight, app);
         check("sentinel set", s.random[24..] == "DOWNGRD\x01");
         var cc_new = tls::client_config("example.com", field("root", "", 2));
         cc_new.now = NOW;
         var c_new = tls::client(cc_new);
         var ch2: u8[>..] = [];
-        tls::client_start(c_new, cc_new, ch2);
+        tls::start(c_new, cc_new, ch2);
         var out: u8[>..] = [];
-        let r2 = tls::client_feed(c_new, cc_new, flight, out, app);
+        let r2 = tls::feed(c_new, cc_new, flight, out, app);
         check("downgrade refused", tls::failed(c_new) && c_new.alert == tls::ALERT_ILLEGAL_PARAMETER);
         // A server that stops at TLS 1.2 sets no sentinel.
         var s2 = tls::server(sc12);
         var flight2: u8[>..] = [];
-        let r3 = tls::server_feed(s2, sc12, ch, flight2, app);
+        let r3 = tls::feed(s2, sc12, ch, flight2, app);
         check("no sentinel", s2.random[24..] != "DOWNGRD\x01");
     }
     // TLS_FALLBACK_SCSV: refused by a server that does better, not by one
@@ -330,7 +330,7 @@ fn resumption() {
         strict.session = o1.session;
         var c = tls::client(strict);
         var out: u8[>..] = [];
-        tls::client_start(c, strict, out);
+        tls::start(c, strict, out);
         check("unverified: not offered when verifying", !c.session12_offered);
         let o2 = connect(strict, sc);
         check("full handshake instead", o2.ok && !o2.resumed && o2.session.verified);
@@ -340,7 +340,7 @@ fn resumption() {
         other.session = o2.session;
         var c2 = tls::client(other);
         var out2: u8[>..] = [];
-        tls::client_start(c2, other, out2);
+        tls::start(c2, other, out2);
         check("roots replaced: not offered", !c2.session12_offered);
         // The server resumes a session only for the name it was made for.
         var renamed = copy(nv);
@@ -571,37 +571,37 @@ fn records() {
         var to_server: u8[>..] = [];
         var capp: u8[>..] = [];
         var sapp: u8[>..] = [];
-        tls::client_start(c, cc, to_server);
+        tls::start(c, cc, to_server);
         pump(c, cc, s, sc, to_server, capp, sapp);
         check("connected", tls::connected(c) && tls::connected(s));
         // The server's HelloRequest: the client answers no_renegotiation.
         let hello_request: u8[4] = [0, 0, 0, 0];
         var to_client = tls::seal_record(s.write, tls::CT_HANDSHAKE, hello_request);
         var back: u8[>..] = [];
-        let r1 = tls::client_feed(c, cc, to_client, back, capp);
+        let r1 = tls::feed(c, cc, to_client, back, capp);
         check(str("hello request ", suite_name(id)), tls::connected(c) && back.len > 0);
-        let r2 = tls::server_feed(s, sc, back, to_client, sapp);
+        let r2 = tls::feed(s, sc, back, to_client, sapp);
         check("warning dropped", tls::connected(s));
         // A ClientHello after the handshake: the server answers the same.
         var hello: u8[>..] = [];
         var c2 = tls::client(cc);
-        tls::client_start(c2, cc, hello);
+        tls::start(c2, cc, hello);
         var renego = tls::seal_record(c.write, tls::CT_HANDSHAKE, hello[5..]);
         var reply: u8[>..] = [];
-        let r3 = tls::server_feed(s, sc, renego, reply, sapp);
+        let r3 = tls::feed(s, sc, renego, reply, sapp);
         check("renegotiation refused", tls::connected(s) && reply.len > 0);
-        let r4 = tls::client_feed(c, cc, reply, back, capp);
+        let r4 = tls::feed(c, cc, reply, back, capp);
         check("still connected", tls::connected(c));
         // Data still flows; then one changed byte.
         var data: u8[>..] = [];
         check("send", tls::send(c, "hello", data));
-        let r5 = tls::server_feed(s, sc, data, reply, sapp);
+        let r5 = tls::feed(s, sc, data, reply, sapp);
         check("data after refusal", sapp == "hello");
         var bad: u8[>..] = [];
         check("send", tls::send(c, "hello again", bad));
         bad[bad.len - 3] ^= 1;
         reply.clear();
-        let r6 = tls::server_feed(s, sc, bad, reply, sapp);
+        let r6 = tls::feed(s, sc, bad, reply, sapp);
         check(str("tampered ", suite_name(id)), tls::failed(s) && s.alert == tls::ALERT_BAD_RECORD_MAC);
     }
 }
@@ -617,28 +617,28 @@ fn renegotiation_flood() {
     var to_server: u8[>..] = [];
     var capp: u8[>..] = [];
     var sapp: u8[>..] = [];
-    tls::client_start(c, cc, to_server);
+    tls::start(c, cc, to_server);
     pump(c, cc, s, sc, to_server, capp, sapp);
     check("connected", tls::connected(c) && tls::connected(s));
     var hellos: u8[>..] = [];
     for i in 1000 { hellos.append([1, 0, 0, 0]); }
     let flood = tls::seal_record(c.write, tls::CT_HANDSHAKE, hellos);
     var reply: u8[>..] = [];
-    let r1 = tls::server_feed(s, sc, flood, reply, sapp);
+    let r1 = tls::feed(s, sc, flood, reply, sapp);
     check("a server: renegotiation asked twice", tls::failed(s) && s.alert == tls::ALERT_UNEXPECTED_MESSAGE &&
           reply.len < 200);
     // The other way, on a new connection.
     var c2 = tls::client(cc);
     var s2 = tls::server(sc);
     to_server.clear();
-    tls::client_start(c2, cc, to_server);
+    tls::start(c2, cc, to_server);
     pump(c2, cc, s2, sc, to_server, capp, sapp);
     check("connected again", tls::connected(c2) && tls::connected(s2));
     var requests: u8[>..] = [];
     for i in 1000 { requests.append([0, 0, 0, 0]); }
     let flood2 = tls::seal_record(s2.write, tls::CT_HANDSHAKE, requests);
     var back: u8[>..] = [];
-    let r2 = tls::client_feed(c2, cc, flood2, back, capp);
+    let r2 = tls::feed(c2, cc, flood2, back, capp);
     check("a client: HelloRequest twice", tls::failed(c2) && c2.alert == tls::ALERT_UNEXPECTED_MESSAGE &&
           back.len < 200);
 }

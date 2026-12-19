@@ -59,7 +59,7 @@ fn run(version: u16, kind: const u8[:]) {
     var to_server: u8[>..] = [];
     var capp: u8[>..] = [];
     var sapp: u8[>..] = [];
-    tls::client_start(c, cc, to_server);
+    tls::start(c, cc, to_server);
     for round in 20 {
         if to_server.len == 0 { break; }
         var to_client: u8[>..] = [];

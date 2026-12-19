@@ -54,10 +54,10 @@ fn pump(c: tls::Conn&, cc: const tls::ClientConfig&, s: tls::Conn&, sc: const tl
     for round in 20 {
         if to_server.len == 0 { break; }
         var to_client: u8[>..] = [];
-        let rs = tls::server_feed(s, sc, to_server, to_client, sapp);
+        let rs = tls::feed(s, sc, to_server, to_client, sapp);
         to_server.clear();
         if to_client.len == 0 { break; }
-        let rc = tls::client_feed(c, cc, to_client, to_server, capp);
+        let rc = tls::feed(c, cc, to_client, to_server, capp);
     }
 }
 
@@ -79,7 +79,7 @@ fn handshake_ok(label: const u8[:], cc: const tls::ClientConfig&, sc: const tls:
     var to_server: u8[>..] = [];
     var capp: u8[>..] = [];
     var sapp: u8[>..] = [];
-    tls::client_start(c, cc, to_server);
+    tls::start(c, cc, to_server);
     pump(c, cc, s, sc, to_server, capp, sapp);
     let ok = tls::connected(c) && tls::connected(s);
     check(label, ok);
@@ -90,7 +90,7 @@ fn handshake_ok(label: const u8[:], cc: const tls::ClientConfig&, sc: const tls:
     check("server got", sapp == "ping");
     var to_client: u8[>..] = [];
     check("server send", tls::send(s, "pong", to_client));
-    let r1 = tls::client_feed(c, cc, to_client, to_server, capp);
+    let r1 = tls::feed(c, cc, to_client, to_server, capp);
     check("client got", capp == "pong");
     check("key update", tls::key_update(c, true, to_server));
     var big: u8[>..] = [];
@@ -102,7 +102,7 @@ fn handshake_ok(label: const u8[:], cc: const tls::ClientConfig&, sc: const tls:
     var more: u8[>..] = [];
     check("server after update", tls::send(s, "again", more));
     capp.clear();
-    let r2 = tls::client_feed(c, cc, more, to_server, capp);
+    let r2 = tls::feed(c, cc, more, to_server, capp);
     check("client after update", capp == "again");
     // Close.
     tls::close(c, to_server);
@@ -118,7 +118,7 @@ fn handshake_alert(cc: const tls::ClientConfig&, sc: const tls::ServerConfig&) -
     var to_server: u8[>..] = [];
     var capp: u8[>..] = [];
     var sapp: u8[>..] = [];
-    tls::client_start(c, cc, to_server);
+    tls::start(c, cc, to_server);
     pump(c, cc, s, sc, to_server, capp, sapp);
     return c.alert, s.alert;
 }
@@ -164,7 +164,7 @@ fn mlkem_groups() {
         var tq: u8[>..] = [];
         var caq: u8[>..] = [];
         var saq: u8[>..] = [];
-        tls::client_start(cq, cg, tq);
+        tls::start(cq, cg, tq);
         pump(cq, cg, sq, sg, tq, caq, saq);
         check("ml-kem group", tls::connected(cq) && tls::connected(sq) && cq.group == pq[gi] && sq.group == pq[gi] &&
               !cq.hrr && cq.sch.c_ap == sq.sch.c_ap);
@@ -176,7 +176,7 @@ fn mlkem_groups() {
         var cf = tls::client(cg);
         var sff = tls::server(sf);
         tq.clear();
-        tls::client_start(cf, cg, tq);
+        tls::start(cf, cg, tq);
         pump(cf, cg, sff, sf, tq, caq, saq);
         check("ecdh beside the hybrid", tls::connected(cf) && cf.group == classic[gi] && !cf.hrr);
     }
@@ -195,7 +195,7 @@ fn hybrid_defaults() {
     var t3: u8[>..] = [];
     var ca3: u8[>..] = [];
     var sa3: u8[>..] = [];
-    tls::client_start(c3, cn, t3);
+    tls::start(c3, cn, t3);
     pump(c3, cn, s3, sn, t3, ca3, sa3);
     check("hrr to secp384r1mlkem1024", tls::connected(c3) && c3.hrr && c3.group == tls::GROUP_SECP384R1MLKEM1024);
     // The native key formats load too.
@@ -214,7 +214,7 @@ fn hybrid_defaults() {
     var ts: u8[>..] = [];
     var ca0: u8[>..] = [];
     var sa0: u8[>..] = [];
-    tls::client_start(c0, cd, ts);
+    tls::start(c0, cd, ts);
     pump(c0, cd, s0, sd, ts, ca0, sa0);
     check("hybrid default", tls::connected(c0) && c0.group == tls::GROUP_X25519MLKEM768 && s0.group == tls::GROUP_X25519MLKEM768);
     // A server without ML-KEM takes the X25519 share, with no retry.
@@ -224,7 +224,7 @@ fn hybrid_defaults() {
     var c1 = tls::client(cd);
     var s1 = tls::server(sx);
     ts.clear();
-    tls::client_start(c1, cd, ts);
+    tls::start(c1, cd, ts);
     pump(c1, cd, s1, sx, ts, ca0, sa0);
     check("x25519 beside the hybrid", tls::connected(c1) && c1.group == tls::GROUP_X25519 && !c1.hrr);
     // A retry for the hybrid.
@@ -238,7 +238,7 @@ fn hybrid_defaults() {
     var c2h = tls::client(cr);
     var s2h = tls::server(sh);
     ts.clear();
-    tls::client_start(c2h, cr, ts);
+    tls::start(c2h, cr, ts);
     pump(c2h, cr, s2h, sh, ts, ca0, sa0);
     check("hrr to the hybrid", tls::connected(c2h) && c2h.hrr && c2h.group == tls::GROUP_X25519MLKEM768);
 }
@@ -259,7 +259,7 @@ fn hrr_and_alpn() {
     var to_server: u8[>..] = [];
     var capp: u8[>..] = [];
     var sapp: u8[>..] = [];
-    tls::client_start(c, cc, to_server);
+    tls::start(c, cc, to_server);
     pump(c, cc, s, sc, to_server, capp, sapp);
     check("hrr", tls::connected(c) && tls::connected(s) && c.hrr && s.hrr && c.group == tls::GROUP_SECP256R1);
 
@@ -273,7 +273,7 @@ fn hrr_and_alpn() {
     var c2 = tls::client(ca);
     var s2 = tls::server(sa);
     to_server.clear();
-    tls::client_start(c2, ca, to_server);
+    tls::start(c2, ca, to_server);
     pump(c2, ca, s2, sa, to_server, capp, sapp);
     check("alpn", tls::connected(c2) && c2.alpn == "h2" && s2.alpn == "h2");
     var sn = server_cfg("ed25519");
@@ -293,19 +293,19 @@ fn oversized_handshake() {
     var rec: u8[>..] = [22, 3, 1, 0, 8, 1, 0x01, 0x11, 0x70, 3, 3, 0, 0];
     var out: u8[>..] = [];
     var app: u8[>..] = [];
-    let r = tls::server_feed(s, sc, rec, out, app);
+    let r = tls::feed(s, sc, rec, out, app);
     check("oversized handshake message: decode_error", r == -1 && s.alert == tls::ALERT_DECODE_ERROR);
     // The limit is the body's, 65536 bytes, as Go's maxHandshake: a header
     // announcing 65536 waits for the rest, one announcing 65537 is refused.
     var at: u8[>..] = [22, 3, 1, 0, 8, 1, 0x01, 0x00, 0x00, 3, 3, 0, 0];
     var s_at = tls::server(sc);
     var out_at: u8[>..] = [];
-    check("a 65536-byte handshake body: taken so far", tls::server_feed(s_at, sc, at, out_at, app) == 0 && out_at.len == 0);
+    check("a 65536-byte handshake body: taken so far", tls::feed(s_at, sc, at, out_at, app) == 0 && out_at.len == 0);
     var past: u8[>..] = [22, 3, 1, 0, 8, 1, 0x01, 0x00, 0x01, 3, 3, 0, 0];
     var s_past = tls::server(sc);
     var out_past: u8[>..] = [];
     check("a 65537-byte handshake body: decode_error",
-          tls::server_feed(s_past, sc, past, out_past, app) == -1 && s_past.alert == tls::ALERT_DECODE_ERROR);
+          tls::feed(s_past, sc, past, out_past, app) == -1 && s_past.alert == tls::ALERT_DECODE_ERROR);
     // An empty cipher_suites, which must hold at least one suite: as
     // tlsfuzzer makes it from a hello with an empty session ID and one
     // extension, by setting the session ID's length to 5.
@@ -316,7 +316,7 @@ fn oversized_handshake() {
     rec2.append(hello);
     var s2 = tls::server(sc);
     var out2: u8[>..] = [];
-    let r2 = tls::server_feed(s2, sc, rec2, out2, app);
+    let r2 = tls::feed(s2, sc, rec2, out2, app);
     check("empty cipher_suites: decode_error", r2 == -1 && s2.alert == tls::ALERT_DECODE_ERROR);
 }
 
@@ -397,13 +397,13 @@ fn records() {
     var c3 = tls::client(cc3);
     var s3 = tls::server(sc3);
     to_server.clear();
-    tls::client_start(c3, cc3, to_server);
+    tls::start(c3, cc3, to_server);
     pump(c3, cc3, s3, sc3, to_server, capp, sapp);
     var to_client: u8[>..] = [];
     check("send", tls::send(s3, "secret", to_client));
     to_client[to_client.len - 3] ^= 1;
     capp.clear();
-    let r = tls::client_feed(c3, cc3, to_client, to_server, capp);
+    let r = tls::feed(c3, cc3, to_client, to_server, capp);
     check("bad record", r == -1 && tls::failed(c3) && c3.alert == tls::ALERT_BAD_RECORD_MAC && capp.len == 0);
     // Bytes fed one at a time still assemble into records.
     var cc4 = client_cfg();
@@ -411,12 +411,12 @@ fn records() {
     var c4 = tls::client(cc4);
     var s4 = tls::server(sc4);
     var hello: u8[>..] = [];
-    tls::client_start(c4, cc4, hello);
+    tls::start(c4, cc4, hello);
     var reply: u8[>..] = [];
-    for i in hello.len { let rr = tls::server_feed(s4, sc4, hello[i..i + 1], reply, sapp); }
+    for i in hello.len { let rr = tls::feed(s4, sc4, hello[i..i + 1], reply, sapp); }
     var fin: u8[>..] = [];
-    for i in reply.len { let rr = tls::client_feed(c4, cc4, reply[i..i + 1], fin, capp); }
-    let rr = tls::server_feed(s4, sc4, fin, reply, sapp);
+    for i in reply.len { let rr = tls::feed(c4, cc4, reply[i..i + 1], fin, capp); }
+    let rr = tls::feed(s4, sc4, fin, reply, sapp);
     check("byte at a time", tls::connected(c4) && tls::connected(s4));
 }
 
@@ -481,7 +481,7 @@ fn server_alert(rec: const u8[:]) -> u8 {
     var s = tls::server(sc);
     var out: u8[>..] = [];
     var app: u8[>..] = [];
-    let r = tls::server_feed(s, sc, rec, out, app);
+    let r = tls::feed(s, sc, rec, out, app);
     return s.alert;
 }
 
@@ -516,11 +516,11 @@ fn certificate_request_case(ctx: const u8[:], sigs: const u8[:]) -> i64, u8 {
     var ts: u8[>..] = [];
     var tc: u8[>..] = [];
     var app: u8[>..] = [];
-    tls::client_start(c, cc, ts);
-    let rs = tls::server_feed(s, sc, ts, tc, app);
+    tls::start(c, cc, ts);
+    let rs = tls::feed(s, sc, ts, tc, app);
     let n = 5 + ((tc[3] as i64) << 8 | tc[4]);
     ts.clear();
-    let rc = tls::client_feed(c, cc, tc[..n], ts, app);
+    let rc = tls::feed(c, cc, tc[..n], ts, app);
     var k = tls::record_keys(s.suite, s.sch.s_hs);
     let ee: u8[2] = [0, 0];
     var flight: u8[>..] = [];
@@ -533,7 +533,7 @@ fn certificate_request_case(ctx: const u8[:], sigs: const u8[:]) -> i64, u8 {
     put16(cr, exts.len);
     cr.append(exts);
     flight.append(tls::seal_record(k, tls::CT_HANDSHAKE, tls::handshake_message(tls::HS_CERTIFICATE_REQUEST, cr)));
-    let r = tls::client_feed(c, cc, flight, ts, app);
+    let r = tls::feed(c, cc, flight, ts, app);
     return c.state, c.alert;
 }
 
@@ -577,12 +577,12 @@ fn client_strictness() {
     nameless.server_name.clear();
     var c0 = tls::client(nameless);
     var out0: u8[>..] = [];
-    tls::client_start(c0, nameless, out0);
+    tls::start(c0, nameless, out0);
     check("verify with no server name: refused", tls::failed(c0) && c0.alert == tls::ALERT_INTERNAL_ERROR && out0.len == 0);
     nameless.verify = false;
     var c1 = tls::client(nameless);
     out0.clear();
-    tls::client_start(c1, nameless, out0);
+    tls::start(c1, nameless, out0);
     check("no server name, not verifying: starts", !tls::failed(c1) && out0.len > 0);
 
     // CertificateRequest in the handshake: an empty context and a whole,
@@ -602,12 +602,12 @@ fn client_strictness() {
     let cc = client_cfg();
     var c = tls::client(cc);
     var ch1: u8[>..] = [];
-    tls::client_start(c, cc, ch1);
+    tls::start(c, cc, ch1);
     var cookie: u8[>..] = [];
     put_ext(cookie, 44, [0, 3, 'a', 'b', 'c']);
     var out: u8[>..] = [];
     var app: u8[>..] = [];
-    let r = tls::client_feed(c, cc, hrr_record(c, cookie), out, app);
+    let r = tls::feed(c, cc, hrr_record(c, cookie), out, app);
     check("cookie-only HelloRetryRequest: taken", r == 0 && c.hrr && !tls::failed(c) && out.len > 6 && out[0] == 20);
     if r == 0 && out.len > 6 {
         let ch2 = out[6..];
@@ -621,9 +621,9 @@ fn client_strictness() {
     // One with neither a group nor a cookie would change nothing.
     var c2 = tls::client(cc);
     var ch: u8[>..] = [];
-    tls::client_start(c2, cc, ch);
+    tls::start(c2, cc, ch);
     out.clear();
-    let r2 = tls::client_feed(c2, cc, hrr_record(c2, ""), out, app);
+    let r2 = tls::feed(c2, cc, hrr_record(c2, ""), out, app);
     check("empty HelloRetryRequest: illegal_parameter", r2 == -1 && c2.alert == tls::ALERT_ILLEGAL_PARAMETER);
 }
 
@@ -636,7 +636,7 @@ fn secrets_wiped() {
     var ts: u8[>..] = [];
     var capp: u8[>..] = [];
     var sapp: u8[>..] = [];
-    tls::client_start(c, cc, ts);
+    tls::start(c, cc, ts);
     pump(c, cc, s, sc, ts, capp, sapp);
     let zeros: u8[32] = [0; 32];
     check("secrets before close", tls::connected(c) && c.sch.c_ap[..] != zeros[..]);
@@ -651,7 +651,28 @@ fn secrets_wiped() {
     check("closed twice: nothing more sent", again.len == 0);
 }
 
+// What a client cannot start, and an ALPN list cannot hold, are refused
+// where they aborted; no_conn is a connection to fill later.
+fn entry_refusals() {
+    var cc = client_cfg();
+    cc.groups.clear();
+    var c = tls::client(cc);
+    var out: u8[>..] = [];
+    check("start: no groups", tls::start(c, cc, out) == -1 && out.len == 0 && tls::failed(c));
+    var ok_cc = client_cfg();
+    var c2 = tls::client(ok_cc);
+    check("start: a ClientHello", tls::start(c2, ok_cc, out) == 0 && out.len > 0);
+    var list: u8[..255] = [];
+    var long: u8[>..] = [];
+    long.resize(255, 'p');
+    check("add_alpn: empty, too long", !tls::add_alpn(list, "") && !tls::add_alpn(list, long) && list.len == 0 &&
+          tls::add_alpn(list, "h2") && list.len == 3);
+    let nc = tls::no_conn();
+    check("no_conn", !tls::connected(nc) && !tls::failed(nc));
+}
+
 fn main() {
+    entry_refusals();
     server_strictness();
     client_strictness();
     secrets_wiped();

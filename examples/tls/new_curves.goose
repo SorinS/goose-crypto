@@ -51,10 +51,10 @@ fn pump(c: tls::Conn&, cc: const tls::ClientConfig&, s: tls::Conn&, sc: const tl
     for round in 20 {
         if to_server.len == 0 { break; }
         var to_client: u8[>..] = [];
-        let rs = tls::server_feed(s, sc, to_server, to_client, sapp);
+        let rs = tls::feed(s, sc, to_server, to_client, sapp);
         to_server.clear();
         if to_client.len == 0 { break; }
-        let rc = tls::client_feed(c, cc, to_client, to_server, capp);
+        let rc = tls::feed(c, cc, to_client, to_server, capp);
     }
 }
 
@@ -73,7 +73,7 @@ fn connect(label: const u8[:], cc: const tls::ClientConfig&, sc: const tls::Serv
     var to_server: u8[>..] = [];
     var capp: u8[>..] = [];
     var sapp: u8[>..] = [];
-    tls::client_start(c, cc, to_server);
+    tls::start(c, cc, to_server);
     pump(c, cc, s, sc, to_server, capp, sapp);
     guard tls::connected(c) && tls::connected(s) else { print(label, ": alerts ", c.alert, " ", s.alert); exit(1); }
     guard tls::peer_verified(c) && tls::peer_verified(s) else { fail("a certificate was not checked"); }
@@ -81,7 +81,7 @@ fn connect(label: const u8[:], cc: const tls::ClientConfig&, sc: const tls::Serv
     pump(c, cc, s, sc, to_server, capp, sapp);
     var to_client: u8[>..] = [];
     let sent2 = tls::send(s, "hi", to_client);
-    let r = tls::client_feed(c, cc, to_client, to_server, capp);
+    let r = tls::feed(c, cc, to_client, to_server, capp);
     guard sent && sent2 && sapp == "hello" && capp == "hi" else { fail("data lost"); }
     guard c.group == s.group else { fail("the sides disagree on the group"); }
     print(label, ": TLS ", if tls::version(c) == tls::VERSION_TLS13 { "1.3" } else { "1.2" }, ", group 0x",

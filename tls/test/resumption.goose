@@ -58,10 +58,10 @@ fn pump(c: tls::Conn&, cc: const tls::ClientConfig&, s: tls::Conn&, sc: const tl
     for round in 20 {
         if to_server.len == 0 { break; }
         var to_client: u8[>..] = [];
-        let rs = tls::server_feed(s, sc, to_server, to_client, sapp);
+        let rs = tls::feed(s, sc, to_server, to_client, sapp);
         to_server.clear();
         if to_client.len == 0 { break; }
-        let rc = tls::client_feed(c, cc, to_client, to_server, capp);
+        let rc = tls::feed(c, cc, to_client, to_server, capp);
     }
 }
 
@@ -86,7 +86,7 @@ fn connect(label: const u8[:], cc: const tls::ClientConfig&, sc: const tls::Serv
     var to_server: u8[>..] = [];
     var capp: u8[>..] = [];
     var sapp: u8[>..] = [];
-    tls::client_start(c, cc, to_server);
+    tls::start(c, cc, to_server);
     pump(c, cc, s, sc, to_server, capp, sapp);
     let ok = tls::connected(c) && tls::connected(s);
     if !ok { print("   ", label, ": client state ", c.state, " alert ", c.alert, "; server state ", s.state, " alert ", s.alert); }
@@ -94,7 +94,7 @@ fn connect(label: const u8[:], cc: const tls::ClientConfig&, sc: const tls::Serv
     pump(c, cc, s, sc, to_server, capp, sapp);
     var to_client: u8[>..] = [];
     let sent2 = tls::send(s, "pong", to_client);
-    let r = tls::client_feed(c, cc, to_client, to_server, capp);
+    let r = tls::feed(c, cc, to_client, to_server, capp);
     let data = sent && sent2 && sapp == "ping" && capp == "pong";
     // Both sides agree on resumption; resumed, the server's chain is the
     // session's, verified when the client verifies.
@@ -110,7 +110,7 @@ fn connect(label: const u8[:], cc: const tls::ClientConfig&, sc: const tls::Serv
 fn offered(cc: const tls::ClientConfig&) -> bool {
     var c = tls::client(cc);
     var out: u8[>..] = [];
-    tls::client_start(c, cc, out);
+    tls::start(c, cc, out);
     return c.psk_offered;
 }
 
@@ -210,7 +210,7 @@ fn main() {
     var ts: u8[>..] = [];
     var ca: u8[>..] = [];
     var sa: u8[>..] = [];
-    tls::client_start(c5, rc_hrr, ts);
+    tls::start(c5, rc_hrr, ts);
     pump(c5, rc_hrr, s5, sc_hrr, ts, ca, sa);
     check("resumed after HelloRetryRequest", tls::connected(c5) && tls::connected(s5) && c5.hrr && tls::resumed(c5) &&
           tls::resumed(s5));
@@ -238,7 +238,7 @@ fn main() {
     sc_late.now = late.now;
     var c9 = tls::client(late);
     var out9: u8[>..] = [];
-    tls::client_start(c9, late, out9);
+    tls::start(c9, late, out9);
     check("expired session not offered", !c9.psk_offered);
     // Resumed on day 6, the new ticket keeps the first handshake's time:
     // offered on day 8 (the client got it two days before), the server
@@ -265,7 +265,7 @@ fn main() {
     other_name.server_name.append("localhost");
     var c10 = tls::client(other_name);
     var out10: u8[>..] = [];
-    tls::client_start(c10, other_name, out10);
+    tls::start(c10, other_name, out10);
     check("other name: not offered", !c10.psk_offered);
     // The server resumes a session only for the name it was made for: one
     // offered under another name (a client not verifying, its session
@@ -295,11 +295,11 @@ fn main() {
     var c13 = tls::client(rc);
     var s13 = tls::server(sc);
     var hello: u8[>..] = [];
-    tls::client_start(c13, rc, hello);
+    tls::start(c13, rc, hello);
     hello[hello.len - 1] ^= 1;                   // the binder ends the ClientHello
     var reply: u8[>..] = [];
     var app13: u8[>..] = [];
-    let rr = tls::server_feed(s13, sc, hello, reply, app13);
+    let rr = tls::feed(s13, sc, hello, reply, app13);
     check("changed binder", rr == -1 && s13.alert == tls::ALERT_DECRYPT_ERROR);
 
     verification_policy(sc, sess);

@@ -42,10 +42,10 @@ fn pump(c: tls::Conn&, cc: const tls::ClientConfig&, s: tls::Conn&, sc: const tl
     for round in 20 {
         if to_server.len == 0 { break; }
         var to_client: u8[>..] = [];
-        let rs = tls::server_feed(s, sc, to_server, to_client, sapp);
+        let rs = tls::feed(s, sc, to_server, to_client, sapp);
         to_server.clear();
         if to_client.len == 0 { break; }
-        let rc = tls::client_feed(c, cc, to_client, to_server, capp);
+        let rc = tls::feed(c, cc, to_client, to_server, capp);
     }
 }
 
@@ -60,7 +60,7 @@ fn run() {
     var to_server: u8[>..] = [];
     var capp:      u8[>..] = [];
     var sapp:      u8[>..] = [];
-    tls::client_start(c, cc, to_server);                 // the ClientHello
+    tls::start(c, cc, to_server);                 // the ClientHello
     pump(c, cc, s, sc, to_server, capp, sapp);
     guard tls::connected(c) && tls::connected(s) else {
         print("handshake: failed, client alert ", c.alert, ", server alert ", s.alert);
@@ -74,7 +74,7 @@ fn run() {
     pump(c, cc, s, sc, to_server, capp, sapp);
     var to_client: u8[>..] = [];
     guard tls::send(s, "HTTP/1.0 200 OK\r\n\r\nhello", to_client) else { print("handshake: send failed"); exit(1); }
-    let r = tls::client_feed(c, cc, to_client, to_server, capp);
+    let r = tls::feed(c, cc, to_client, to_server, capp);
     guard sapp == "GET / HTTP/1.0\r\n\r\n" && capp == "HTTP/1.0 200 OK\r\n\r\nhello" else { print("handshake: data lost"); exit(1); }
     print("server got ", sapp.len, " bytes, client got ", capp.len);
 

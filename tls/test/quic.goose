@@ -178,7 +178,7 @@ fn refusals() {
     // a legacy_session_id.
     var c4 = tls::client(cc);
     var rec: u8[>..] = [];
-    tls::client_start(c4, cc, rec);
+    tls::start(c4, cc, rec);
     var s4 = tls::quic_server(sc, "q");
     var back: u8[>..] = [];
     let r4 = tls::feed_crypto(s4, sc, tls::QUIC_INITIAL, rec[5..], back);
@@ -214,7 +214,20 @@ fn retry_and_resume() {
     check("resumed", handshake(c3, cc3, s3, sc2) && tls::resumed(c3) && tls::resumed(s3) && same_secrets(c3, s3));
 }
 
+// Transport parameters past their field are refused, not cut short.
+fn params_refused() {
+    var big: u8[>..] = [];
+    big.resize(4096, 7);
+    let cc = client_cfg();
+    let sc = server_cfg();
+    let c, okc = tls::quic_client(cc, big);
+    let s, oks = tls::quic_server(sc, big);
+    let c2, okc2 = tls::quic_client(cc, "fits");
+    check("quic: transport parameters past their field", !okc && !oks && okc2);
+}
+
 fn main() {
+    params_refused();
     basic();
     levels();
     refusals();

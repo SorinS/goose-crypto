@@ -41,10 +41,10 @@ fn pump(c: tls::Conn&, cc: const tls::ClientConfig&, s: tls::Conn&, sc: const tl
     for round in 20 {
         if to_server.len == 0 { break; }
         var to_client: u8[>..] = [];
-        let rs = tls::server_feed(s, sc, to_server, to_client, sapp);
+        let rs = tls::feed(s, sc, to_server, to_client, sapp);
         to_server.clear();
         if to_client.len == 0 { break; }
-        let rc = tls::client_feed(c, cc, to_client, to_server, capp);
+        let rc = tls::feed(c, cc, to_client, to_server, capp);
     }
 }
 
@@ -64,7 +64,7 @@ fn run() {
     var to_server: u8[>..] = [];
     var capp:      u8[>..] = [];
     var sapp:      u8[>..] = [];
-    tls::client_start(c, cc, to_server);
+    tls::start(c, cc, to_server);
     pump(c, cc, s, sc, to_server, capp, sapp);
     guard tls::connected(c) && tls::connected(s) else { print("alpn_sni: failed, alerts ", c.alert, " ", s.alert); exit(1); }
     guard c.alpn == "h2" && s.alpn == "h2" && s.sni == "www.example.com" else { print("alpn_sni: wrong protocol or name"); exit(1); }
@@ -76,7 +76,7 @@ fn run() {
     var c2 = tls::client(cc2);
     var s2 = tls::server(sc);
     to_server.clear();
-    tls::client_start(c2, cc2, to_server);
+    tls::start(c2, cc2, to_server);
     pump(c2, cc2, s2, sc, to_server, capp, sapp);
     guard tls::failed(c2) && c2.alert == tls::ALERT_NO_APPLICATION_PROTOCOL else { print("alpn_sni: expected no_application_protocol"); exit(1); }
     print("offering only imap: refused with no_application_protocol");
@@ -86,7 +86,7 @@ fn run() {
     var c3 = tls::client(cc3);
     var s3 = tls::server(sc);
     to_server.clear();
-    tls::client_start(c3, cc3, to_server);
+    tls::start(c3, cc3, to_server);
     pump(c3, cc3, s3, sc, to_server, capp, sapp);
     guard tls::failed(c3) && c3.alert == tls::ALERT_BAD_CERTIFICATE else { print("alpn_sni: a wrong name was taken, alert ", c3.alert); exit(1); }
     print("asking for other.example.org: the certificate is refused");

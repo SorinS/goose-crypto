@@ -1,1 +1,1 @@
-quic: 28 checks, 0 failed
+quic: 30 checks, 0 failed

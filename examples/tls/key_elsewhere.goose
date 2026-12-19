@@ -37,13 +37,13 @@ fn main() {
     var to_server: u8[>..] = [];
     var capp: u8[>..] = [];
     var sapp: u8[>..] = [];
-    tls::client_start(c, cc, to_server);
+    tls::start(c, cc, to_server);
     for round in 20 {
         if to_server.len == 0 { break; }
         var to_client: u8[>..] = [];
         // The signer: asked for x509's algorithm and hash and given the
         // digest; a TPM's would be { k, req => tpm2::sign_data(tpm, key, session, req) }.
-        let rs = tls::server_feed(s, sc, to_server, to_client, sapp) { k, req =>
+        let rs = tls::feed(s, sc, to_server, to_client, sapp) { k, req =>
             asked++;
             print("signer asked: ", if req.alg == x509::SIG_ECDSA { "ECDSA" } else { "another algorithm" },
                   " with SHA-", req.hash, " over a digest of ", req.data.len, " bytes");
@@ -51,7 +51,7 @@ fn main() {
         };
         to_server.clear();
         if to_client.len == 0 { break; }
-        let rc = tls::client_feed(c, cc, to_client, to_server, capp);
+        let rc = tls::feed(c, cc, to_client, to_server, capp);
     }
     print("connected: ", tls::connected(c) && tls::connected(s), ", TLS 1.", if c.version == tls::VERSION_TLS13 { 3 } else { 2 },
           ", the signer asked ", asked, " time", if asked == 1 { "" } else { "s" });

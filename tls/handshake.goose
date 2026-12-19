@@ -5,9 +5,9 @@
 // builders the caller owns.
 //
 //   var c = tls::client(cfg);
-//   tls::client_start(c, cfg, out);                  // the ClientHello
+//   tls::start(c, cfg, out);                  // the ClientHello
 //   ... send out, receive into input ...
-//   tls::client_feed(c, cfg, input, out, app);       // until tls::connected(c)
+//   tls::feed(c, cfg, input, out, app);       // until tls::connected(c)
 //   tls::send(c, "GET / HTTP/1.1\r\n...", out);
 //
 // Supported: the three cipher suites; the post-quantum X25519MLKEM768,
@@ -275,11 +275,13 @@ fn add_ech_key(cfg: ServerConfig&, config: const u8[:], private_key: const u8[:]
     return true;
 }
 
-// Adds a protocol to an ALPN list (wire format: length-prefixed names).
-fn add_alpn(list: u8[..255]&, proto: const u8[:]) {
-    assert(proto.len > 0 && proto.len < 256 && list.len + 1 + proto.len <= 255);
+// Adds a protocol to an ALPN list (wire format: length-prefixed names);
+// false, adding nothing, for an empty name or one the list has no room for.
+fn add_alpn(list: u8[..255]&, proto: const u8[:]) -> bool {
+    if proto.len == 0 || list.len + 1 + proto.len > list.cap { return false; }
     list.push(proto.len as! u8);
     list.append(proto);
+    return true;
 }
 
 // What a server needs: its private key (one of x509's KEY_* types), the
@@ -477,6 +479,10 @@ fn tls_detail::drbg_fill(c: tls::Conn&, out: u8[:]) {
 fn tls_detail::now_ms(configured: i64) -> i64 { if configured != 0 { configured * 1000 } else { time_ns() / 1000000 } }
 
 fn client(cfg: const ClientConfig&) -> Conn { tls_detail::new_conn(false, cfg.seed) }
+
+// An empty connection, for a field or variable that gets its connection
+// later (client or server of a configuration makes one).
+fn no_conn() -> Conn { tls_detail::new_conn(false, 0) }
 fn server(cfg: const ServerConfig&) -> Conn { tls_detail::new_conn(true, cfg.seed) }
 
 fn connected(c: const Conn&) -> bool { c.state == tls_detail::ST_CONNECTED }
@@ -1264,9 +1270,13 @@ fn tls_detail::build_client_hello(c: tls::Conn&, cfg: const tls::ClientConfig&, 
     return outer, inner;
 }
 
-// Sends the ClientHello.
-fn client_start(c: Conn&, cfg: const ClientConfig&, out: u8[>..]&) {
-    assert(c.state == tls_detail::ST_START && cfg.groups.len > 0);
+// Starts a client's handshake: the ClientHello into out. 0, or -1 when
+// the configuration cannot start one (no group; no version with suites to
+// offer; ECH without TLS 1.3; no server name while it checks the
+// certificate; QUIC without TLS 1.3 or ALPN): the connection has then
+// failed with ALERT_INTERNAL_ERROR, and out holds nothing to send.
+fn start(c: Conn&, cfg: const ClientConfig&, out: u8[>..]&) -> i64 {
+    assert(c.state == tls_detail::ST_START);
     // The versions: TLS 1.3 with its suites, TLS 1.2 with its, but not
     // with ECH, which is TLS 1.3's alone.
     c.offer13 = cfg.max_version >= VERSION_TLS13 && cfg.min_version <= VERSION_TLS13 && cfg.suites.len > 0;
@@ -1276,11 +1286,11 @@ fn client_start(c: Conn&, cfg: const ClientConfig&, out: u8[>..]&) {
     // the client refuses to start, as Go does ("either ServerName or
     // InsecureSkipVerify must be specified").
     // QUIC needs TLS 1.3 and an application protocol (RFC 9001 §8.1).
-    if !c.offer13 && !c.offer12 || (cfg.ech_config_list.len > 0 && !c.offer13) ||
+    if cfg.groups.len == 0 || !c.offer13 && !c.offer12 || (cfg.ech_config_list.len > 0 && !c.offer13) ||
        (cfg.verify && cfg.server_name.len == 0) || (c.quic && (!c.offer13 || cfg.alpn.len == 0)) {
         c.alert = ALERT_INTERNAL_ERROR;
         c.state = tls_detail::ST_FAILED;
-        return;
+        return -1;
     }
     tls_detail::drbg_fill(c, c.random);
     var sid: u8[32] = [0; 32];
@@ -1317,7 +1327,7 @@ fn client_start(c: Conn&, cfg: const ClientConfig&, out: u8[>..]&) {
         if !okc || !oks || enc.len > c.ech_enc.cap {
             c.alert = ALERT_INTERNAL_ERROR;
             c.state = tls_detail::ST_FAILED;
-            return;
+            return -1;
         }
         c.ech_offered = true;
         c.ech_ctx = ctx;
@@ -1335,7 +1345,7 @@ fn client_start(c: Conn&, cfg: const ClientConfig&, out: u8[>..]&) {
     if c.offer13 && share_group == 0 {
         c.alert = ALERT_INTERNAL_ERROR;
         c.state = tls_detail::ST_FAILED;
-        return;
+        return -1;
     }
     let ch, inner = tls_detail::build_client_hello(c, cfg, share_group, "");
     c.ch.append(ch);
@@ -1343,6 +1353,11 @@ fn client_start(c: Conn&, cfg: const ClientConfig&, out: u8[>..]&) {
     if c.quic { tls_detail::quic_chunk(out, QUIC_INITIAL, ch); }
     else { out.append(tls_detail::plain_records(CT_HANDSHAKE, ch, 0x0301)); }
     c.state = tls_detail::ST_WAIT_SH;
+    return 0;
+}
+
+deprecated "start(c, cfg, out)" fn client_start(c: Conn&, cfg: const ClientConfig&, out: u8[>..]&) -> i64 {
+    return start(c, cfg, out);
 }
 
 // Whether a ServerHello's extensions (offsets into m) have
@@ -2918,20 +2933,20 @@ fn feed<F>(c: Conn&, cfg, input: const u8[:], out: u8[>..]&, app: u8[>..]&) -> i
     return if c.state == tls_detail::ST_FAILED { -1 } else { 0 };
 }
 
-fn client_feed(c: Conn&, cfg: const ClientConfig&, input: const u8[:], out: u8[>..]&, app: u8[>..]&) -> i64 {
+deprecated "feed(c, cfg, input, out, app)" fn client_feed(c: Conn&, cfg: const ClientConfig&, input: const u8[:], out: u8[>..]&, app: u8[>..]&) -> i64 {
     return feed(c, cfg, input, out, app);
 }
 
-fn server_feed(c: Conn&, cfg: const ServerConfig&, input: const u8[:], out: u8[>..]&, app: u8[>..]&) -> i64 {
+deprecated "feed(c, cfg, input, out, app)" fn server_feed(c: Conn&, cfg: const ServerConfig&, input: const u8[:], out: u8[>..]&, app: u8[>..]&) -> i64 {
     return feed(c, cfg, input, out, app);
 }
 
 // The same, with a signer for a key held elsewhere (feed).
-fn client_feed<F>(c: Conn&, cfg: const ClientConfig&, input: const u8[:], out: u8[>..]&, app: u8[>..]&) -> i64 {
+deprecated "feed(c, cfg, input, out, app)" fn client_feed<F>(c: Conn&, cfg: const ClientConfig&, input: const u8[:], out: u8[>..]&, app: u8[>..]&) -> i64 {
     return feed(c, cfg, input, out, app, F);
 }
 
-fn server_feed<F>(c: Conn&, cfg: const ServerConfig&, input: const u8[:], out: u8[>..]&, app: u8[>..]&) -> i64 {
+deprecated "feed(c, cfg, input, out, app)" fn server_feed<F>(c: Conn&, cfg: const ServerConfig&, input: const u8[:], out: u8[>..]&, app: u8[>..]&) -> i64 {
     return feed(c, cfg, input, out, app, F);
 }
 
@@ -2947,18 +2962,20 @@ let QUIC_APPLICATION: u8 = 3;
 // A connection for QUIC: its handshake goes out as CRYPTO data rather
 // than records. params is this side's transport parameters (RFC 9000
 // §18), encoded; the peer's are quic_peer_params once its hello is read.
-fn quic_client(cfg: const ClientConfig&, params: const u8[:]) -> Conn {
+fn quic_client(cfg: const ClientConfig&, params: const u8[:]) -> Conn, bool {
     var c = tls_detail::new_conn(false, cfg.seed);
     c.quic = true;
-    c.quic_local.append(params[..::min(params.len, c.quic_local.cap)]);
-    return c;
+    if params.len > c.quic_local.cap { return c, false; }    // refused, not cut short
+    c.quic_local.append(params);
+    return c, true;
 }
 
-fn quic_server(cfg: const ServerConfig&, params: const u8[:]) -> Conn {
+fn quic_server(cfg: const ServerConfig&, params: const u8[:]) -> Conn, bool {
     var c = tls_detail::new_conn(true, cfg.seed);
     c.quic = true;
-    c.quic_local.append(params[..::min(params.len, c.quic_local.cap)]);
-    return c;
+    if params.len > c.quic_local.cap { return c, false; }
+    c.quic_local.append(params);
+    return c, true;
 }
 
 // Handshake bytes to send in CRYPTO frames at a level, in `out` as
@@ -2998,7 +3015,7 @@ fn feed_crypto<F>(c: Conn&, cfg, level: u8, data: const u8[:], out: u8[>..]&) ->
 }
 
 // The client's first flight (its ClientHello), as a chunk in `out`.
-fn quic_start(c: Conn&, cfg: const ClientConfig&, out: u8[>..]&) { client_start(c, cfg, out); }
+fn quic_start(c: Conn&, cfg: const ClientConfig&, out: u8[>..]&) -> i64 { return start(c, cfg, out); }
 
 // The level TLS reads and writes at now.
 fn quic_read_level(c: const Conn&) -> u8 { c.rlevel }

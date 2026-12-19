@@ -169,7 +169,7 @@ fn main() {
     var out: u8[>..] = [];
     var app: u8[>..] = [];
     if !is_server {
-        tls::client_start(c, cc, out);
+        tls::start(c, cc, out);
         report(c, out, app);
     }
     var line: u8[>..] = [];
@@ -178,7 +178,7 @@ fn main() {
         app.clear();
         if line.len > 3 && line[..3] == "IN " {
             let data = unhex(line[3..]);
-            let r = if is_server { tls::server_feed(c, sc, data, out, app) } else { tls::client_feed(c, cc, data, out, app) };
+            let r = if is_server { tls::feed(c, sc, data, out, app) } else { tls::feed(c, cc, data, out, app) };
         } else if line.len > 5 && line[..5] == "SEND " {
             let ok = tls::send(c, unhex(line[5..]), out);
         } else if line == "KEYUPDATE" {

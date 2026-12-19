@@ -98,19 +98,19 @@ fn run(kind: const u8[:], client_kind: const u8[:], max_version: u16, fail_serve
     var to_server: u8[>..] = [];
     var capp: u8[>..] = [];
     var sapp: u8[>..] = [];
-    tls::client_start(c, cc, to_server);
+    tls::start(c, cc, to_server);
     for round in 20 {
         if to_server.len == 0 { break; }
         var to_client: u8[>..] = [];
-        let rs = tls::server_feed(s, sc, to_server, to_client, sapp, server_signer);
+        let rs = tls::feed(s, sc, to_server, to_client, sapp, server_signer);
         to_server.clear();
         if to_client.len == 0 { break; }
-        let rc = tls::client_feed(c, cc, to_client, to_server, capp, client_signer);
+        let rc = tls::feed(c, cc, to_client, to_server, capp, client_signer);
     }
     var ok = tls::connected(c) && tls::connected(s);
     if ok {
         var to_client: u8[>..] = [];
-        ok = tls::send(s, "pong", to_client) && tls::client_feed(c, cc, to_client, to_server, capp) == 0 && capp == "pong";
+        ok = tls::send(s, "pong", to_client) && tls::feed(c, cc, to_client, to_server, capp) == 0 && capp == "pong";
     }
     return ok, sa, ca, s.alert;
 }
@@ -165,8 +165,8 @@ fn main() {
     var to_server: u8[>..] = [];
     var to_client: u8[>..] = [];
     var app: u8[>..] = [];
-    tls::client_start(c, cc, to_server);
-    let r = tls::server_feed(s, sc, to_server, to_client, app);
+    tls::start(c, cc, to_server);
+    let r = tls::feed(s, sc, to_server, to_client, app);
     check("no signer: the handshake fails with internal_error", r < 0 && s.alert == tls::ALERT_INTERNAL_ERROR);
 
     // The RSA key exchange, which decrypts with the key, is not chosen for
@@ -185,8 +185,8 @@ fn main() {
     var s2 = tls::server(sr);
     to_server.clear();
     to_client.clear();
-    tls::client_start(c2, cr, to_server);
-    let r2 = tls::server_feed(s2, sr, to_server, to_client, app) { k, req => x509::sign_data(k, req) };
+    tls::start(c2, cr, to_server);
+    let r2 = tls::feed(s2, sr, to_server, to_client, app) { k, req => x509::sign_data(k, req) };
     check("RSA key exchange: not chosen for a key held elsewhere", r2 < 0 && s2.alert == tls::ALERT_HANDSHAKE_FAILURE);
 
     print("signer: ", checks, " checks, ", failures, " failed");

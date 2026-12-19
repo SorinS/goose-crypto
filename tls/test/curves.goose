@@ -63,10 +63,10 @@ fn pump(c: tls::Conn&, cc: const tls::ClientConfig&, s: tls::Conn&, sc: const tl
     for round in 20 {
         if to_server.len == 0 { break; }
         var to_client: u8[>..] = [];
-        let rs = tls::server_feed(s, sc, to_server, to_client, sapp);
+        let rs = tls::feed(s, sc, to_server, to_client, sapp);
         to_server.clear();
         if to_client.len == 0 { break; }
-        let rc = tls::client_feed(c, cc, to_client, to_server, capp);
+        let rc = tls::feed(c, cc, to_client, to_server, capp);
     }
 }
 
@@ -101,7 +101,7 @@ fn connect(cc: const tls::ClientConfig&, sc: const tls::ServerConfig&) -> Outcom
     var to_server: u8[>..] = [];
     var capp: u8[>..] = [];
     var sapp: u8[>..] = [];
-    tls::client_start(c, cc, to_server);
+    tls::start(c, cc, to_server);
     pump(c, cc, s, sc, to_server, capp, sapp);
     var ok = tls::connected(c) && tls::connected(s);
     if ok {
@@ -109,7 +109,7 @@ fn connect(cc: const tls::ClientConfig&, sc: const tls::ServerConfig&) -> Outcom
         pump(c, cc, s, sc, to_server, capp, sapp);
         var to_client: u8[>..] = [];
         let sent2 = tls::send(s, "pong", to_client);
-        let r = tls::client_feed(c, cc, to_client, to_server, capp);
+        let r = tls::feed(c, cc, to_client, to_server, capp);
         ok = sent && sent2 && sapp == "ping" && capp == "pong";
     }
     return Outcome { ok: ok, version: tls::version(c), cgroup: c.group, sgroup: s.group, hrr: c.hrr, client_alert: c.alert,
@@ -176,7 +176,7 @@ fn defaults() {
     let cc = client_cfg();
     var c = tls::client(cc);
     var out: u8[>..] = [];
-    tls::client_start(c, cc, out);
+    tls::start(c, cc, out);
     let m = out[5..];
     let h, ok = tls_detail::parse_hello(m);
     check("hello parses", ok);
@@ -250,14 +250,14 @@ fn version_code_points() {
     c13.groups.push(tls::GROUP_BRAINPOOLP256R1TLS13);
     var c = tls::client(c13);
     var out: u8[>..] = [];
-    tls::client_start(c, c13, out);
+    tls::start(c, c13, out);
     let h, ok = tls_detail::parse_hello(out[5..]);
     check("tls 1.3 hello: share for the tls 1.3 group, not the first",
           ok && !tls_detail::in_u16_list(out[5..], h.groups, tls::GROUP_BRAINPOOLP256R1) &&
           tls_detail::in_u16_list(out[5..], h.groups, tls::GROUP_BRAINPOOLP256R1TLS13) && c.group == tls::GROUP_BRAINPOOLP256R1TLS13);
     var c2 = tls::client(c12);
     var out2: u8[>..] = [];
-    tls::client_start(c2, c12, out2);
+    tls::start(c2, c12, out2);
     let h2, ok2 = tls_detail::parse_hello(out2[5..]);
     check("tls 1.2 hello leaves out brainpoolP256r1tls13",
           ok2 && !tls_detail::in_u16_list(out2[5..], h2.groups, tls::GROUP_BRAINPOOLP256R1TLS13) &&
@@ -268,7 +268,7 @@ fn version_code_points() {
     one_group(cn.groups, tls::GROUP_BRAINPOOLP384R1);
     var cnc = tls::client(cn);
     var none: u8[>..] = [];
-    tls::client_start(cnc, cn, none);
+    tls::start(cnc, cn, none);
     check("no tls 1.3 group", tls::failed(cnc) && none.len == 0);
 }
 
@@ -341,7 +341,7 @@ fn scheme_not_offered() {
         let cc = client_cfg();
         var c = tls::client(cc);
         var out: u8[>..] = [];
-        tls::client_start(c, cc, out);
+        tls::start(c, cc, out);
         // The schemes are 0x081a, 0x081b, 0x081c, 0x0807, 0x0808 in a row:
         // made unknown ones.
         var at = -1;
@@ -354,13 +354,13 @@ fn scheme_not_offered() {
         var s = tls::server(sc);
         var back: u8[>..] = [];
         var app: u8[>..] = [];
-        let r = tls::server_feed(s, sc, out, back, app);
+        let r = tls::feed(s, sc, out, back, app);
         check(str("no scheme for ", kind), tls::failed(s) && s.alert == tls::ALERT_HANDSHAKE_FAILURE);
         // The same hello is fine for an Ed25519 server.
         let se = server_cfg("ed25519");
         var s2 = tls::server(se);
         back.clear();
-        let r2 = tls::server_feed(s2, se, out, back, app);
+        let r2 = tls::feed(s2, se, out, back, app);
         check("ed25519 server takes it", !tls::failed(s2) && back.len > 0);
     }
 }
