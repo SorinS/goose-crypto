@@ -178,21 +178,21 @@ fn defaults() {
     var out: u8[>..] = [];
     tls::client_start(c, cc, out);
     let m = out[5..];
-    let h, ok = tls::parse_hello(m);
+    let h, ok = tls_detail::parse_hello(m);
     check("hello parses", ok);
     let n = cc.groups.len;
     check("defaults end in the new groups", n >= 4 && cc.groups[n - 4] == tls::GROUP_X448 &&
           cc.groups[n - 1] == tls::GROUP_BRAINPOOLP512R1TLS13);
     for g in [tls::GROUP_X448, tls::GROUP_BRAINPOOLP256R1TLS13, tls::GROUP_BRAINPOOLP384R1TLS13,
               tls::GROUP_BRAINPOOLP512R1TLS13] {
-        check(str("default names ", g), tls::in_u16_list(m, h.groups, g));
-        let k, found = tls::find_share(h, m, g);
+        check(str("default names ", g), tls_detail::in_u16_list(m, h.groups, g));
+        let k, found = tls_detail::find_share(h, m, g);
         check(str("default has no share for ", g), !found);
     }
     for g in [tls::GROUP_BRAINPOOLP256R1, tls::GROUP_BRAINPOOLP384R1, tls::GROUP_BRAINPOOLP512R1] {
-        check(str("default leaves out ", g), !tls::in_u16_list(m, h.groups, g));
+        check(str("default leaves out ", g), !tls_detail::in_u16_list(m, h.groups, g));
     }
-    let k0, f0 = tls::find_share(h, m, tls::GROUP_X25519MLKEM768);
+    let k0, f0 = tls_detail::find_share(h, m, tls::GROUP_X25519MLKEM768);
     check("default share is the hybrid", f0);
     // A client with only X448 (or a Brainpool group) and the server's
     // defaults.
@@ -251,17 +251,17 @@ fn version_code_points() {
     var c = tls::client(c13);
     var out: u8[>..] = [];
     tls::client_start(c, c13, out);
-    let h, ok = tls::parse_hello(out[5..]);
+    let h, ok = tls_detail::parse_hello(out[5..]);
     check("tls 1.3 hello: share for the tls 1.3 group, not the first",
-          ok && !tls::in_u16_list(out[5..], h.groups, tls::GROUP_BRAINPOOLP256R1) &&
-          tls::in_u16_list(out[5..], h.groups, tls::GROUP_BRAINPOOLP256R1TLS13) && c.group == tls::GROUP_BRAINPOOLP256R1TLS13);
+          ok && !tls_detail::in_u16_list(out[5..], h.groups, tls::GROUP_BRAINPOOLP256R1) &&
+          tls_detail::in_u16_list(out[5..], h.groups, tls::GROUP_BRAINPOOLP256R1TLS13) && c.group == tls::GROUP_BRAINPOOLP256R1TLS13);
     var c2 = tls::client(c12);
     var out2: u8[>..] = [];
     tls::client_start(c2, c12, out2);
-    let h2, ok2 = tls::parse_hello(out2[5..]);
+    let h2, ok2 = tls_detail::parse_hello(out2[5..]);
     check("tls 1.2 hello leaves out brainpoolP256r1tls13",
-          ok2 && !tls::in_u16_list(out2[5..], h2.groups, tls::GROUP_BRAINPOOLP256R1TLS13) &&
-          tls::in_u16_list(out2[5..], h2.groups, tls::GROUP_SECP256R1));
+          ok2 && !tls_detail::in_u16_list(out2[5..], h2.groups, tls::GROUP_BRAINPOOLP256R1TLS13) &&
+          tls_detail::in_u16_list(out2[5..], h2.groups, tls::GROUP_SECP256R1));
     // A client with no TLS 1.3 group fails before it sends anything.
     var cn = client_cfg();
     cn.min_version = tls::VERSION_TLS13;
@@ -302,35 +302,35 @@ fn server_certificates() {
 fn scheme_rules() {
     // TLS 1.3: each Brainpool scheme with its curve's key only; the NIST
     // ones not with a Brainpool key; Ed448 with Ed448.
-    check("0x081a with bp256", tls::scheme_fits13(x509::KEY_EC_BP256, 0x081a));
-    check("0x081a not with p256", !tls::scheme_fits13(x509::KEY_EC_P256, 0x081a));
-    check("0x081b not with bp256", !tls::scheme_fits13(x509::KEY_EC_BP256, 0x081b));
-    check("0x081c with bp512", tls::scheme_fits13(x509::KEY_EC_BP512, 0x081c));
-    check("0x0403 not with bp256 in tls 1.3", !tls::scheme_fits13(x509::KEY_EC_BP256, 0x0403));
-    check("0x0808 with ed448", tls::scheme_fits13(x509::KEY_ED448, 0x0808));
-    check("0x0807 not with ed448", !tls::scheme_fits13(x509::KEY_ED448, 0x0807));
-    check("0x0808 not with ed25519", !tls::scheme_fits13(x509::KEY_ED25519, 0x0808));
+    check("0x081a with bp256", tls_detail::scheme_fits13(x509::KEY_EC_BP256, 0x081a));
+    check("0x081a not with p256", !tls_detail::scheme_fits13(x509::KEY_EC_P256, 0x081a));
+    check("0x081b not with bp256", !tls_detail::scheme_fits13(x509::KEY_EC_BP256, 0x081b));
+    check("0x081c with bp512", tls_detail::scheme_fits13(x509::KEY_EC_BP512, 0x081c));
+    check("0x0403 not with bp256 in tls 1.3", !tls_detail::scheme_fits13(x509::KEY_EC_BP256, 0x0403));
+    check("0x0808 with ed448", tls_detail::scheme_fits13(x509::KEY_ED448, 0x0808));
+    check("0x0807 not with ed448", !tls_detail::scheme_fits13(x509::KEY_ED448, 0x0807));
+    check("0x0808 not with ed25519", !tls_detail::scheme_fits13(x509::KEY_ED25519, 0x0808));
     // TLS 1.2: a Brainpool key with the ECDSA codes (any hash), not RFC
     // 8734's; Ed448 with its own; the schemes each version offers.
-    check("tls 1.2: bp384 with 0x0403", tls::scheme_fits12(x509::KEY_EC_BP384, 0x0403));
-    check("tls 1.2: bp384 not with 0x081b", !tls::scheme_fits12(x509::KEY_EC_BP384, 0x081b));
-    check("tls 1.2: ed448", tls::scheme_fits12(x509::KEY_ED448, 0x0808));
-    check("tls 1.3 offers 0x081a-0x081c and 0x0808", tls::offered_scheme(tls::SIG_SCHEMES, 0x081a) &&
-          tls::offered_scheme(tls::SIG_SCHEMES, 0x081b) && tls::offered_scheme(tls::SIG_SCHEMES, 0x081c) &&
-          tls::offered_scheme(tls::SIG_SCHEMES, 0x0808));
-    check("tls 1.2 offers 0x0808, not 0x081a", tls::offered_scheme(tls::SIG_SCHEMES12, 0x0808) &&
-          !tls::offered_scheme(tls::SIG_SCHEMES12, 0x081a));
-    check("tls 1.2 CertificateVerify: no ed448", !tls::offered_scheme(tls::CV_SCHEMES12, 0x0808));
+    check("tls 1.2: bp384 with 0x0403", tls_detail::scheme_fits12(x509::KEY_EC_BP384, 0x0403));
+    check("tls 1.2: bp384 not with 0x081b", !tls_detail::scheme_fits12(x509::KEY_EC_BP384, 0x081b));
+    check("tls 1.2: ed448", tls_detail::scheme_fits12(x509::KEY_ED448, 0x0808));
+    check("tls 1.3 offers 0x081a-0x081c and 0x0808", tls_detail::offered_scheme(tls::SIG_SCHEMES, 0x081a) &&
+          tls_detail::offered_scheme(tls::SIG_SCHEMES, 0x081b) && tls_detail::offered_scheme(tls::SIG_SCHEMES, 0x081c) &&
+          tls_detail::offered_scheme(tls::SIG_SCHEMES, 0x0808));
+    check("tls 1.2 offers 0x0808, not 0x081a", tls_detail::offered_scheme(tls::SIG_SCHEMES12, 0x0808) &&
+          !tls_detail::offered_scheme(tls::SIG_SCHEMES12, 0x081a));
+    check("tls 1.2 CertificateVerify: no ed448", !tls_detail::offered_scheme(tls_detail::CV_SCHEMES12, 0x0808));
     // The scheme picked for a key from a peer's list.
     let peer: u16[4] = [0x0403, 0x081b, 0x0808, 0x0807];
     var k = x509::empty_key();
     k.kind = x509::KEY_EC_BP384;
-    check("pick 0x081b for bp384", tls::pick_scheme(k, peer) == 0x081b);
+    check("pick 0x081b for bp384", tls_detail::pick_scheme(k, peer) == 0x081b);
     k.kind = x509::KEY_EC_BP256;
-    check("pick none for bp256", tls::pick_scheme(k, peer) == 0);
+    check("pick none for bp256", tls_detail::pick_scheme(k, peer) == 0);
     k.kind = x509::KEY_ED448;
-    check("pick 0x0808 for ed448", tls::pick_scheme(k, peer) == 0x0808);
-    check("tls 1.2: pick 0x0403 for bp256", tls::pick_scheme12(x509::KEY_EC_BP256, peer, tls::SIG_SCHEMES12) == 0x0403);
+    check("pick 0x0808 for ed448", tls_detail::pick_scheme(k, peer) == 0x0808);
+    check("tls 1.2: pick 0x0403 for bp256", tls_detail::pick_scheme12(x509::KEY_EC_BP256, peer, tls::SIG_SCHEMES12) == 0x0403);
 }
 
 // A ClientHello's signature_algorithms without RFC 8734's schemes (or

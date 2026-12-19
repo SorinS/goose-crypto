@@ -53,7 +53,7 @@ fn record_keys12(s: Suite, key: const u8[:], mac_key: const u8[:], iv: const u8[
 
 // TLS 1.2's additional data, and CBC's MAC input before the fragment:
 // seq_num, type, version, length (§6.2.3.1, §6.2.3.3).
-fn aad12(k: const RecordKeys&, ctype: u8, len: i64) -> u8[13] {
+fn tls_detail::aad12(k: const tls::RecordKeys&, ctype: u8, len: i64) -> u8[13] {
     var a: u8[13] = [0; 13];
     for i in 8 { a[i] = (k.seq >> (56 - 8 * i)) as! u8; }
     a[8] = ctype;
@@ -64,7 +64,7 @@ fn aad12(k: const RecordKeys&, ctype: u8, len: i64) -> u8[13] {
     return a;
 }
 
-fn mac12(k: const RecordKeys&, ctype: u8, data: const u8[:]) -> u8[>..] {
+fn tls_detail::mac12(k: const tls::RecordKeys&, ctype: u8, data: const u8[:]) -> u8[>..] {
     var m: u8[>..] = [];
     m.append(aad12(k, ctype, data.len));
     m.append(data);
@@ -74,11 +74,11 @@ fn mac12(k: const RecordKeys&, ctype: u8, data: const u8[:]) -> u8[>..] {
 // A TLS 1.2 protected record of type ctype. AES-GCM's explicit nonce is
 // the sequence number, as Go and OpenSSL send it; CBC's explicit IV is
 // random (§6.2.3.2).
-fn seal_record12(k: RecordKeys&, ctype: u8, payload: const u8[:]) -> u8[>..] {
-    assert(payload.len <= MAX_FRAGMENT && k.seq != 0xffffffffffffffff);
+fn tls_detail::seal_record12(k: tls::RecordKeys&, ctype: u8, payload: const u8[:]) -> u8[>..] {
+    assert(payload.len <= tls::MAX_FRAGMENT && k.seq != 0xffffffffffffffff);
     var out: u8[>..] = [];
     out.append(header(ctype, 0x0303, 0));
-    if k.suite.aead == AEAD_AES_CBC {
+    if k.suite.aead == tls::AEAD_AES_CBC {
         let mac = mac12(k, ctype, payload);
         var iv: u8[16] = [0; 16];
         assert(::random_bytes(iv));
@@ -93,7 +93,7 @@ fn seal_record12(k: RecordKeys&, ctype: u8, payload: const u8[:]) -> u8[>..] {
     } else {
         let aad = aad12(k, ctype, payload.len);
         var nonce: u8[12] = [0; 12];
-        if k.suite.aead == AEAD_AES_GCM {
+        if k.suite.aead == tls::AEAD_AES_GCM {
             for i in 4 { nonce[i] = k.iv[i]; }
             for i in 8 { nonce[4 + i] = aad[i]; }
             out.append(nonce[4..]);
@@ -102,7 +102,7 @@ fn seal_record12(k: RecordKeys&, ctype: u8, payload: const u8[:]) -> u8[>..] {
         }
         var body: u8[>..] = [];
         body.append(payload);
-        let tag = if k.suite.aead == AEAD_AES_GCM { bignum::aes_gcm_encrypt(k.gcm, nonce, aad, body) }
+        let tag = if k.suite.aead == tls::AEAD_AES_GCM { bignum::aes_gcm_encrypt(k.gcm, nonce, aad, body) }
                   else { bignum::chacha20_poly1305_encrypt(k.key, nonce, aad, body) };
         out.append(body);
         out.append(tag);
@@ -118,7 +118,7 @@ fn seal_record12(k: RecordKeys&, ctype: u8, payload: const u8[:]) -> u8[>..] {
 // remove (the padding and its length byte), and all ones when it is well
 // formed. A bad padding removes one byte, so that the MAC still covers
 // the rest.
-fn cbc_padding(p: const u8[:]) -> i64, u32 {
+fn tls_detail::cbc_padding(p: const u8[:]) -> i64, u32 {
     let n: u32 = p[p.len - 1];
     var good: u32 = 1 ^ bignum::ct_lt_u32((p.len - 1) as! u32, n);
     let check = ::min(256, p.len);
@@ -135,7 +135,7 @@ fn cbc_padding(p: const u8[:]) -> i64, u32 {
 // The ml-byte MAC at p[dlen..], read without an address that depends on
 // dlen: every byte where it could be (the last 256 + ml) is read, and
 // kept where it lines up.
-fn cbc_mac_at(p: const u8[:], dlen: i64, ml: i64) -> u8[>..] {
+fn tls_detail::cbc_mac_at(p: const u8[:], dlen: i64, ml: i64) -> u8[>..] {
     var mac: u8[>..] = [];
     mac.resize(ml, 0);
     for i in ::max(0, p.len - ml - 256)..p.len {
@@ -154,16 +154,16 @@ fn cbc_mac_at(p: const u8[:], dlen: i64, ml: i64) -> u8[>..] {
 // MAC is computed in constant time over the length the padding gives
 // (bignum::hmac_prefix_ct; the padding is at most 256 bytes, so that
 // length is one of the last 256), and read in constant time.
-fn open_record12(k: RecordKeys&, rec: const u8[:]) -> u8, u8[>..], u8 {
+fn tls_detail::open_record12(k: tls::RecordKeys&, rec: const u8[:]) -> u8, u8[>..], u8 {
     var out: u8[>..] = [];
-    if rec.len < 5 || rec[1] != 3 || rec[2] != 3 { return 0, out, ALERT_PROTOCOL_VERSION; }
+    if rec.len < 5 || rec[1] != 3 || rec[2] != 3 { return 0, out, tls::ALERT_PROTOCOL_VERSION; }
     let ctype = rec[0];
     let n = (rec[3] as i64) << 8 | rec[4];
-    if n != rec.len - 5 { return 0, out, ALERT_DECODE_ERROR; }
-    if n > MAX_CIPHERTEXT12 { return 0, out, ALERT_RECORD_OVERFLOW; }
-    if k.suite.aead == AEAD_AES_CBC {
+    if n != rec.len - 5 { return 0, out, tls::ALERT_DECODE_ERROR; }
+    if n > tls::MAX_CIPHERTEXT12 { return 0, out, tls::ALERT_RECORD_OVERFLOW; }
+    if k.suite.aead == tls::AEAD_AES_CBC {
         let ml = k.suite.mac / 8;
-        if n % 16 != 0 || n < 16 + (ml + 16) / 16 * 16 { return 0, out, ALERT_BAD_RECORD_MAC; }
+        if n % 16 != 0 || n < 16 + (ml + 16) / 16 * 16 { return 0, out, tls::ALERT_BAD_RECORD_MAC; }
         out.append(rec[21..]);
         bignum::cbc_decrypt(k.gcm.aes, rec[5..21], out);
         let remove, good = cbc_padding(out);
@@ -175,11 +175,11 @@ fn open_record12(k: RecordKeys&, rec: const u8[:]) -> u8, u8[>..], u8 {
                                           ::max(0, dmax - 256));
         let got = cbc_mac_at(out, dlen, ml);
         let ok = bignum::ct_eq_bytes(want, got) & good & 1;
-        if ok != 1 { out.clear(); return 0, out, ALERT_BAD_RECORD_MAC; }
+        if ok != 1 { out.clear(); return 0, out, tls::ALERT_BAD_RECORD_MAC; }
         out.resize(dlen);
     } else {
-        let explicit = if k.suite.aead == AEAD_AES_GCM { 8 } else { 0 };
-        if n < explicit + 16 { return 0, out, ALERT_BAD_RECORD_MAC; }
+        let explicit = if k.suite.aead == tls::AEAD_AES_GCM { 8 } else { 0 };
+        if n < explicit + 16 { return 0, out, tls::ALERT_BAD_RECORD_MAC; }
         out.append(rec[5 + explicit..rec.len - 16]);
         let aad = aad12(k, ctype, out.len);
         var nonce: u8[12] = [0; 12];
@@ -190,23 +190,23 @@ fn open_record12(k: RecordKeys&, rec: const u8[:]) -> u8, u8[>..], u8 {
             nonce = record_nonce(k);
         }
         let tag = rec[rec.len - 16..];
-        let ok = if k.suite.aead == AEAD_AES_GCM { bignum::aes_gcm_decrypt(k.gcm, nonce, aad, out, tag) }
+        let ok = if k.suite.aead == tls::AEAD_AES_GCM { bignum::aes_gcm_decrypt(k.gcm, nonce, aad, out, tag) }
                  else { bignum::chacha20_poly1305_decrypt(k.key, nonce, aad, out, tag) };
-        if !ok { out.clear(); return 0, out, ALERT_BAD_RECORD_MAC; }
+        if !ok { out.clear(); return 0, out, tls::ALERT_BAD_RECORD_MAC; }
     }
-    if out.len > MAX_FRAGMENT { out.clear(); return 0, out, ALERT_RECORD_OVERFLOW; }
+    if out.len > tls::MAX_FRAGMENT { out.clear(); return 0, out, tls::ALERT_RECORD_OVERFLOW; }
     k.seq++;
     return ctype, out, 0;
 }
 
 // The per-record nonce: the IV xor the 64-bit sequence number, right-aligned.
-fn record_nonce(k: const RecordKeys&) -> u8[12] {
+fn tls_detail::record_nonce(k: const tls::RecordKeys&) -> u8[12] {
     var n = k.iv;
     for i in 8 { n[4 + i] ^= (k.seq >> (56 - 8 * i)) as! u8; }
     return n;
 }
 
-fn header(ctype: u8, version: u16, len: i64) -> u8[5] {
+fn tls_detail::header(ctype: u8, version: u16, len: i64) -> u8[5] {
     [ctype, (version >> 8) as! u8, version as! u8, (len >> 8) as! u8, len as! u8]
 }
 
@@ -216,7 +216,7 @@ fn header(ctype: u8, version: u16, len: i64) -> u8[5] {
 fn plain_record(ctype: u8, payload: const u8[:], version: u16 = 0x0303) -> u8[>..] {
     assert(payload.len <= MAX_FRAGMENT);
     var out: u8[>..] = [];
-    out.append(header(ctype, version, payload.len));
+    out.append(tls_detail::header(ctype, version, payload.len));
     out.append(payload);
     return out;
 }
@@ -224,12 +224,12 @@ fn plain_record(ctype: u8, payload: const u8[:], version: u16 = 0x0303) -> u8[>.
 // Plaintext records for data of any length: fragments of at most
 // MAX_FRAGMENT bytes (§5.1), as a long handshake message (TLS 1.2's
 // Certificate, say) needs.
-fn plain_records(ctype: u8, data: const u8[:], version: u16 = 0x0303) -> u8[>..] {
+fn tls_detail::plain_records(ctype: u8, data: const u8[:], version: u16 = 0x0303) -> u8[>..] {
     var out: u8[>..] = [];
     var off = 0;
     loop {
-        let n = ::min(MAX_FRAGMENT, data.len - off);
-        out.append(plain_record(ctype, data[off..off + n], version));
+        let n = ::min(tls::MAX_FRAGMENT, data.len - off);
+        out.append(tls::plain_record(ctype, data[off..off + n], version));
         off += n;
         if off >= data.len { break; }
     }
@@ -240,16 +240,16 @@ fn plain_records(ctype: u8, data: const u8[:], version: u16 = 0x0303) -> u8[>..]
 // `padding` zero bytes are encrypted under an outer type of
 // application_data, with the record header as additional data.
 fn seal_record(k: RecordKeys&, ctype: u8, payload: const u8[:], padding: i64 = 0) -> u8[>..] {
-    if k.v12 { return seal_record12(k, ctype, payload); }
+    if k.v12 { return tls_detail::seal_record12(k, ctype, payload); }
     assert(k.seq != 0xffffffffffffffff);                  // the keys must be updated first
     let inner_len = payload.len + 1 + padding;
     assert(payload.len <= MAX_FRAGMENT && inner_len <= MAX_FRAGMENT + 1 && padding >= 0);
     var out: u8[>..] = [];
-    out.append(header(CT_APPLICATION_DATA, 0x0303, inner_len + 16));
+    out.append(tls_detail::header(CT_APPLICATION_DATA, 0x0303, inner_len + 16));
     out.append(payload);
     out.push(ctype);
     for i in padding { out.push(0); }
-    let nonce = record_nonce(k);
+    let nonce = tls_detail::record_nonce(k);
     let aad = out[..5];
     let body = out[5..];
     let tag = if k.suite.aead == AEAD_AES_GCM {
@@ -280,7 +280,7 @@ fn seal_records(k: RecordKeys&, ctype: u8, data: const u8[:]) -> u8[>..] {
 // on only for a record that opened.
 fn open_record(k: RecordKeys&, rec: const u8[:]) -> u8, u8[>..], u8 {
     if k.v12 {
-        let ct, pt, alert = open_record12(k, rec);
+        let ct, pt, alert = tls_detail::open_record12(k, rec);
         return ct, pt, alert;
     }
     var out: u8[>..] = [];
@@ -292,7 +292,7 @@ fn open_record(k: RecordKeys&, rec: const u8[:]) -> u8, u8[>..], u8 {
     if n > MAX_CIPHERTEXT { return 0, out, ALERT_RECORD_OVERFLOW; }
     if n < 17 { return 0, out, ALERT_BAD_RECORD_MAC; }
     out.append(rec[5..rec.len - 16]);
-    let nonce = record_nonce(k);
+    let nonce = tls_detail::record_nonce(k);
     let tag = rec[rec.len - 16..];
     let ok = if k.suite.aead == AEAD_AES_GCM {
         bignum::aes_gcm_decrypt(k.gcm, nonce, rec[..5], out, tag)
@@ -322,7 +322,7 @@ fn open_record(k: RecordKeys&, rec: const u8[:]) -> u8, u8[>..], u8 {
 // ciphertext.
 fn record_length(buf: const u8[:], tls12: bool = false) -> i64 {
     if buf.len < 5 { return 0; }
-    if record_alert(buf, tls12) != 0 { return -1; }
+    if tls_detail::record_alert(buf, tls12) != 0 { return -1; }
     let n = (buf[3] as i64) << 8 | buf[4];
     if buf.len < 5 + n { return 0; }
     return 5 + n;
@@ -331,13 +331,13 @@ fn record_length(buf: const u8[:], tls12: bool = false) -> i64 {
 // The alert for a header record_length refuses, 0 for one it takes:
 // unexpected_message for an unknown type, protocol_version for a major
 // version other than 3, record_overflow for a length past the limit.
-fn record_alert(buf: const u8[:], tls12: bool = false) -> u8 {
+fn tls_detail::record_alert(buf: const u8[:], tls12: bool = false) -> u8 {
     let t = buf[0];
-    if t < CT_CHANGE_CIPHER_SPEC || t > CT_APPLICATION_DATA { return ALERT_UNEXPECTED_MESSAGE; }
-    if buf[1] != 3 { return ALERT_PROTOCOL_VERSION; }
+    if t < tls::CT_CHANGE_CIPHER_SPEC || t > tls::CT_APPLICATION_DATA { return tls::ALERT_UNEXPECTED_MESSAGE; }
+    if buf[1] != 3 { return tls::ALERT_PROTOCOL_VERSION; }
     let n = (buf[3] as i64) << 8 | buf[4];
-    if tls12 { if n > MAX_CIPHERTEXT12 { return ALERT_RECORD_OVERFLOW; } }
-    else if n > MAX_CIPHERTEXT || (t != CT_APPLICATION_DATA && n > MAX_FRAGMENT) { return ALERT_RECORD_OVERFLOW; }
+    if tls12 { if n > tls::MAX_CIPHERTEXT12 { return tls::ALERT_RECORD_OVERFLOW; } }
+    else if n > tls::MAX_CIPHERTEXT || (t != tls::CT_APPLICATION_DATA && n > tls::MAX_FRAGMENT) { return tls::ALERT_RECORD_OVERFLOW; }
     return 0;
 }
 

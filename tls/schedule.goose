@@ -36,7 +36,7 @@ fn derive_secret(hash: i64, secret: const u8[:], label: const u8[:], th: const u
 }
 
 // The hash of the empty string, the transcript of "derived".
-fn empty_hash(hash: i64) -> u8[>..] { bignum::hash_bits(hash, "") }
+fn tls_detail::empty_hash(hash: i64) -> u8[>..] { bignum::hash_bits(hash, "") }
 
 // The running transcript hash over the handshake messages (§4.4.1).
 struct Transcript { hash: i64, s256: bignum::Sha256, s512: bignum::Sha512 }
@@ -67,18 +67,18 @@ fn transcript_hash(t: const Transcript&) -> u8[>..] {
 // TLS 1.2's CertificateVerify signs the handshake messages with the hash
 // of its scheme, which is known only once CertificateRequest has come: so
 // all three of its hashes run from the first message.
-struct Log12 { s256: bignum::Sha256, s384: bignum::Sha512, s512: bignum::Sha512 }
+struct tls_detail::Log12 { s256: bignum::Sha256, s384: bignum::Sha512, s512: bignum::Sha512 }
 
-fn log12() -> Log12 { Log12 { s256: bignum::sha256_init(), s384: bignum::sha384_init(), s512: bignum::sha512_init() } }
+fn tls_detail::log12() -> Log12 { Log12 { s256: bignum::sha256_init(), s384: bignum::sha384_init(), s512: bignum::sha512_init() } }
 
-fn log12_add(l: Log12&, msg: const u8[:]) {
+fn tls_detail::log12_add(l: Log12&, msg: const u8[:]) {
     bignum::sha256_update(l.s256, msg);
     bignum::sha512_update(l.s384, msg);
     bignum::sha512_update(l.s512, msg);
 }
 
 // The digest of the messages so far by SHA-256, -384 or -512.
-fn log12_digest(l: const Log12&, hash: i64) -> u8[>..] {
+fn tls_detail::log12_digest(l: const Log12&, hash: i64) -> u8[>..] {
     var out: u8[>..] = [];
     if hash == 256 {
         var c = l.s256;
@@ -98,12 +98,12 @@ fn log12_digest(l: const Log12&, hash: i64) -> u8[>..] {
 
 // After a HelloRetryRequest the transcript restarts from message_hash(CH1)
 // (§4.4.1).
-fn transcript_restart_hrr(t: Transcript&) {
-    let h1 = transcript_hash(t);
-    t = transcript(t.hash);
-    let hdr: u8[4] = [HS_MESSAGE_HASH, 0, 0, h1.len as! u8];
-    transcript_add(t, hdr);
-    transcript_add(t, h1);
+fn tls_detail::transcript_restart_hrr(t: tls::Transcript&) {
+    let h1 = tls::transcript_hash(t);
+    t = tls::transcript(t.hash);
+    let hdr: u8[4] = [tls::HS_MESSAGE_HASH, 0, 0, h1.len as! u8];
+    tls::transcript_add(t, hdr);
+    tls::transcript_add(t, h1);
 }
 
 // The secrets of one connection, each as long as the hash.
@@ -114,7 +114,7 @@ struct Schedule {
     exporter: u8[..48], resumption: u8[..48],
 }
 
-fn set48(dst: u8[..48]&, v: const u8[:]) {
+fn tls_detail::set48(dst: u8[..48]&, v: const u8[:]) {
     dst.clear();
     dst.append(v);
 }
@@ -128,44 +128,44 @@ fn schedule(hash: i64, psk: const u8[:]) -> Schedule {
     };
     var zeros: u8[48] = [0; 48];
     let ikm = if psk.len == 0 { zeros[..hash / 8] } else { psk };
-    set48(s.early, bignum::hkdf_extract(hash, zeros[..hash / 8], ikm));
+    tls_detail::set48(s.early, bignum::hkdf_extract(hash, zeros[..hash / 8], ikm));
     return s;
 }
 
 // The binder key for a resumption PSK (§4.2.11), from the early secret.
-fn binder_key(s: const Schedule&, external: bool) -> u8[>..] {
-    derive_secret(s.hash, s.early, if external { "ext binder" } else { "res binder" }, empty_hash(s.hash))
+fn tls_detail::binder_key(s: const tls::Schedule&, external: bool) -> u8[>..] {
+    tls::derive_secret(s.hash, s.early, if external { "ext binder" } else { "res binder" }, empty_hash(s.hash))
 }
 
 // The handshake secret from the (EC)DHE shared secret, and the handshake
 // traffic secrets for the transcript through ServerHello.
 fn schedule_handshake(s: Schedule&, shared: const u8[:], th_hello: const u8[:]) {
-    let salt = derive_secret(s.hash, s.early, "derived", empty_hash(s.hash));
-    set48(s.handshake, bignum::hkdf_extract(s.hash, salt, shared));
-    set48(s.c_hs, derive_secret(s.hash, s.handshake, "c hs traffic", th_hello));
-    set48(s.s_hs, derive_secret(s.hash, s.handshake, "s hs traffic", th_hello));
+    let salt = derive_secret(s.hash, s.early, "derived", tls_detail::empty_hash(s.hash));
+    tls_detail::set48(s.handshake, bignum::hkdf_extract(s.hash, salt, shared));
+    tls_detail::set48(s.c_hs, derive_secret(s.hash, s.handshake, "c hs traffic", th_hello));
+    tls_detail::set48(s.s_hs, derive_secret(s.hash, s.handshake, "s hs traffic", th_hello));
 }
 
 // The master secret, and the application traffic and exporter secrets for
 // the transcript through the server's Finished.
 fn schedule_master(s: Schedule&, th_server_finished: const u8[:]) {
-    let salt = derive_secret(s.hash, s.handshake, "derived", empty_hash(s.hash));
+    let salt = derive_secret(s.hash, s.handshake, "derived", tls_detail::empty_hash(s.hash));
     var zeros: u8[48] = [0; 48];
-    set48(s.master, bignum::hkdf_extract(s.hash, salt, zeros[..s.hash / 8]));
-    set48(s.c_ap, derive_secret(s.hash, s.master, "c ap traffic", th_server_finished));
-    set48(s.s_ap, derive_secret(s.hash, s.master, "s ap traffic", th_server_finished));
-    set48(s.exporter, derive_secret(s.hash, s.master, "exp master", th_server_finished));
+    tls_detail::set48(s.master, bignum::hkdf_extract(s.hash, salt, zeros[..s.hash / 8]));
+    tls_detail::set48(s.c_ap, derive_secret(s.hash, s.master, "c ap traffic", th_server_finished));
+    tls_detail::set48(s.s_ap, derive_secret(s.hash, s.master, "s ap traffic", th_server_finished));
+    tls_detail::set48(s.exporter, derive_secret(s.hash, s.master, "exp master", th_server_finished));
 }
 
 // The resumption master secret, for the transcript through the client's
 // Finished.
 fn schedule_resumption(s: Schedule&, th_client_finished: const u8[:]) {
-    set48(s.resumption, derive_secret(s.hash, s.master, "res master", th_client_finished));
+    tls_detail::set48(s.resumption, derive_secret(s.hash, s.master, "res master", th_client_finished));
 }
 
 // The PSK that a NewSessionTicket with this nonce offers (§4.6.1).
-fn resumption_psk(hash: i64, resumption: const u8[:], nonce: const u8[:]) -> u8[>..] {
-    hkdf_expand_label(hash, resumption, "resumption", nonce, hash / 8)
+fn tls_detail::resumption_psk(hash: i64, resumption: const u8[:], nonce: const u8[:]) -> u8[>..] {
+    tls::hkdf_expand_label(hash, resumption, "resumption", nonce, hash / 8)
 }
 
 // The write key and IV of a traffic secret (§7.3).
@@ -193,7 +193,7 @@ fn finished_ok(hash: i64, base: const u8[:], th: const u8[:], got: const u8[:]) 
 // TLS-Exporter(label, context, len) from the exporter master secret (§7.5).
 fn export_keying_material(hash: i64, exporter: const u8[:], label: const u8[:], context: const u8[:],
                           len: i64) -> u8[>..] {
-    let s = derive_secret(hash, exporter, label, empty_hash(hash));
+    let s = derive_secret(hash, exporter, label, tls_detail::empty_hash(hash));
     return hkdf_expand_label(hash, s, "exporter", bignum::hash_bits(hash, context), len);
 }
 
@@ -247,8 +247,8 @@ fn finished12(hash: i64, master: const u8[:], client: bool, th: const u8[:]) -> 
     prf12(hash, master, if client { "client finished" } else { "server finished" }, th, 12)
 }
 
-fn finished12_ok(hash: i64, master: const u8[:], client: bool, th: const u8[:], got: const u8[:]) -> bool {
-    let want = finished12(hash, master, client, th);
+fn tls_detail::finished12_ok(hash: i64, master: const u8[:], client: bool, th: const u8[:], got: const u8[:]) -> bool {
+    let want = tls::finished12(hash, master, client, th);
     return got.len == want.len && bignum::ct_eq_bytes(want, got) == 1;
 }
 

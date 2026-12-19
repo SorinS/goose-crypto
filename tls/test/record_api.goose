@@ -31,7 +31,7 @@ fn alert_of(k: tls::RecordKeys&, rec: const u8[:]) -> u8 {
 fn cbc_record(k: const tls::RecordKeys&, data: const u8[:], padlen: i64, bad_mac: bool, bad_pad: bool) -> u8[>..] {
     var body: u8[>..] = [];
     body.append(data);
-    var mac = tls::mac12(k, 23, data);
+    var mac = tls_detail::mac12(k, 23, data);
     if bad_mac { mac[0] ^= 1; }
     body.append(mac);
     for i in padlen + 1 { body.push(padlen as! u8); }
@@ -40,7 +40,7 @@ fn cbc_record(k: const tls::RecordKeys&, data: const u8[:], padlen: i64, bad_mac
     for i in 16 { iv[i] = (i * 13 + 5) as! u8; }
     bignum::cbc_encrypt(k.gcm.aes, iv, body);
     var rec: u8[>..] = [];
-    rec.append(tls::header(23, 0x0303, 16 + body.len));
+    rec.append(tls_detail::header(23, 0x0303, 16 + body.len));
     rec.append(iv);
     rec.append(body);
     return rec;
@@ -65,8 +65,8 @@ fn cbc_records() {
             if n > 80 && (n < 240 || n > 272) { continue; }
             var data: u8[>..] = [];
             for i in n { data.push((i * 7 + n) as! u8); }
-            let rec = tls::seal_record12(w, 23, data);
-            let t, p, a = tls::open_record12(rd, rec);
+            let rec = tls_detail::seal_record12(w, 23, data);
+            let t, p, a = tls_detail::open_record12(rd, rec);
             if a != 0 || t != 23 || p[..] != data[..] { all = false; }
         }
         check("cbc: short and boundary lengths round trip", all);
@@ -80,7 +80,7 @@ fn cbc_records() {
             let pads: i64[3] = [base, base + 16, base + 16 * ((255 - base) / 16)];
             for padlen in pads {
                 let good = cbc_record(rd, data, padlen, false, false);
-                let t, p, a = tls::open_record12(rd, good);
+                let t, p, a = tls_detail::open_record12(rd, good);
                 check("cbc: hand-made record opens", a == 0 && p[..] == data[..]);
                 let bp = cbc_record(rd, data, padlen, false, true);
                 if padlen > 0 { check("cbc: bad padding refused", alert_of12(rd, bp) == tls::ALERT_BAD_RECORD_MAC); }
@@ -94,13 +94,13 @@ fn cbc_records() {
         let ml = st.mac / 8;
         var body: u8[>..] = [];
         body.append(data);
-        body.append(tls::mac12(rd, 23, data));
+        body.append(tls_detail::mac12(rd, 23, data));
         while (body.len + 1) % 16 != 0 { body.push(200); }
         body.push(200);
         var iv: u8[16] = [9; 16];
         bignum::cbc_encrypt(rd.gcm.aes, iv, body);
         var rec: u8[>..] = [];
-        rec.append(tls::header(23, 0x0303, 16 + body.len));
+        rec.append(tls_detail::header(23, 0x0303, 16 + body.len));
         rec.append(iv);
         rec.append(body);
         check("cbc: padding longer than the record refused", alert_of12(rd, rec) == tls::ALERT_BAD_RECORD_MAC && ml > 0);
@@ -108,7 +108,7 @@ fn cbc_records() {
 }
 
 fn alert_of12(k: tls::RecordKeys&, rec: const u8[:]) -> u8 {
-    let t, p, a = tls::open_record12(k, rec);
+    let t, p, a = tls_detail::open_record12(k, rec);
     return a;
 }
 
@@ -117,8 +117,8 @@ fn main() {
     for id in [tls::TLS_AES_128_GCM_SHA256, tls::TLS_AES_256_GCM_SHA384, tls::TLS_CHACHA20_POLY1305_SHA256] {
         let s, ok = tls::suite(id);
         check("suite", ok);
-        var w = tls::record_keys(s, secret[..tls::hash_len(s)]);
-        var r = tls::record_keys(s, secret[..tls::hash_len(s)]);
+        var w = tls::record_keys(s, secret[..tls_detail::hash_len(s)]);
+        var r = tls::record_keys(s, secret[..tls_detail::hash_len(s)]);
 
         // Padding hides the length; the type survives it.
         let padded = tls::seal_record(w, tls::CT_APPLICATION_DATA, "abc", 200);
@@ -176,8 +176,8 @@ fn main() {
         check("empty data", a3 == 0 && p3.len == 0);
 
         // KeyUpdate: the next secret's keys cannot open the old keys' records.
-        let next = tls::next_traffic_secret(s.hash, secret[..tls::hash_len(s)]);
-        check("next secret", next.len == tls::hash_len(s) && next != secret[..tls::hash_len(s)]);
+        let next = tls::next_traffic_secret(s.hash, secret[..tls_detail::hash_len(s)]);
+        check("next secret", next.len == tls_detail::hash_len(s) && next != secret[..tls_detail::hash_len(s)]);
         var w2 = tls::record_keys(s, next);
         var r2 = tls::record_keys(s, next);
         let rec2 = tls::seal_record(w2, tls::CT_APPLICATION_DATA, "after update");
@@ -191,7 +191,7 @@ fn main() {
     var k = tls::record_keys(s, secret[..32]);
     let iv = k.iv;
     k.seq = 0x0102030405060708;
-    let nonce = tls::record_nonce(k);
+    let nonce = tls_detail::record_nonce(k);
     check("nonce head", nonce[0] == iv[0] && nonce[3] == iv[3]);
     check("nonce tail", nonce[4] == iv[4] ^ 1 && nonce[11] == iv[11] ^ 8);
 
@@ -200,7 +200,7 @@ fn main() {
     check("empty record", tls::record_length(ok_hdr) == 5);
     let bad_type: u8[5] = [24, 3, 3, 0, 0];
     check("unknown type", tls::record_length(bad_type) == -1);
-    check("unknown type alert", tls::record_alert(bad_type) == tls::ALERT_UNEXPECTED_MESSAGE);
+    check("unknown type alert", tls_detail::record_alert(bad_type) == tls::ALERT_UNEXPECTED_MESSAGE);
     // Any minor version: 0x0300 in a first ClientHello, 0x0302 (ignored, RFC 8446 §5.1).
     let ssl3_ver: u8[5] = [22, 3, 0, 0, 0];
     check("record version 3.0", tls::record_length(ssl3_ver) == 5);
@@ -208,10 +208,10 @@ fn main() {
     check("record version 3.2", tls::record_length(tls11_ver) == 5);
     let bad_ver: u8[5] = [22, 4, 3, 0, 0];
     check("major version 4", tls::record_length(bad_ver) == -1);
-    check("major version alert", tls::record_alert(bad_ver) == tls::ALERT_PROTOCOL_VERSION);
+    check("major version alert", tls_detail::record_alert(bad_ver) == tls::ALERT_PROTOCOL_VERSION);
     let too_big: u8[5] = [22, 3, 3, 0x40, 1];
     check("plaintext over 2^14", tls::record_length(too_big) == -1);
-    check("overflow alert", tls::record_alert(too_big) == tls::ALERT_RECORD_OVERFLOW);
+    check("overflow alert", tls_detail::record_alert(too_big) == tls::ALERT_RECORD_OVERFLOW);
     let partial: u8[3] = [22, 3, 3];
     check("partial header", tls::record_length(partial) == 0);
 
@@ -219,7 +219,7 @@ fn main() {
     // message_hash(hash of ClientHello1).
     var th = tls::transcript(256);
     tls::transcript_add(th, "client hello 1");
-    tls::transcript_restart_hrr(th);
+    tls_detail::transcript_restart_hrr(th);
     var manual = tls::transcript(256);
     let h1 = bignum::sha256("client hello 1");
     let hdr: u8[4] = [254, 0, 0, 32];

@@ -120,7 +120,7 @@ fn record(k: const tls::RecordKeys&, r: rng&, padlen: i64) -> u8[>..] {
     random_bytes_into(r, iv);
     bignum::cbc_encrypt(k.gcm.aes, iv, body);
     var rec: u8[>..] = [];
-    rec.append(tls::header(23, 0x0303, 16 + LEN));
+    rec.append(tls_detail::header(23, 0x0303, 16 + LEN));
     rec.append(iv);
     rec.append(body);
     return rec;
@@ -134,11 +134,11 @@ fn old_open(k: const tls::RecordKeys&, rec: const u8[:]) -> u32 {
     var out: u8[>..] = [];
     out.append(rec[21..]);
     bignum::cbc_decrypt(k.gcm.aes, rec[5..21], out);
-    let remove, good = tls::cbc_padding(out);
+    let remove, good = tls_detail::cbc_padding(out);
     var dlen = out.len - ml - remove;
     let neg = ((dlen as! u64) >> 63) as! u32;
     dlen = bignum::ct_select_u32(bignum::ct_mask(neg), 0, dlen as! u32);
-    let want = tls::mac12(k, rec[0], out[..dlen]);
+    let want = tls_detail::mac12(k, rec[0], out[..dlen]);
     let extra = bignum::hash_bits(k.suite.mac, out[dlen + ml..]);
     return bignum::ct_eq_bytes(want, out[dlen..dlen + ml]) & good & (extra[0] | 1);
 }
@@ -155,7 +155,7 @@ fn run(name: const u8[:], r: rng&, id: u16, runs: i64, control: bool) {
         if control {
             sink ^= old_open(k, rec);
         } else {
-            let ctype, plain, alert = tls::open_record12(k, rec);
+            let ctype, plain, alert = tls_detail::open_record12(k, rec);
             assert(alert == tls::ALERT_BAD_RECORD_MAC);
         }
         sample(s, c, clock_ns() - t0);

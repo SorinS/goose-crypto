@@ -90,7 +90,7 @@ fn main() {
     tls::transcript_add(th, sh);
     let th_hello = tls::transcript_hash(th);
     check("hello hash", th_hello == rfc("server.derive_secret_tls13_c_hs_traffic.hash"));
-    check("expand label", tls::hkdf_expand_label(256, sch.early, "derived", tls::empty_hash(256), 32)
+    check("expand label", tls::hkdf_expand_label(256, sch.early, "derived", tls_detail::empty_hash(256), 32)
           == rfc("server.derive_secret_for_handshake_tls13_derived.expanded"));
     tls::schedule_handshake(sch, shared, th_hello);
     check("handshake secret", sch.handshake == rfc("server.extract_secret_handshake.secret"));
@@ -166,7 +166,7 @@ fn main() {
     tls::schedule_resumption(sch, th_cf);
     check("res master", sch.resumption == rfc("client.derive_secret_tls13_res_master.expanded"));
     let nonce: u8[2] = [0, 0];
-    check("resumption psk", tls::resumption_psk(256, sch.resumption, nonce)
+    check("resumption psk", tls_detail::resumption_psk(256, sch.resumption, nonce)
           == rfc("server.generate_resumption_secret_tls13_resumption.expanded"));
 
     // Application records: the server's ticket and data, the client's

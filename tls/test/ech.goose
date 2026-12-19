@@ -250,7 +250,7 @@ fn main() {
 
     // Configs.
     let junk: u8[6] = [0, 5, 'j', 'u', 'n', 'k'];
-    let ecj, okj = tls::pick_ech_config(junk);
+    let ecj, okj = tls_detail::pick_ech_config(junk);
     check("malformed list", !okj);
     let short: u8[4] = [0, 2, 'a', 'b'];
     let cc8 = client_cfg(short);
@@ -263,9 +263,9 @@ fn main() {
     var configs: u8[>..] = [];
     let unknown: u8[6] = [0xfe, 0x0e, 0, 2, 'a', 'b'];
     configs.append(unknown);
-    let bad_name = tls::ech_config(2, bignum::HPKE_DHKEM_X25519, sk[..], "localhost");
+    let bad_name = tls_detail::ech_config(2, bignum::HPKE_DHKEM_X25519, sk[..], "localhost");
     configs.append(bad_name);
-    var mandatory = tls::ech_config(4, bignum::HPKE_DHKEM_X25519, sk[..], "example.com");
+    var mandatory = tls_detail::ech_config(4, bignum::HPKE_DHKEM_X25519, sk[..], "example.com");
     mandatory[mandatory.len - 2] = 0;
     mandatory[mandatory.len - 1] = 4;
     let ext: u8[4] = [0x80, 1, 0, 0];
@@ -273,15 +273,15 @@ fn main() {
     mandatory[3] = (mandatory[3] as i64 + 4) as! u8;
     configs.append(mandatory);
     configs.append(config);
-    let ec, okp = tls::pick_ech_config(tls::ech_config_list(configs));
+    let ec, okp = tls_detail::pick_ech_config(tls::ech_config_list(configs));
     check("first usable config", okp && ec.config_id == 7 && ec.public_name == "example.com" && ec.max_name_len == 32 &&
           ec.kdf == bignum::HPKE_HKDF_SHA256 && ec.aead == bignum::HPKE_AES128GCM);
-    let ec2, okp2 = tls::pick_ech_config(tls::ech_config_list(bad_name));
+    let ec2, okp2 = tls_detail::pick_ech_config(tls::ech_config_list(bad_name));
     check("only an unusable config", !okp2);
-    check("public names", tls::ech_valid_name("a.example") && !tls::ech_valid_name("localhost") &&
-          !tls::ech_valid_name("-a.example") && !tls::ech_valid_name("a..example") && !tls::ech_valid_name("a_b.example"));
-    check("padding", tls::ech_padding(100, 9, 32) == 28 && tls::ech_padding(100, 0, 0) == 28 &&
-          (tls::ech_padding(77, 5, 40) + 77) % 32 == 0);
+    check("public names", tls_detail::ech_valid_name("a.example") && !tls_detail::ech_valid_name("localhost") &&
+          !tls_detail::ech_valid_name("-a.example") && !tls_detail::ech_valid_name("a..example") && !tls_detail::ech_valid_name("a_b.example"));
+    check("padding", tls_detail::ech_padding(100, 9, 32) == 28 && tls_detail::ech_padding(100, 0, 0) == 28 &&
+          (tls_detail::ech_padding(77, 5, 40) + 77) % 32 == 0);
 
     print("ech: ", checks, " checks, ", failures, " failed");
     assert(failures == 0);

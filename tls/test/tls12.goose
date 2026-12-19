@@ -487,11 +487,11 @@ fn fill_chain(leaf: const u8[:]) -> u8[>..] {
 // hashes: the same signature as over the messages themselves.
 fn certificate_verify_schemes() {
     var raw: u8[>..] = [];
-    var log = tls::log12();
+    var log = tls_detail::log12();
     let msgs: const u8[:][3] = ["\x01\x00\x00\x02hi", "\x02\x00\x00\x00", "a longer message, as it were"];
-    for m in msgs { raw.append(m); tls::log12_add(log, m); }
+    for m in msgs { raw.append(m); tls_detail::log12_add(log, m); }
     var more = log;
-    tls::log12_add(more, "\x0e\x00\x00\x00");
+    tls_detail::log12_add(more, "\x0e\x00\x00\x00");
     let kinds: const u8[:][4] = ["rsa", "p256", "p384", "p521"];
     var signed = 0;
     for kind in kinds {
@@ -499,16 +499,16 @@ fn certificate_verify_schemes() {
         let okk = okk_e == x509::OK;
         let leaf, e = x509::parse(field("server", kind, 2));
         check("cv key", okk && e == x509::OK);
-        for s in tls::CV_SCHEMES12 {
-            if !tls::scheme_fits12(k.kind, s) { continue; }
+        for s in tls_detail::CV_SCHEMES12 {
+            if !tls_detail::scheme_fits12(k.kind, s) { continue; }
             let label = str("cv ", kind, " ", suite_name(s));
-            let sig, ok = tls::cv_sign12(k, s, log);
-            check(label, ok && tls::verify12(leaf, s, raw, sig));
-            check(str(label, " verifies"), tls::cv_verify12(leaf, s, log, sig));
-            check(str(label, " other messages"), !tls::cv_verify12(leaf, s, more, sig));
+            let sig, ok = tls_detail::cv_sign12(k, s, log);
+            check(label, ok && tls_detail::verify12(leaf, s, raw, sig));
+            check(str(label, " verifies"), tls_detail::cv_verify12(leaf, s, log, sig));
+            check(str(label, " other messages"), !tls_detail::cv_verify12(leaf, s, more, sig));
             let is_pss = s == x509::SCHEME_RSA_PSS_RSAE_SHA256 || s == x509::SCHEME_RSA_PSS_RSAE_SHA384 || s == x509::SCHEME_RSA_PSS_RSAE_SHA512;
             if !is_pss {
-                let again, oka = tls::sign(k, s, raw);
+                let again, oka = tls_detail::sign(k, s, raw);
                 check(str(label, " as over the messages"), oka && again == sig);
             }
             signed++;
@@ -518,9 +518,9 @@ fn certificate_verify_schemes() {
     let edk, oke_e = x509::parse_private_key(field("server", "ed25519", 3));
     let oke = oke_e == x509::OK;
     let edleaf, ee = x509::parse(field("server", "ed25519", 2));
-    let edsig, okes = tls::sign(edk, x509::SCHEME_ED25519, raw);
-    check("cv ed25519 refused", oke && ee == x509::OK && okes && !tls::cv_verify12(edleaf, x509::SCHEME_ED25519, log, edsig));
-    check("cv schemes without ed25519", !tls::offered_scheme(tls::CV_SCHEMES12, x509::SCHEME_ED25519));
+    let edsig, okes = tls_detail::sign(edk, x509::SCHEME_ED25519, raw);
+    check("cv ed25519 refused", oke && ee == x509::OK && okes && !tls_detail::cv_verify12(edleaf, x509::SCHEME_ED25519, log, edsig));
+    check("cv schemes without ed25519", !tls_detail::offered_scheme(tls_detail::CV_SCHEMES12, x509::SCHEME_ED25519));
 }
 
 // ALPN, and certificate failures as in TLS 1.3.

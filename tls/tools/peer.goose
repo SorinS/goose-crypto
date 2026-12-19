@@ -115,7 +115,7 @@ fn main() {
             let v = unhex(a[i + 1]);
             let id: u16 = (v[0] as u16) << 8 | v[1];
             let st, oks = tls::suite(id);
-            if a[i] == "--suite" && oks && tls::is_tls12_suite(st) {
+            if a[i] == "--suite" && oks && tls_detail::is_tls12_suite(st) {
                 if !suites12_set { cc.suites12.clear(); sc.suites12.clear(); suites12_set = true; }
                 cc.suites12.push(id);
                 sc.suites12.push(id);

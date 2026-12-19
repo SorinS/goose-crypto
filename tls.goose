@@ -111,46 +111,46 @@ let KX_RSA: i64 = 3;
 // exchange and, for CBC, its HMAC hash (160 or 256).
 struct Suite { id: u16, hash: i64, aead: i64, key_len: i64, kx: i64, mac: i64 }
 
-fn suite_of(id: u16, hash: i64, aead: i64, key_len: i64, kx: i64, mac: i64) -> Suite, bool {
-    return Suite { id: id, hash: hash, aead: aead, key_len: key_len, kx: kx, mac: mac }, true;
+fn tls_detail::suite_of(id: u16, hash: i64, aead: i64, key_len: i64, kx: i64, mac: i64) -> tls::Suite, bool {
+    return tls::Suite { id: id, hash: hash, aead: aead, key_len: key_len, kx: kx, mac: mac }, true;
 }
 
 // The suite for an id, and false for one this package does not know.
 fn suite(id: u16) -> Suite, bool {
-    if id == TLS_AES_128_GCM_SHA256 { return suite_of(id, 256, AEAD_AES_GCM, 16, KX_NONE, 0); }
-    if id == TLS_AES_256_GCM_SHA384 { return suite_of(id, 384, AEAD_AES_GCM, 32, KX_NONE, 0); }
-    if id == TLS_CHACHA20_POLY1305_SHA256 { return suite_of(id, 256, AEAD_CHACHA20_POLY1305, 32, KX_NONE, 0); }
-    if id == TLS_ECDHE_ECDSA_WITH_AES_128_GCM_SHA256 { return suite_of(id, 256, AEAD_AES_GCM, 16, KX_ECDHE_ECDSA, 0); }
-    if id == TLS_ECDHE_ECDSA_WITH_AES_256_GCM_SHA384 { return suite_of(id, 384, AEAD_AES_GCM, 32, KX_ECDHE_ECDSA, 0); }
-    if id == TLS_ECDHE_RSA_WITH_AES_128_GCM_SHA256 { return suite_of(id, 256, AEAD_AES_GCM, 16, KX_ECDHE_RSA, 0); }
-    if id == TLS_ECDHE_RSA_WITH_AES_256_GCM_SHA384 { return suite_of(id, 384, AEAD_AES_GCM, 32, KX_ECDHE_RSA, 0); }
+    if id == TLS_AES_128_GCM_SHA256 { return tls_detail::suite_of(id, 256, AEAD_AES_GCM, 16, KX_NONE, 0); }
+    if id == TLS_AES_256_GCM_SHA384 { return tls_detail::suite_of(id, 384, AEAD_AES_GCM, 32, KX_NONE, 0); }
+    if id == TLS_CHACHA20_POLY1305_SHA256 { return tls_detail::suite_of(id, 256, AEAD_CHACHA20_POLY1305, 32, KX_NONE, 0); }
+    if id == TLS_ECDHE_ECDSA_WITH_AES_128_GCM_SHA256 { return tls_detail::suite_of(id, 256, AEAD_AES_GCM, 16, KX_ECDHE_ECDSA, 0); }
+    if id == TLS_ECDHE_ECDSA_WITH_AES_256_GCM_SHA384 { return tls_detail::suite_of(id, 384, AEAD_AES_GCM, 32, KX_ECDHE_ECDSA, 0); }
+    if id == TLS_ECDHE_RSA_WITH_AES_128_GCM_SHA256 { return tls_detail::suite_of(id, 256, AEAD_AES_GCM, 16, KX_ECDHE_RSA, 0); }
+    if id == TLS_ECDHE_RSA_WITH_AES_256_GCM_SHA384 { return tls_detail::suite_of(id, 384, AEAD_AES_GCM, 32, KX_ECDHE_RSA, 0); }
     if id == TLS_ECDHE_RSA_WITH_CHACHA20_POLY1305_SHA256 {
-        return suite_of(id, 256, AEAD_CHACHA20_POLY1305, 32, KX_ECDHE_RSA, 0);
+        return tls_detail::suite_of(id, 256, AEAD_CHACHA20_POLY1305, 32, KX_ECDHE_RSA, 0);
     }
     if id == TLS_ECDHE_ECDSA_WITH_CHACHA20_POLY1305_SHA256 {
-        return suite_of(id, 256, AEAD_CHACHA20_POLY1305, 32, KX_ECDHE_ECDSA, 0);
+        return tls_detail::suite_of(id, 256, AEAD_CHACHA20_POLY1305, 32, KX_ECDHE_ECDSA, 0);
     }
-    if id == TLS_ECDHE_ECDSA_WITH_AES_128_CBC_SHA { return suite_of(id, 256, AEAD_AES_CBC, 16, KX_ECDHE_ECDSA, 160); }
-    if id == TLS_ECDHE_ECDSA_WITH_AES_256_CBC_SHA { return suite_of(id, 256, AEAD_AES_CBC, 32, KX_ECDHE_ECDSA, 160); }
-    if id == TLS_ECDHE_RSA_WITH_AES_128_CBC_SHA { return suite_of(id, 256, AEAD_AES_CBC, 16, KX_ECDHE_RSA, 160); }
-    if id == TLS_ECDHE_RSA_WITH_AES_256_CBC_SHA { return suite_of(id, 256, AEAD_AES_CBC, 32, KX_ECDHE_RSA, 160); }
-    if id == TLS_ECDHE_ECDSA_WITH_AES_128_CBC_SHA256 { return suite_of(id, 256, AEAD_AES_CBC, 16, KX_ECDHE_ECDSA, 256); }
-    if id == TLS_ECDHE_RSA_WITH_AES_128_CBC_SHA256 { return suite_of(id, 256, AEAD_AES_CBC, 16, KX_ECDHE_RSA, 256); }
-    if id == TLS_RSA_WITH_AES_128_GCM_SHA256 { return suite_of(id, 256, AEAD_AES_GCM, 16, KX_RSA, 0); }
-    if id == TLS_RSA_WITH_AES_256_GCM_SHA384 { return suite_of(id, 384, AEAD_AES_GCM, 32, KX_RSA, 0); }
-    if id == TLS_RSA_WITH_AES_128_CBC_SHA { return suite_of(id, 256, AEAD_AES_CBC, 16, KX_RSA, 160); }
-    if id == TLS_RSA_WITH_AES_256_CBC_SHA { return suite_of(id, 256, AEAD_AES_CBC, 32, KX_RSA, 160); }
-    if id == TLS_RSA_WITH_AES_128_CBC_SHA256 { return suite_of(id, 256, AEAD_AES_CBC, 16, KX_RSA, 256); }
-    let s, ok = suite_of(0, 256, AEAD_AES_GCM, 16, KX_NONE, 0);
+    if id == TLS_ECDHE_ECDSA_WITH_AES_128_CBC_SHA { return tls_detail::suite_of(id, 256, AEAD_AES_CBC, 16, KX_ECDHE_ECDSA, 160); }
+    if id == TLS_ECDHE_ECDSA_WITH_AES_256_CBC_SHA { return tls_detail::suite_of(id, 256, AEAD_AES_CBC, 32, KX_ECDHE_ECDSA, 160); }
+    if id == TLS_ECDHE_RSA_WITH_AES_128_CBC_SHA { return tls_detail::suite_of(id, 256, AEAD_AES_CBC, 16, KX_ECDHE_RSA, 160); }
+    if id == TLS_ECDHE_RSA_WITH_AES_256_CBC_SHA { return tls_detail::suite_of(id, 256, AEAD_AES_CBC, 32, KX_ECDHE_RSA, 160); }
+    if id == TLS_ECDHE_ECDSA_WITH_AES_128_CBC_SHA256 { return tls_detail::suite_of(id, 256, AEAD_AES_CBC, 16, KX_ECDHE_ECDSA, 256); }
+    if id == TLS_ECDHE_RSA_WITH_AES_128_CBC_SHA256 { return tls_detail::suite_of(id, 256, AEAD_AES_CBC, 16, KX_ECDHE_RSA, 256); }
+    if id == TLS_RSA_WITH_AES_128_GCM_SHA256 { return tls_detail::suite_of(id, 256, AEAD_AES_GCM, 16, KX_RSA, 0); }
+    if id == TLS_RSA_WITH_AES_256_GCM_SHA384 { return tls_detail::suite_of(id, 384, AEAD_AES_GCM, 32, KX_RSA, 0); }
+    if id == TLS_RSA_WITH_AES_128_CBC_SHA { return tls_detail::suite_of(id, 256, AEAD_AES_CBC, 16, KX_RSA, 160); }
+    if id == TLS_RSA_WITH_AES_256_CBC_SHA { return tls_detail::suite_of(id, 256, AEAD_AES_CBC, 32, KX_RSA, 160); }
+    if id == TLS_RSA_WITH_AES_128_CBC_SHA256 { return tls_detail::suite_of(id, 256, AEAD_AES_CBC, 16, KX_RSA, 256); }
+    let s, ok = tls_detail::suite_of(0, 256, AEAD_AES_GCM, 16, KX_NONE, 0);
     return s, false;
 }
 
 // Whether a suite is one of TLS 1.2's (else TLS 1.3's).
-fn is_tls12_suite(s: Suite) -> bool { s.kx != KX_NONE }
+fn tls_detail::is_tls12_suite(s: tls::Suite) -> bool { s.kx != tls::KX_NONE }
 
-fn hash_len(s: Suite) -> i64 { s.hash / 8 }
+fn tls_detail::hash_len(s: tls::Suite) -> i64 { s.hash / 8 }
 
 // Go's default TLS 1.2 suites, in its order.
-let DEFAULT_SUITES12: u16[10] = [
+let tls_detail::DEFAULT_SUITES12: u16[10] = [
     0xc02b, 0xc02f, 0xc02c, 0xc030, 0xcca9, 0xcca8, 0xc009, 0xc013, 0xc00a, 0xc014,
 ];

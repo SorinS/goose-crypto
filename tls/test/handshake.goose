@@ -559,7 +559,7 @@ fn hello_ext(rec: const u8[:], ty: i64) -> i64, i64 {
 // supported_versions.
 fn hrr_record(c: const tls::Conn&, exts: const u8[:]) -> u8[>..] {
     var b: u8[>..] = [3, 3];
-    b.append(tls::HRR_RANDOM);
+    b.append(tls_detail::HRR_RANDOM);
     b.push(c.session_id.len as! u8);
     b.append(c.session_id);
     b.append([0x13, 0x01, 0]);
@@ -588,7 +588,7 @@ fn client_strictness() {
     // CertificateRequest in the handshake: an empty context and a whole,
     // non-empty list of schemes.
     let st1, a1 = certificate_request_case("", [0, 2, 8, 7]);
-    check("certificate request: taken", st1 == tls::ST_WAIT_CERT && a1 == 0);
+    check("certificate request: taken", st1 == tls_detail::ST_WAIT_CERT && a1 == 0);
     let st2, a2 = certificate_request_case([0x55], [0, 2, 8, 7]);
     check("certificate request with a context: illegal_parameter", a2 == tls::ALERT_ILLEGAL_PARAMETER);
     let st3, a3 = certificate_request_case("", [0, 3, 8, 7, 4]);
