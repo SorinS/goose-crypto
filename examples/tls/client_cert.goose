@@ -71,7 +71,7 @@ fn run() {
     var sapp:      u8[>..] = [];
     tls::start(c, cc, to_server);
     pump(c, cc, s, sc, to_server, capp, sapp);
-    guard tls::connected(c) && tls::connected(s) else { print("client_cert: failed, alerts ", c.alert, " ", s.alert); exit(1); }
+    guard tls::connected(c) && tls::connected(s) else { print("client_cert: failed, alerts ", tls::last_alert(c), " ", tls::last_alert(s)); exit(1); }
     let seen = tls::peer_certificates(s);
     guard tls::peer_verified(s) && seen == client_cert else { print("client_cert: the server did not check the client"); exit(1); }
     let cert, e = x509::parse(seen);

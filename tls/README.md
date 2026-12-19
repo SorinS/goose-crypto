@@ -73,7 +73,7 @@ tls::client_start(c, cfg, out);                // the ClientHello
 loop {
     // send `out`, read some bytes into `input`
     out.clear();
-    if tls::client_feed(c, cfg, input, out, app) != 0 { break; }   // c.alert says why
+    if tls::feed(c, cfg, input, out, app) < 0 { break; }   // tls::last_alert(c) says why
     if tls::connected(c) { break; }
 }
 tls::send(c, request, out);                    // application data; replies arrive in `app`
@@ -99,7 +99,7 @@ EC, Ed25519, Ed448, ML-DSA), SEC 1 or PKCS #1 DER.
 Both sides use middlebox compatibility mode (a session ID and
 change_cipher_spec), reassemble handshake messages across records, insist
 that a key change falls on a record boundary, and on any error send the
-fatal alert RFC 8446 calls for and stop. `c.alert` holds the alert sent or
+fatal alert RFC 8446 calls for and stop. `last_alert(c)` gives the alert sent or
 received, and `c.error` the x509 error behind a certificate alert. Every
 random value comes from an HMAC-DRBG seeded from the OS. A config's
 `seed` fixes it, for tests.
@@ -336,7 +336,7 @@ quic_transport_parameters extension (ClientHello, EncryptedExtensions);
 ALPN is required (no_application_protocol otherwise), TLS 1.2 and the
 compatibility mode's session ID and change_cipher_spec are not used, a
 KeyUpdate message is refused (QUIC updates its own keys), and an alert
-is not sent but left in `c.alert` for QUIC's CRYPTO_ERROR.
+is not sent but left for `last_alert(c)`, QUIC's CRYPTO_ERROR.
 `quic_secret(c, level, write)` gives the traffic secrets QUIC derives its
 packet keys from, `quic_read_level` and `quic_write_level` where the
 handshake is.

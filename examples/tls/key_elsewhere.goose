@@ -53,6 +53,6 @@ fn main() {
         if to_client.len == 0 { break; }
         let rc = tls::feed(c, cc, to_client, to_server, capp);
     }
-    print("connected: ", tls::connected(c) && tls::connected(s), ", TLS 1.", if c.version == tls::VERSION_TLS13 { 3 } else { 2 },
+    print("connected: ", tls::connected(c) && tls::connected(s), ", TLS 1.", if tls::version(c) == tls::VERSION_TLS13 { 3 } else { 2 },
           ", the signer asked ", asked, " time", if asked == 1 { "" } else { "s" });
 }

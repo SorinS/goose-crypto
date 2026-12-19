@@ -63,7 +63,7 @@ fn connect(root: const u8[:], list: const u8[:], sc: const tls::ServerConfig&) -
     tls::start(c, cc, to_server);
     pump(c, cc, s, sc, to_server, capp, sapp);
     var sni: u8[>..] = [];
-    sni.append(s.sni);
+    sni.append(tls::server_name(s));
     return tls::connected(c) && tls::connected(s), tls::ech_accepted(c) && tls::ech_accepted(s), sni,
            tls::ech_retry_configs(c);
 }

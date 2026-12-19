@@ -56,7 +56,7 @@ fn connect(cc: const tls::ClientConfig&, sc: const tls::ServerConfig&) -> bool, 
     var sapp:      u8[>..] = [];
     tls::start(c, cc, to_server);
     pump(c, cc, s, sc, to_server, capp, sapp);
-    guard tls::connected(c) && tls::connected(s) else { print("resumption: failed, alerts ", c.alert, " ", s.alert); exit(1); }
+    guard tls::connected(c) && tls::connected(s) else { print("resumption: failed, alerts ", tls::last_alert(c), " ", tls::last_alert(s)); exit(1); }
     guard tls::resumed(c) == tls::resumed(s) else { print("resumption: the sides disagree"); exit(1); }
     let sess, has = tls::session(c);
     guard has else { print("resumption: no ticket"); exit(1); }

@@ -75,7 +75,7 @@ fn connect(label: const u8[:], cc: const tls::ClientConfig&, sc: const tls::Serv
     var sapp: u8[>..] = [];
     tls::start(c, cc, to_server);
     pump(c, cc, s, sc, to_server, capp, sapp);
-    guard tls::connected(c) && tls::connected(s) else { print(label, ": alerts ", c.alert, " ", s.alert); exit(1); }
+    guard tls::connected(c) && tls::connected(s) else { print(label, ": alerts ", tls::last_alert(c), " ", tls::last_alert(s)); exit(1); }
     guard tls::peer_verified(c) && tls::peer_verified(s) else { fail("a certificate was not checked"); }
     let sent = tls::send(c, "hello", to_server);
     pump(c, cc, s, sc, to_server, capp, sapp);
@@ -83,11 +83,11 @@ fn connect(label: const u8[:], cc: const tls::ClientConfig&, sc: const tls::Serv
     let sent2 = tls::send(s, "hi", to_client);
     let r = tls::feed(c, cc, to_client, to_server, capp);
     guard sent && sent2 && sapp == "hello" && capp == "hi" else { fail("data lost"); }
-    guard c.group == s.group else { fail("the sides disagree on the group"); }
+    guard tls::group(c) == tls::group(s) else { fail("the sides disagree on the group"); }
     print(label, ": TLS ", if tls::version(c) == tls::VERSION_TLS13 { "1.3" } else { "1.2" }, ", group 0x",
-          hex_u16(c.group), if c.hrr { " after a HelloRetryRequest" } else { "" }, ", client signs with 0x",
-          hex_u16(c.cert_scheme));
-    return c.group, c.hrr, c.cert_scheme;
+          hex_u16(tls::group(c)), if tls::hello_retried(c) { " after a HelloRetryRequest" } else { "" }, ", client signs with 0x",
+          hex_u16(tls::certificate_scheme(c)));
+    return tls::group(c), tls::hello_retried(c), tls::certificate_scheme(c);
 }
 
 fn main() {

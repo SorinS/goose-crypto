@@ -56,12 +56,12 @@ fn connect(cc: const tls::ClientConfig&, sc: const tls::ServerConfig&) -> u16, b
     var sapp:      u8[>..] = [];
     tls::start(c, cc, to_server);
     pump(c, cc, s, sc, to_server, capp, sapp);
-    guard tls::connected(c) && tls::connected(s) && tls::peer_verified(c) else { print("post_quantum: failed, alerts ", c.alert, " ", s.alert); exit(1); }
+    guard tls::connected(c) && tls::connected(s) && tls::peer_verified(c) else { print("post_quantum: failed, alerts ", tls::last_alert(c), " ", tls::last_alert(s)); exit(1); }
     let sent = tls::send(c, "hello", to_server);
     pump(c, cc, s, sc, to_server, capp, sapp);
     guard sent && sapp == "hello" else { print("post_quantum: data lost"); exit(1); }
-    guard c.group == s.group else { print("post_quantum: the sides disagree on the group"); exit(1); }
-    return c.group, c.hrr;
+    guard tls::group(c) == tls::group(s) else { print("post_quantum: the sides disagree on the group"); exit(1); }
+    return tls::group(c), tls::hello_retried(c);
 }
 
 fn hex_u16(v: u16) -> u8[>..] {

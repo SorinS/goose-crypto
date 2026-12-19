@@ -352,7 +352,8 @@ fn server_config(chain: const u8[:]) -> ServerConfig, bool {
     return s, okk && s.chain.len == chain.len;
 }
 
-// One connection, either side.
+// One connection, either side. Its fields are not API: connected,
+// last_alert, version, cipher_suite and the other functions below read it.
 struct Conn {
     is_server: bool, state: i64,
     version: u16,                     // the version negotiated (0 until known)
@@ -545,6 +546,22 @@ fn export_keys(c: const Conn&, label: const u8[:], context: const u8[:], has_con
 
 fn failed(c: const Conn&) -> bool { c.state == tls_detail::ST_FAILED }
 fn closed(c: const Conn&) -> bool { c.state == tls_detail::ST_CLOSED }
+
+// Why a connection ended: the alert it sent on a failure, or received
+// (ALERT_CLOSE_NOTIFY for a clean close; 0 while it runs), and for a
+// certificate alert the x509 error behind it.
+fn last_alert(c: const Conn&) -> u8 { c.alert }
+fn certificate_error(c: const Conn&) -> i64 { c.error }
+
+// What the handshake chose: the suite, the key exchange group, and
+// whether a HelloRetryRequest came first; on a client the scheme its
+// certificate signed with (0: none sent), on a server the name the client
+// asked for (SNI).
+fn cipher_suite(c: const Conn&) -> u16 { c.suite.id }
+fn group(c: const Conn&) -> u16 { c.group }
+fn hello_retried(c: const Conn&) -> bool { c.hrr }
+fn certificate_scheme(c: const Conn&) -> u16 { c.cert_scheme }
+fn server_name(c: const Conn&) -> const u8[:] { c.sni[..] }
 
 // --- Encoding helpers -------------------------------------------------------
 
@@ -2892,8 +2909,10 @@ fn tls_detail::handshake_data<F>(c: tls::Conn&, cfg, payload: const u8[:], out: 
 }
 
 // Feeds received bytes; appends what to send to `out` and application
-// data to `app`. Returns 0, or -1 once the connection has failed (the
-// alert, already in `out` when it was ours, is in c.alert). Its own
+// data to `app`. Returns 0, or a negative number once the connection has
+// failed (the alert, already in `out` when it was ours, is last_alert's);
+// positive results are reserved for pauses a later version lets an
+// application ask for, so test `< 0`, not `!= 0`. Its own
 // certificate's signature (a server's, or a client's when one is asked
 // for) is made by the key in cfg; for a key held elsewhere (an
 // x509::external_key in cfg) pass a signer as the last argument, as

@@ -55,7 +55,7 @@ fn connect(cc: const tls::ClientConfig&, sc: const tls::ServerConfig&) -> u16, u
     var sapp:      u8[>..] = [];
     tls::start(c, cc, to_server);
     pump(c, cc, s, sc, to_server, capp, sapp);
-    guard tls::connected(c) && tls::connected(s) else { print("tls12: failed, alerts ", c.alert, " ", s.alert); exit(1); }
+    guard tls::connected(c) && tls::connected(s) else { print("tls12: failed, alerts ", tls::last_alert(c), " ", tls::last_alert(s)); exit(1); }
     let sent = tls::send(c, "ping", to_server);
     pump(c, cc, s, sc, to_server, capp, sapp);
     var to_client: u8[>..] = [];
@@ -64,7 +64,7 @@ fn connect(cc: const tls::ClientConfig&, sc: const tls::ServerConfig&) -> u16, u
     guard sent && sent2 && sapp == "ping" && capp == "pong" else { print("tls12: data lost"); exit(1); }
     tls::close(c, to_server);
     pump(c, cc, s, sc, to_server, capp, sapp);
-    return tls::version(c), c.suite.id;
+    return tls::version(c), tls::cipher_suite(c);
 }
 
 fn hex_u16(v: u16) -> u8[>..] {

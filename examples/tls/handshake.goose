@@ -63,11 +63,11 @@ fn run() {
     tls::start(c, cc, to_server);                 // the ClientHello
     pump(c, cc, s, sc, to_server, capp, sapp);
     guard tls::connected(c) && tls::connected(s) else {
-        print("handshake: failed, client alert ", c.alert, ", server alert ", s.alert);
+        print("handshake: failed, client alert ", tls::last_alert(c), ", server alert ", tls::last_alert(s));
         exit(1);
     }
     guard tls::version(c) == tls::VERSION_TLS13 && tls::peer_verified(c) else { print("handshake: not TLS 1.3, or not verified"); exit(1); }
-    print("connected: TLS 1.3, suite 0x", hex_u16(c.suite.id), ", group 0x", hex_u16(c.group));
+    print("connected: TLS 1.3, suite 0x", hex_u16(tls::cipher_suite(c)), ", group 0x", hex_u16(tls::group(c)));
 
     // A request one way, a reply the other.
     guard tls::send(c, "GET / HTTP/1.0\r\n\r\n", to_server) else { print("handshake: send failed"); exit(1); }
@@ -89,7 +89,7 @@ fn run() {
     // close_notify.
     tls::close(c, to_server);
     pump(c, cc, s, sc, to_server, capp, sapp);
-    guard tls::closed(s) && s.alert == tls::ALERT_CLOSE_NOTIFY else { print("handshake: no close_notify"); exit(1); }
+    guard tls::closed(s) && tls::last_alert(s) == tls::ALERT_CLOSE_NOTIFY else { print("handshake: no close_notify"); exit(1); }
     print("closed");
 }
 

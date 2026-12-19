@@ -1,8 +1,8 @@
 // alpn_sni: application protocol negotiation (ALPN) and the server name
 // (SNI). The client names the server it wants in client_config and offers
 // protocols with add_alpn; the server picks its first protocol the client
-// offered. After the handshake c.alpn holds the protocol on both sides and
-// the server's c.sni the name the client asked for. With no protocol in
+// offered. After the handshake tls::alpn gives the protocol on both sides, and
+// tls::server_name on the server the name the client asked for. With no protocol in
 // common the server refuses with no_application_protocol.
 //
 //   goose examples/tls/alpn_sni.goose
@@ -66,9 +66,9 @@ fn run() {
     var sapp:      u8[>..] = [];
     tls::start(c, cc, to_server);
     pump(c, cc, s, sc, to_server, capp, sapp);
-    guard tls::connected(c) && tls::connected(s) else { print("alpn_sni: failed, alerts ", c.alert, " ", s.alert); exit(1); }
-    guard c.alpn == "h2" && s.alpn == "h2" && s.sni == "www.example.com" else { print("alpn_sni: wrong protocol or name"); exit(1); }
-    print("server name ", s.sni, ", protocol ", c.alpn);
+    guard tls::connected(c) && tls::connected(s) else { print("alpn_sni: failed, alerts ", tls::last_alert(c), " ", tls::last_alert(s)); exit(1); }
+    guard tls::alpn(c) == "h2" && tls::alpn(s) == "h2" && tls::server_name(s) == "www.example.com" else { print("alpn_sni: wrong protocol or name"); exit(1); }
+    print("server name ", tls::server_name(s), ", protocol ", tls::alpn(c));
 
     // Nothing in common: the server refuses.
     var cc2 = tls::client_config("example.com", root);
