@@ -575,7 +575,7 @@ fn sessions() {
     ssh::start(c, cc, to_server);
     ssh::start(s, sc, to_client);
     pump(c, cc, s, sc, to_server, to_client, w);
-    check("strict kex", c.strict && s.strict);
+    check("strict kex", ssh::strict_kex(c) && ssh::strict_kex(s));
     check("server-sig-algs", c.server_sig_algs.len > 0);
     let ch = ssh::open_session(c, to_server);
     pump(c, cc, s, sc, to_server, to_client, w);

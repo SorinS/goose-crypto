@@ -295,11 +295,13 @@ fn host_key(c: const Conn&) -> PublicKey { c.host_key }
 
 // The algorithms the last key exchange chose: its method, the host key
 // algorithm, and the ciphers and MACs client to server, then server to
-// client (a MAC is empty with an AEAD cipher).
+// client (a MAC is empty with an AEAD cipher); and whether both sides
+// offered strict key exchange (kex-strict, against Terrapin).
 fn kex_name(c: const Conn&) -> const u8[:] { c.kex_name[..] }
 fn host_key_alg(c: const Conn&) -> const u8[:] { c.host_key_alg[..] }
 fn ciphers(c: const Conn&) -> const u8[:], const u8[:] { return c.cipher_c2s[..], c.cipher_s2c[..]; }
 fn macs(c: const Conn&) -> const u8[:], const u8[:] { return c.mac_c2s[..], c.mac_s2c[..]; }
+fn strict_kex(c: const Conn&) -> bool { c.strict }
 
 // The user: the client's, or whom the server let in.
 fn user(c: const Conn&) -> const u8[:] { c.user[..] }
