@@ -58,12 +58,14 @@ fn key_type(kind: i64) -> const u8[:] {
     return "";
 }
 
-// RFC 5656's curve identifier.
+// RFC 5656's curve identifier, and bignum's curve, of an ECDSA kind.
 fn ssh_detail::curve_name(kind: i64) -> const u8[:] {
+    assert(is_ecdsa(kind));
     if kind == x509::KEY_EC_P256 { "nistp256" } else if kind == x509::KEY_EC_P384 { "nistp384" } else { "nistp521" }
 }
 
 fn ssh_detail::curve_of(kind: i64) -> bignum::Curve {
+    assert(is_ecdsa(kind));
     if kind == x509::KEY_EC_P256 { bignum::p256() } else if kind == x509::KEY_EC_P384 { bignum::p384() } else { bignum::p521() }
 }
 
@@ -212,14 +214,28 @@ fn ssh_detail::rsa_hash(alg: const u8[:]) -> i64 {
 }
 
 // A signature blob over data: string algorithm, string signature, where
-// ECDSA's is mpint r, mpint s. Empty and false when RSA's private
-// operation fails its check (a fault), as Go's Signer returns an error.
+// ECDSA's is mpint r, mpint s. Empty and false for a key held elsewhere
+// (sign with a signer below), an algorithm the key cannot sign with, or a
+// fault in RSA's private operation (as Go's Signer returns an error).
 fn sign(k: const PrivateKey&, alg: const u8[:], data: const u8[:]) -> u8[>..], bool {
-    if x509::is_external(k.key) {
-        let s, ok = sign(k, alg, data, x509::sign_data);       // refused: no signer
-        return s, ok;
+    var out: u8[>..] = [];
+    if x509::is_external(k.key) || !sig_fits(k.key.kind, alg) { return out, false; }
+    put_string(out, alg);
+    if k.key.kind == x509::KEY_ED25519 {
+        put_string(out, bignum::ed25519_sign(k.key.seed, data));
+    } else if ssh_detail::is_ecdsa(k.key.kind) {
+        let c = ssh_detail::curve_of(k.key.kind);
+        let raw = bignum::ecdsa_sign(c, k.key.ec_sk, data);
+        var rs: u8[>..] = [];
+        ssh_detail::put_mpint(rs, raw[..c.len]);
+        ssh_detail::put_mpint(rs, raw[c.len..]);
+        put_string(out, rs);
+    } else {
+        let s, ok = bignum::rsa_sign_pkcs1(k.key.rsa, data, ssh_detail::rsa_hash(alg));
+        if !ok { out.clear(); return out, false; }
+        put_string(out, s);
     }
-    return ssh_detail::sign_in_memory(k, alg, data);
+    return out, true;
 }
 
 // x509's algorithm and hash for an SSH signature algorithm on a key kind.
@@ -231,12 +247,17 @@ fn ssh_detail::x509_alg(kind: i64, alg: const u8[:]) -> i64, i64 {
     return x509::SIG_RSA_PKCS1, rsa_hash(alg);
 }
 
-// The same by a signer F (x509::sign_data describes it), for a key held
-// elsewhere: k.key its x509::external_key. F is asked for x509's algorithm
-// and hash and given the digest (the message, for Ed25519); its ECDSA
-// signature, DER, becomes SSH's mpint r, mpint s. ssh-rsa's SHA-1 is not
-// asked of a signer: false.
+// The same, with signer F for a key held elsewhere (k.key its
+// x509::external_key; x509's signer contract): a key in memory signs
+// itself and F is not asked. F gets x509's SignRequest, its algorithm and
+// hash and the digest (the message, for Ed25519); its ECDSA signature, DER,
+// becomes SSH's mpint r, mpint s. ssh-rsa's SHA-1 is not asked of a
+// signer: false.
 fn sign<F>(k: const PrivateKey&, alg: const u8[:], data: const u8[:]) -> u8[>..], bool {
+    if !x509::is_external(k.key) {
+        let s, ok = sign(k, alg, data);
+        return s, ok;
+    }
     var out: u8[>..] = [];
     if !sig_fits(k.key.kind, alg) { return out, false; }
     let xa, h = ssh_detail::x509_alg(k.key.kind, alg);
@@ -253,30 +274,6 @@ fn sign<F>(k: const PrivateKey&, alg: const u8[:], data: const u8[:]) -> u8[>..]
         put_string(out, rs);
     } else {
         put_string(out, sig);
-    }
-    return out, true;
-}
-
-fn ssh_detail::sign_in_memory(k: const ssh::PrivateKey&, alg: const u8[:], data: const u8[:]) -> u8[>..], bool {
-    assert(ssh::sig_fits(k.key.kind, alg));
-    var out: u8[>..] = [];
-    ssh::put_string(out, alg);
-    if k.key.kind == x509::KEY_ED25519 {
-        ssh::put_string(out, bignum::ed25519_sign(k.key.seed, data));
-    } else if is_ecdsa(k.key.kind) {
-        let c = curve_of(k.key.kind);
-        let raw = bignum::ecdsa_sign(c, k.key.ec_sk, data);
-        var rs: u8[>..] = [];
-        put_mpint(rs, raw[..c.len]);
-        put_mpint(rs, raw[c.len..]);
-        ssh::put_string(out, rs);
-    } else {
-        let s, ok = bignum::rsa_sign_pkcs1(k.key.rsa, data, rsa_hash(alg));
-        if !ok {
-            var none: u8[>..] = [];
-            return none, false;
-        }
-        ssh::put_string(out, s);
     }
     return out, true;
 }
@@ -423,9 +420,14 @@ fn no_private_key() -> PrivateKey {
 }
 
 // A fresh key of a kind (x509::KEY_ED25519, KEY_EC_P256/384/521, KEY_RSA
-// with `bits`).
-fn generate_key(kind: i64, bits: i64 = 3072) -> PrivateKey {
+// with `bits`, a multiple of 64 from 1024 to 8192); false for another kind
+// or size.
+fn generate_key(kind: i64, bits: i64 = 3072) -> PrivateKey, bool {
     var key = x509::empty_key();
+    if kind != x509::KEY_ED25519 && !ssh_detail::is_ecdsa(kind) &&
+       (kind != x509::KEY_RSA || bits % 64 != 0 || bits < 1024 || bits > 8192) {
+        return no_private_key(), false;
+    }
     key.kind = kind;
     if kind == x509::KEY_ED25519 {
         assert(::random_bytes(key.seed));
@@ -440,12 +442,11 @@ fn generate_key(kind: i64, bits: i64 = 3072) -> PrivateKey {
         }
         key.ec_sk.append(sk);
     } else {
-        assert(kind == x509::KEY_RSA);
         key.rsa = bignum::rsa_keygen(bits);
     }
     let k, ok = private_key(key);
     assert(ok);
-    return k;
+    return k, true;
 }
 
 // Errors of parse_private_key.
@@ -623,11 +624,17 @@ fn ssh_detail::parse_openssh_private(b: const u8[:], priv: ssh::Rd, pub_blob: co
 
 // A key in OpenSSH's format as ssh-keygen writes it: unencrypted, or with
 // a passphrase under a key file cipher and bcrypt_pbkdf with a random
-// 16-byte salt and this many rounds.
+// 16-byte salt and this many rounds. False, writing nothing, for a key
+// held elsewhere (it has no private part here), an RSA key without its
+// primes, or with a passphrase, a cipher key_file_cipher does not know or
+// rounds below 1.
 fn marshal_private_key(k: const PrivateKey&, passphrase: const u8[:] = "", cipher: const u8[:] = KEY_FILE_CIPHER,
-                       rounds: i64 = KEY_FILE_ROUNDS) -> u8[>..] {
+                       rounds: i64 = KEY_FILE_ROUNDS) -> u8[>..], bool {
     let klen, ivlen, taglen, bs0, okc = key_file_cipher(cipher);
-    assert(passphrase.len == 0 || (okc && rounds >= 1));
+    if x509::is_external(k.key) || (passphrase.len > 0 && (!okc || rounds < 1)) ||
+       (k.key.kind == x509::KEY_RSA && !bignum::rsa_has_primes(k.key.rsa)) {
+        return [], false;
+    }
     let bs = if passphrase.len > 0 { bs0 } else { 8 };
     var salt: u8[16] = [0; 16];
     var b: u8[>..] = [];
@@ -664,7 +671,6 @@ fn marshal_private_key(k: const PrivateKey&, passphrase: const u8[:] = "", ciphe
         put_string(p, k.public.point);
         ssh_detail::put_mpint(p, k.key.ec_sk);
     } else {
-        assert(bignum::rsa_has_primes(k.key.rsa));    // OpenSSH's format holds the primes
         ssh_detail::put_mpint(p, k.public.n);
         ssh_detail::put_mpint(p, k.public.e);
         ssh_detail::put_mpint(p, bignum::rsa_d(k.key.rsa));
@@ -696,5 +702,5 @@ fn marshal_private_key(k: const PrivateKey&, passphrase: const u8[:] = "", ciphe
         off += n;
     }
     out.append("-----END OPENSSH PRIVATE KEY-----\n");
-    return out;
+    return out, true;
 }

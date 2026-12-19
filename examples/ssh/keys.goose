@@ -28,12 +28,12 @@ fn run() {
     print("fingerprint MD5:", ssh::fingerprint_md5(k.public));
 
     // The private key file: unprotected, then under a passphrase.
-    let plain = ssh::marshal_private_key(k);
+    let plain, okw1 = ssh::marshal_private_key(k);
     let k1, e1 = ssh::parse_private_key(plain);
-    guard e1 == ssh::KEY_OK && k1.public.blob == k.public.blob && k1.comment == k.comment else { print("keys: the key file did not read back"); exit(1); }
-    let protected = ssh::marshal_private_key(k, "correct horse", "aes256-ctr", 16);   // ssh-keygen's cipher and rounds
+    guard okw1 && e1 == ssh::KEY_OK && k1.public.blob == k.public.blob && k1.comment == k.comment else { print("keys: the key file did not read back"); exit(1); }
+    let protected, okw2 = ssh::marshal_private_key(k, "correct horse", "aes256-ctr", 16);   // ssh-keygen's cipher and rounds
     let k2, e2 = ssh::parse_private_key(protected);
-    guard e2 == ssh::KEY_ENCRYPTED else { print("keys: a protected key read without its passphrase"); exit(1); }
+    guard okw2 && e2 == ssh::KEY_ENCRYPTED else { print("keys: a protected key read without its passphrase"); exit(1); }
     let k3, e3 = ssh::parse_private_key(protected, "wrong");
     guard e3 == ssh::KEY_BAD_PASSPHRASE else { print("keys: a wrong passphrase was taken"); exit(1); }
     let k4, e4 = ssh::parse_private_key(protected, "correct horse");

@@ -19,6 +19,7 @@ import crypto.bignum;
 import crypto.asn1;
 import crypto.x509;
 import crypto.ssh.keys;
+import crypto.ssh.conn;
 
 var failures = 0;
 var checks = 0;
@@ -281,11 +282,46 @@ fn ecdsa_scalar_range() {
     check("ecdsa scalar 0", e2 == ssh::KEY_MALFORMED);
 }
 
+// What ssh cannot do with its input is refused, where it aborted or wrote
+// garbage: kinds and sizes generate_key does not make, key files for a key
+// held elsewhere or under an unknown cipher, an algorithm the key cannot
+// sign with, names and a password past their fields.
+fn refusals() {
+    let gx, okgx = ssh::generate_key(x509::KEY_X448);
+    let gr, okgr = ssh::generate_key(x509::KEY_RSA, 1000);
+    check("generate_key: another kind or size", !okgx && !okgr);
+    let k, okk = ssh::generate_key(x509::KEY_ED25519);
+    let f1, okf1 = ssh::marshal_private_key(k, "pw", "rot13");
+    let f2, okf2 = ssh::marshal_private_key(k, "pw", "aes256-ctr", 0);
+    check("marshal_private_key: cipher, rounds", okk && !okf1 && f1.len == 0 && !okf2 && f2.len == 0);
+    let x, okx = x509::external_key(x509::marshal_public_key(k.key));
+    let held, okh = ssh::private_key(x);
+    let f3, okf3 = ssh::marshal_private_key(held);
+    let s1, oks1 = ssh::sign(held, ssh::SIG_ED25519, "data");
+    check("a key held elsewhere: no key file, no plain signature", okx && okh && !okf3 && f3.len == 0 && !oks1);
+    let s2, oks2 = ssh::sign(k, ssh::SIG_RSA_SHA256, "data");
+    check("sign: an algorithm the key cannot sign with", !oks2 && s2.len == 0);
+    var asked = 0;
+    let s3, oks3 = ssh::sign(k, ssh::SIG_ED25519, "data") { kk, req => asked++; x509::sign_data(kk, req) };
+    let s4, oks4 = ssh::sign(held, ssh::SIG_ED25519, "data") { kk, req => asked++; x509::sign_data(k.key, req) };
+    check("sign<F>: F only for a key held elsewhere", oks3 && oks4 && asked == 1 &&
+          ssh::verify(k.public, ssh::SIG_ED25519, "data", s3) && ssh::verify(k.public, ssh::SIG_ED25519, "data", s4));
+    var long_name: u8[>..] = [];
+    long_name.resize(256, 'a');
+    let c1, okc1 = ssh::client_config(long_name, "example.com");
+    var c2, okc2 = ssh::client_config("alice", "example.com");
+    var long_pw: u8[>..] = [];
+    long_pw.resize(257, 'p');
+    check("client_config and set_password: past their fields", !okc1 && okc2 && !ssh::set_password(c2, long_pw) &&
+          !c2.has_password && ssh::set_password(c2, "pw"));
+}
+
 fn main() {
     wire();
     ecdsa_scalar_range();
     keys();
     lines();
+    refusals();
     print("keys: ", checks, " checks, ", failures, " failed");
     if failures > 0 { exit(1); }
 }

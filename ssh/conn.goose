@@ -116,12 +116,15 @@ struct ClientConfig {
     known_hosts: u8[>..],                     // the whole file, however long
 }
 
-fn client_config(user: const u8[:], host: const u8[:], port: i64 = 22) -> ClientConfig {
+// A client's configuration, the algorithms Go's defaults; false for a user
+// or host name past 255 bytes.
+fn client_config(user: const u8[:], host: const u8[:], port: i64 = 22) -> ClientConfig, bool {
     var c = ClientConfig {
         user: [], host: [], port: port, keys: [], password: [], has_password: false,
         host_key_check: HOST_KEY_KNOWN_HOSTS, fixed_host_key: [],
         kex: [], host_key_algs: [], ciphers: [], macs: [], version: [], rekey_bytes: 1073741824, known_hosts: [],
     };
+    if user.len > c.user.cap || host.len > c.host.cap { return c, false; }
     c.user.append(user);
     c.host.append(host);
     c.kex.append(KEX_DEFAULT);
@@ -129,7 +132,7 @@ fn client_config(user: const u8[:], host: const u8[:], port: i64 = 22) -> Client
     c.ciphers.append(CIPHERS);
     c.macs.append(MACS);
     c.version.append(VERSION);
-    return c;
+    return c, true;
 }
 
 fn add_key(cfg: ClientConfig&, k: const PrivateKey&) -> bool {
@@ -138,10 +141,13 @@ fn add_key(cfg: ClientConfig&, k: const PrivateKey&) -> bool {
     return true;
 }
 
-fn set_password(cfg: ClientConfig&, pw: const u8[:]) {
+// The password to offer; false, setting nothing, past 256 bytes.
+fn set_password(cfg: ClientConfig&, pw: const u8[:]) -> bool {
+    if pw.len > cfg.password.cap { return false; }
     cfg.password.clear();
     cfg.password.append(pw);
     cfg.has_password = true;
+    return true;
 }
 
 // What a server needs: its host keys (one per type), whom it lets in (the
@@ -677,7 +683,7 @@ fn ssh_detail::server_kex_init<F>(c: ssh::Conn&, cfg: const ssh::ServerConfig&, 
     b.push(ssh::MSG_KEX_ECDH_REPLY);
     ssh::put_string(b, key.public.blob);
     put_kex_value(b, c.kx, c.kx.mine);
-    let sig, oks = signed_by(key, c.host_key_alg, h, F);
+    let sig, oks = ssh::sign(key, c.host_key_alg, h, F);
     if !oks { return fail(c, ssh::DISCONNECT_KEY_EXCHANGE_FAILED, "host key signing failed", out); }
     ssh::put_string(b, sig);
     send_packet(c, b, out);
@@ -1053,7 +1059,7 @@ fn ssh_detail::client_auth<F>(c: ssh::Conn&, cfg: const ssh::ClientConfig&, m: c
         put_bool(b, true);
         ssh::put_string(b, a);
         ssh::put_string(b, k.public.blob);
-        let sig, oks = signed_by(k, a, pk_signed_data(c.session_id, c.user, a, k.public.blob), F);
+        let sig, oks = ssh::sign(k, a, pk_signed_data(c.session_id, c.user, a, k.public.blob), F);
         if !oks { return fail(c, ssh::DISCONNECT_PROTOCOL_ERROR, "signing failed", out); }
         ssh::put_string(b, sig);
         send_packet(c, b, out);
@@ -1936,16 +1942,6 @@ fn client_feed<F>(c: Conn&, cfg: const ClientConfig&, input: const u8[:], out: u
 
 fn server_feed<F>(c: Conn&, cfg: const ServerConfig&, input: const u8[:], out: u8[>..]&, events: u8[>..]&) -> i64 {
     return feed(c, cfg, input, out, events, F);
-}
-
-// A signature by k: in memory, or for a key held elsewhere through F.
-fn ssh_detail::signed_by<F>(k: const ssh::PrivateKey&, alg: const u8[:], data: const u8[:]) -> u8[>..], bool {
-    if x509::is_external(k.key) {
-        let s, ok = ssh::sign(k, alg, data, F);
-        return s, ok;
-    }
-    let s, ok = ssh::sign(k, alg, data);
-    return s, ok;
 }
 
 // Rekeying from the application's side.
