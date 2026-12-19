@@ -357,7 +357,7 @@ fn client_certificates() {
     {
         var sc = server_cfg("p256");
         sc.client_auth = tls::REQUIRE_AND_VERIFY_CLIENT_CERT;
-        check("client CA", x509::pool_add(sc.client_cas, field("clientca", "", 2)));
+        check("client CA", x509::pool_add(sc.client_cas, field("clientca", "", 2)) >= 0);
         let client_kinds: const u8[:][1] = ["p256"];
         for kind in client_kinds {
             var cc = client12();
@@ -372,7 +372,7 @@ fn client_certificates() {
             // verifies: a full handshake, which then refuses it.
             var sc_other = copy(sc);
             sc_other.client_cas = x509::new_pool();
-            check("other CA", x509::pool_add(sc_other.client_cas, field("root", "", 2)));
+            check("other CA", x509::pool_add(sc_other.client_cas, field("root", "", 2)) >= 0);
             let o3 = connect(cc, sc_other);
             check(str("client CAs changed: not resumed ", kind), !o3.ok && !o3.resumed);
         }
@@ -406,7 +406,7 @@ fn client_certificates() {
         // RSA server, client certificate.
         var sc_rsa = server_cfg("rsa");
         sc_rsa.client_auth = tls::REQUIRE_AND_VERIFY_CLIENT_CERT;
-        check("client CA", x509::pool_add(sc_rsa.client_cas, field("clientca", "", 2)));
+        check("client CA", x509::pool_add(sc_rsa.client_cas, field("clientca", "", 2)) >= 0);
         var cc = client12();
         check("client key", tls::set_client_certificate(cc, field("client", "p256", 2), field("client", "p256", 3)));
         let o_rsa = connect(cc, sc_rsa);
@@ -421,7 +421,7 @@ fn client_certificates() {
         // handshake than the 128 KiB the messages were once kept in.
         var sc = server_cfg("p256");
         sc.client_auth = tls::REQUIRE_AND_VERIFY_CLIENT_CERT;
-        check("client CA", x509::pool_add(sc.client_cas, field("clientca", "", 2)));
+        check("client CA", x509::pool_add(sc.client_cas, field("clientca", "", 2)) >= 0);
         let schain = fill_chain(field("server", "p256", 2));
         sc.chain.clear();
         sc.chain.append(schain);
@@ -724,7 +724,7 @@ fn key_usage() {
     // CertificateVerify, so it needs digitalSignature too.
     s = usage_server(rsa_sign, rk, tls::TLS_ECDHE_RSA_WITH_AES_128_GCM_SHA256);
     s.client_auth = tls::REQUIRE_AND_VERIFY_CLIENT_CERT;
-    check("client CA", x509::pool_add(s.client_cas, root));
+    check("client CA", x509::pool_add(s.client_cas, root) >= 0);
     var c = copy(cc12);
     check("rsa client cert", tls::set_client_certificate(c, client_leaf(root, root_key, rk, x509::KU_KEY_ENCIPHERMENT),
                                                           x509::marshal_pkcs8(rk)));

@@ -191,7 +191,7 @@ fn main() {
     var sc_cert = server_cfg();
     check("add key", tls::add_ech_key(sc_cert, config, sk, true));
     sc_cert.client_auth = tls::REQUIRE_AND_VERIFY_CLIENT_CERT;
-    check("client CA", x509::pool_add(sc_cert.client_cas, field("clientca", "", 2)));
+    check("client CA", x509::pool_add(sc_cert.client_cas, field("clientca", "", 2)) >= 0);
     let o6 = connect(cc_cert, sc_cert);
     check("accepted with a client certificate", accepted(o6) && o6.peer > 0);
 

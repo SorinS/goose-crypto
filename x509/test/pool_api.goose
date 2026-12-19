@@ -50,20 +50,21 @@ fn main() {
     // Adding.
     var p = x509::new_pool();
     check("empty", x509::pool_len(p) == 0 && !x509::pool_contains(p, cert_der("root_rsa")));
-    check("add", x509::pool_add(p, cert_der("root_rsa")) && x509::pool_len(p) == 1);
-    check("add again", x509::pool_add(p, cert_der("root_rsa")) && x509::pool_len(p) == 1);
+    check("add", x509::pool_add(p, cert_der("root_rsa")) == 1 && x509::pool_len(p) == 1);
+    check("add again", x509::pool_add(p, cert_der("root_rsa")) == 0 && x509::pool_len(p) == 1);
     check("contains", x509::pool_contains(p, cert_der("root_rsa")) && !x509::pool_contains(p, cert_der("root_p384")));
-    check("junk refused", !x509::pool_add(p, "not DER") && x509::pool_len(p) == 1);
+    check("junk refused", x509::pool_add(p, "not DER") == -1 && x509::pool_len(p) == 1);
     check("der back", x509::pool_der(p, 0) == cert_der("root_rsa"));
     var pem: u8[>..] = [];
     asn1::pem_encode(pem, "CERTIFICATE", cert_der("root_p384"));
     asn1::pem_encode(pem, "CERTIFICATE", cert_der("root_rsa"));
     asn1::pem_encode(pem, "PRIVATE KEY", "skipped");
-    check("pem: one new", x509::pool_append_pem(p, pem) == 1 && x509::pool_len(p) == 2);
+    check("pem: one new", x509::pool_add_pem(p, pem) == 1 && x509::pool_len(p) == 2);
     var cat: u8[>..] = [];
     cat.append(cert_der("root_ed"));
     cat.append(cert_der("root_rsa"));
-    check("concatenated", x509::pool_add_concatenated(p, cat) && x509::pool_len(p) == 3);
+    check("concatenated", x509::pool_add_concatenated(p, cat) == 1 && x509::pool_len(p) == 3);
+    check("concatenated junk", x509::pool_add_concatenated(p, "not DER") == -1 && x509::pool_len(p) == 3);
     check("concatenated back", x509::pool_concatenated(p).len == cert_der("root_rsa").len + cert_der("root_p384").len +
                                                                cert_der("root_ed").len);
 
@@ -87,7 +88,7 @@ fn main() {
     check("key identifier first", iss.len == 2 && x509::pool_der(d, iss[0]) == cert_der("root_rsa"));
     let leaf_ed, e2 = x509::parse(cert_der("leaf_ed"));
     var inters = x509::new_pool();
-    check("intermediates", x509::pool_add(inters, cert_der("int_ec")) && x509::pool_add(inters, cert_der("int_pss")));
+    check("intermediates", x509::pool_add(inters, cert_der("int_ec")) == 1 && x509::pool_add(inters, cert_der("int_pss")) == 1);
     check("no issuer", x509::pool_issuers(inters, int_ec).len == 0);
 
     // Paths over pools.
@@ -98,13 +99,13 @@ fn main() {
     check("ed root not in the directory",
           x509::verify_pools(cert_der("leaf_ed"), inters, d, "", NOW, "", opts) == x509::ERR_UNKNOWN_ISSUER);
     var other = x509::new_pool();
-    check("other root", x509::pool_add(other, cert_der("root_rsa_other")));
+    check("other root", x509::pool_add(other, cert_der("root_rsa_other")) == 1);
     check("same name, other key", x509::verify_pools(cert_der("leaf_ec"), inters, other, "", NOW, "", opts) ==
                                   x509::ERR_BAD_SIGNATURE);
     check("verify_with_roots", x509::verify_with_roots(cert_der("leaf_ec"), cert_der("int_ec"), d, NOW, "example.com") ==
                                x509::OK);
     var pinned = x509::new_pool();
-    check("pinned leaf", x509::pool_add(pinned, cert_der("leaf_ec")) &&
+    check("pinned leaf", x509::pool_add(pinned, cert_der("leaf_ec")) == 1 &&
           x509::verify_pools(cert_der("leaf_ec"), inters, pinned, "", NOW, "example.com", opts) == x509::OK);
 
     // Extended key usage: client certificates, and any usage.
@@ -125,7 +126,7 @@ fn main() {
     let sys, oks = x509::system_roots();
     check("system roots", oks && x509::pool_len(sys) > 0);
     var mine, okm = x509::system_roots();
-    check("system roots: a copy", okm && x509::pool_add(mine, cert_der("root_p384")) &&
+    check("system roots: a copy", okm && x509::pool_add(mine, cert_der("root_p384")) == 1 &&
           x509::pool_len(mine) == x509::pool_len(sys) + 1);
     let again, oka = x509::system_roots();
     check("system roots unchanged", x509::pool_len(again) == x509::pool_len(sys));

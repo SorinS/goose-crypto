@@ -59,7 +59,7 @@ fn run() {
     var sc, ok = tls::server_config(server_cert, server_key);
     guard ok else { print("client_cert: bad server key"); exit(1); }
     sc.client_auth = tls::REQUIRE_AND_VERIFY_CLIENT_CERT;
-    guard x509::pool_add(sc.client_cas, root) else { print("client_cert: bad CA"); exit(1); }
+    guard x509::pool_add(sc.client_cas, root) >= 0 else { print("client_cert: bad CA"); exit(1); }
 
     var cc = tls::client_config("example.com", root);
     guard tls::set_client_certificate(cc, client_cert, client_key) else { print("client_cert: bad client key"); exit(1); }

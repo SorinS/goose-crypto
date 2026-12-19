@@ -374,7 +374,7 @@ fn client_certificates() {
         check(str("client key ", kind), tls::set_client_certificate(cc, field("client", kind, 2), field("client", kind, 3)));
         var sc = server_cfg("bp384");
         sc.client_auth = tls::REQUIRE_AND_VERIFY_CLIENT_CERT;
-        check("client CA", x509::pool_add(sc.client_cas, field("clientca", "", 2)));
+        check("client CA", x509::pool_add(sc.client_cas, field("clientca", "", 2)) >= 0);
         let o = connect(cc, sc);
         let want: u16 = if kind == "ed448" { 0x0808 } else { 0x081a };
         check(str("tls 1.3 client certificate ", kind), o.ok && o.verified && o.cert_scheme == want &&

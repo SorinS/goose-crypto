@@ -218,7 +218,7 @@ certificate once (up to 4,096), indexed by subject and key identifier.
 |---|---|
 | `NewCertPool` | `new_pool()` |
 | `AddCert` | `pool_add(p, der)`, `pool_add_cert(p, cert)`, `pool_add_concatenated(p, list)` |
-| `AppendCertsFromPEM` | `pool_append_pem(p, text)` (how many were new; blocks that do not parse are skipped) |
+| `AppendCertsFromPEM` | `pool_add_pem(p, text)` (blocks that do not parse are skipped) |
 | `SystemCertPool` | `system_roots()` (loaded once; a copy each call), `load_system_roots()` (loaded afresh) |
 | `Contains`, `len(Subjects())` | `pool_contains(p, der)`, `pool_len(p)` |
 | | `pool_add_file(p, path)`, `pool_add_dir(p, dir)`, `pool_der`, `pool_cert`, `pool_issuers`, `pool_concatenated` |
@@ -231,8 +231,10 @@ them:
 - files that hold no certificate are skipped;
 - a certificate reached under two names is added once.
 
-Both return how many certificates were new, or -1 if the path cannot be
-read.
+Every `pool_add*` returns how many certificates were new to the pool (one
+it held already counts 0), or -1 for input it cannot take: DER that does
+not parse or is too large (`pool_add_concatenated` stops at the first
+such, keeping those before it), or a path that cannot be read.
 
 The system's roots are found as Go finds them on Unix:
 - the file `$SSL_CERT_FILE`, else the first readable bundle of the

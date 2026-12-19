@@ -159,9 +159,9 @@ fn main() {
     // usage left at the root, and goes on to the second.
     let other = ca("CN=Issuing", ik, root, root_key, -1, 0);
     var ip = x509::new_pool();
-    check("intermediates", x509::pool_add(ip, plain) && x509::pool_add(ip, other));
+    check("intermediates", x509::pool_add(ip, plain) >= 0 && x509::pool_add(ip, other) >= 0);
     var rp = x509::new_pool();
-    check("roots", x509::pool_add(rp, client_root) && x509::pool_add(rp, root));
+    check("roots", x509::pool_add(rp, client_root) >= 0 && x509::pool_add(rp, root) >= 0);
     check("backs up to the path with a usage left",
           x509::verify_pools(under_client_root, ip, rp, "", NOW, "", both) == x509::OK);
     check("backs up for the server's usage",
@@ -176,10 +176,10 @@ fn main() {
     let under_mid = ca("CN=Issuing 2", ik2, client_mid, mk, -1, server);
     let under_root = ca("CN=Issuing 2", ik2, root, root_key, -1, server);
     var ip2 = x509::new_pool();
-    check("intermediates 2", x509::pool_add(ip2, under_mid) && x509::pool_add(ip2, client_mid) &&
-          x509::pool_add(ip2, under_root));
+    check("intermediates 2", x509::pool_add(ip2, under_mid) >= 0 && x509::pool_add(ip2, client_mid) >= 0 &&
+          x509::pool_add(ip2, under_root) >= 0);
     var rp2 = x509::new_pool();
-    check("root", x509::pool_add(rp2, root));
+    check("root", x509::pool_add(rp2, root) >= 0);
     let deep_leaf = leaf(leaf_key, under_root, ik2, server | client);
     check("backs up from a dead end two deep", x509::verify_pools(deep_leaf, ip2, rp2, "", NOW, "", both) == x509::OK);
     print("paths: ", checks, " checks, ", failures, " failed");

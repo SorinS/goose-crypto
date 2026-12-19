@@ -78,7 +78,7 @@ fn main() {
     var bundle: u8[>..] = [];
     asn1::pem_encode(bundle, "CERTIFICATE", root);
     var roots = x509::new_pool();
-    let added = x509::pool_append_pem(roots, bundle);
+    let added = x509::pool_add_pem(roots, bundle);
     var inters = x509::new_pool();
     x509::pool_add(inters, decoy);
     x509::pool_add(inters, inter);

@@ -82,46 +82,54 @@ fn x509_detail::pool_find(p: const x509::CertPool&, der: const u8[:]) -> i64 {
 
 fn pool_contains(p: const CertPool&, der: const u8[:]) -> bool { x509_detail::pool_find(p, der) >= 0 }
 
-// Adds a parsed certificate (AddCert); true if it is in the pool
-// afterwards, false if it is too large for its header.
-fn pool_add_cert(p: CertPool&, c: const Cert&) -> bool {
+// The pool_add family returns how many certificates were new to the pool
+// (one held already counts 0), or -1 for input it cannot take.
+
+// Adds a parsed certificate (AddCert): 1, 0 if the pool held it already,
+// or -1 if it is too large for its header.
+fn pool_add_cert(p: CertPool&, c: const Cert&) -> i64 {
     let d = c.der[..];
-    if pool_contains(p, d) { return true; }
-    if d.len > 0xffffffff { return false; }
+    if pool_contains(p, d) { return 0; }
+    if d.len > 0xffffffff { return -1; }
     x509_detail::pool_put_u32(p, x509_detail::pool_hash(d[c.subject.start..c.subject.end]));
     x509_detail::pool_put_u32(p, if c.ski.end > c.ski.start { x509_detail::pool_hash(d[c.ski.off..c.ski.end]) } else { 0 });
     x509_detail::pool_put_u32(p, x509_detail::pool_hash(d));
     x509_detail::pool_put_u32(p, d.len as! u32);
     p.data.append(d);
     p.n++;
-    return true;
+    return 1;
 }
 
-// Adds a certificate given as DER; false if it does not parse or the pool
-// is full.
-fn pool_add(p: CertPool&, der: const u8[:]) -> bool {
+// Adds a certificate given as DER: 1, 0 if the pool held it already, or -1
+// if it does not parse or is too large.
+fn pool_add(p: CertPool&, der: const u8[:]) -> i64 {
     let c, e = parse(der);
-    if e != OK { return false; }
+    if e != OK { return -1; }
     return pool_add_cert(p, c);
 }
 
 // Adds every certificate of a concatenation of DER certificates (the form
-// the rest of this package takes lists in); false if one is malformed.
-fn pool_add_concatenated(p: CertPool&, list: const u8[:]) -> bool {
+// the rest of this package takes lists in): how many were new, or -1 if
+// one is malformed (those before it stay added).
+fn pool_add_concatenated(p: CertPool&, list: const u8[:]) -> i64 {
     var off = 0;
+    var added = 0;
     while off < list.len {
         let t, ok = asn1::read(list, off, list.len);
-        if !ok || !pool_add(p, list[t.start..t.end]) { return false; }
+        if !ok { return -1; }
+        let n = pool_add(p, list[t.start..t.end]);
+        if n < 0 { return -1; }
+        added += n;
         off = t.end;
     }
-    return true;
+    return added;
 }
 
 // A pool of a concatenation of DER certificates; false if one is malformed.
 fn pool_of(list: const u8[:]) -> CertPool, bool {
     var p = new_pool();
-    let ok = pool_add_concatenated(p, list);
-    return p, ok;
+    let n = pool_add_concatenated(p, list);
+    return p, n >= 0;
 }
 
 // The certificates of a pool, DER concatenated.
@@ -136,13 +144,13 @@ fn pool_concatenated(p: const CertPool&) -> u8[>..] {
 }
 
 // Adds the CERTIFICATE blocks of a PEM text (AppendCertsFromPEM), skipping
-// any that do not parse; how many were new to the pool.
-fn pool_append_pem(p: CertPool&, text: const u8[:]) -> i64 {
+// any that do not parse: how many were new.
+fn pool_add_pem(p: CertPool&, text: const u8[:]) -> i64 {
     let ders, ok = asn1::pem_decode(text, "CERTIFICATE");
     var added = 0;
     for d in ders {
-        let before = p.n;
-        if pool_add(p, d) && p.n > before { added++; }
+        let n = pool_add(p, d);
+        if n > 0 { added += n; }
     }
     return added;
 }
@@ -157,14 +165,14 @@ fn x509_detail::looks_pem(b: const u8[:]) -> bool {
 }
 
 // Adds the certificates of a file, PEM (any number) or a single DER
-// certificate; how many were new, or -1 if the file cannot be read.
+// certificate: how many were new (0 for a file that holds none), or -1 if
+// the file cannot be read.
 fn pool_add_file(p: CertPool&, path: const u8[:]) -> i64 {
     var b: u8[>..] = [];
     if !read_file(path, b) { return -1; }
-    if x509_detail::looks_pem(b) { return pool_append_pem(p, b); }
-    let before = p.n;
-    let ok = pool_add(p, b);
-    return p.n - before;
+    if x509_detail::looks_pem(b) { return pool_add_pem(p, b); }
+    let n = pool_add(p, b);
+    return if n < 0 { 0 } else { n };
 }
 
 fn x509_detail::join_path(dir: const u8[:], name: const u8[:]) -> u8[>..] {
@@ -361,7 +369,7 @@ fn x509_detail::pool_add_store(p: x509::CertPool&) -> i64 {
     while off < need && need <= buf.len {
         let t, ok = asn1::read(buf, off, need);
         if !ok { break; }
-        let added = x509::pool_add(p, buf[t.start..t.end]);
+        x509::pool_add(p, buf[t.start..t.end]);
         off = t.end;
     }
     return p.n - before;

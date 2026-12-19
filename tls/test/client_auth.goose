@@ -72,7 +72,7 @@ fn server_cfg(mode: i64) -> tls::ServerConfig {
     check("load key", ok);
     sc.now = NOW;
     sc.client_auth = mode;
-    check("client CA", x509::pool_add(sc.client_cas, field("clientca", "", 2)));
+    check("client CA", x509::pool_add(sc.client_cas, field("clientca", "", 2)) >= 0);
     return sc;
 }
 
@@ -127,7 +127,7 @@ fn required_and_checked(kind: const u8[:]) {
     var cc = client_cfg();
     check(str("key ", kind), tls::set_client_certificate(cc, field(tag, kind, 2), field(tag, kind, 3)));
     var sc = server_cfg(tls::REQUIRE_AND_VERIFY_CLIENT_CERT);
-    if !ours { check("root as client CA", x509::pool_add(sc.client_cas, field("root", "", 2))); }
+    if !ours { check("root as client CA", x509::pool_add(sc.client_cas, field("root", "", 2)) >= 0); }
     let o = connect(cc, sc);
     check(str("required and checked: ", kind), o.ok && o.verified && o.peer == field(tag, kind, 2));
 }

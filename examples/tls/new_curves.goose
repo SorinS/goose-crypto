@@ -102,7 +102,7 @@ fn main() {
     var sc, ok = tls::server_config(server_cert, x509::marshal_pkcs8(server_key));
     guard ok else { fail("bad server key"); }
     sc.client_auth = tls::REQUIRE_AND_VERIFY_CLIENT_CERT;
-    guard x509::pool_add(sc.client_cas, ca) else { fail("bad client CA"); }
+    guard x509::pool_add(sc.client_cas, ca) >= 0 else { fail("bad client CA"); }
     var cc = tls::client_config("example.com", ca);
     guard tls::set_client_certificate(cc, client_cert, x509::marshal_pkcs8(client_key)) else { fail("bad client key"); }
 
