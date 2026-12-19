@@ -62,14 +62,14 @@ let ctype, plaintext, alert = tls::open_record(inn, rec);   // alert != 0: send 
 ```goose
 import crypto.tls.handshake;
 
-var cfg = tls::client_config("example.com", "");   // the system's roots, as Go with no RootCAs
+var cfg, ok = tls::client_config("example.com", "");   // the system's roots, as Go with no RootCAs
 // or: tls::client_config("example.com", roots_der)  (DER certificates concatenated)
-// or: tls::client_config_pool("example.com", pool)  (an x509::CertPool, from files or a directory)
+// or: tls::client_config("example.com", pool)       (an x509::CertPool, from files or a directory)
 tls::add_alpn(cfg.alpn, "http/1.1");
 var c = tls::client(cfg);
 var out: u8[>..] = [];
 var app: u8[>..] = [];
-tls::client_start(c, cfg, out);                // the ClientHello
+if tls::start(c, cfg, out) < 0 { ... }         // the ClientHello; < 0: the configuration cannot start
 loop {
     // send `out`, read some bytes into `input`
     out.clear();
@@ -82,16 +82,16 @@ tls::close(c, out);
 
 A server is the same, built from
 `tls::server_config(chain_der, key_der) -> ServerConfig, bool`, with
-`tls::server(cfg)` and `tls::server_feed`. The key may be PKCS #8 (RSA,
+`tls::server(cfg)` and the same `tls::feed`. The key may be PKCS #8 (RSA,
 EC, Ed25519, Ed448, ML-DSA), SEC 1 or PKCS #1 DER.
 
 | | Client | Server |
 |---|---|---|
 | Suites | all three, in `cfg.suites` order | its own order of preference |
 | Key exchange | The post-quantum X25519MLKEM768 (the default), SecP256r1MLKEM768 and SecP384r1MLKEM1024 hybrids and MLKEM1024 alone; X25519, P-256, P-384, P-521; X448 and brainpoolP256r1tls13, P384r1tls13 and P512r1tls13 (RFC 8734). The defaults are Go's, everything but MLKEM1024, then X448 and the three Brainpool groups last. The client sends a share for the first of `cfg.groups` that TLS 1.3 takes (plus, beside a hybrid, a share of its ECDH part on the same key, as Go does) and reaches the others through HelloRetryRequest; so the new groups cost a ClientHello 8 bytes and no share (their schemes, offered by default, 8 more), and a server that wants one asks for it | its first group the client has a share for, else a HelloRetryRequest for its first group the client supports; never TLS 1.2's Brainpool code points (26-28) |
-| Certificates | checked by `x509::verify_with_roots`: chain to `cfg.roots`, or to the system's roots when `cfg.system_roots`, name `cfg.server_name`, time `cfg.now` (0 for now); `cfg.verify = false` skips it. Verifying with no `cfg.server_name` is refused, as in Go: `client_start` fails with internal_error and sends nothing. Whatever `verify`, a leaf with keyUsage must allow what TLS does with it (digitalSignature to sign, in TLS 1.3 and 1.2 alike and RSA keys included, as RFC 5246 §7.4.2 requires and stricter than OpenSSL; keyEncipherment for RSA key exchange). RSA keys are taken from 1024 to 8192 bits, Go's limits (rsa1024min, and tls's defaultMaxRSAKeySize for peers) | sends `cfg.chain`, signs CertificateVerify with RSA-PSS, ECDSA (P-256, P-384, P-521, and the Brainpool curves with RFC 8734's schemes), Ed25519, Ed448 or ML-DSA as its key and the client allow. One certificate: there is no choosing among several by the client's signature_algorithms |
+| Certificates | checked by `x509::verify_with_roots`: chain to `cfg.roots`, or to the system's roots when it is empty, name `cfg.server_name`, time `cfg.now` (0 for now); `cfg.verify = false` skips it. Verifying with no `cfg.server_name` is refused, as in Go: `start` returns -1 with internal_error and sends nothing. Whatever `verify`, a leaf with keyUsage must allow what TLS does with it (digitalSignature to sign, in TLS 1.3 and 1.2 alike and RSA keys included, as RFC 5246 §7.4.2 requires and stricter than OpenSSL; keyEncipherment for RSA key exchange). RSA keys are taken from 1024 to 8192 bits, Go's limits (rsa1024min, and tls's defaultMaxRSAKeySize for peers) | sends `cfg.chain`, signs CertificateVerify with RSA-PSS, ECDSA (P-256, P-384, P-521, and the Brainpool curves with RFC 8734's schemes), Ed25519, Ed448 or ML-DSA as its key and the client allow. One certificate: there is no choosing among several by the client's signature_algorithms |
 | CertificateVerify | ML-DSA-44/65/87 (draft-ietf-tls-mldsa, offered first, as Go does), RSA-PSS, RSA PKCS #1 v1.5, ECDSA P-256/P-384/P-521, ecdsa_brainpoolP256r1tls13_sha256, P384r1tls13_sha384, P512r1tls13_sha512 (0x081a-0x081c, each bound to its curve), Ed25519, Ed448 (0x0808) | |
-| Client certificates | sends `cfg.cert_chain` (set with `tls::set_client_certificate(cfg, chain_der, key_der)`) when asked, if its key signs with a scheme the server takes and, if the server names CAs, one of its certificates was issued by one of them; otherwise an empty Certificate | asks per `cfg.client_auth`, Go's modes: `NO_CLIENT_CERT` (the default), `REQUEST_CLIENT_CERT`, `REQUIRE_ANY_CLIENT_CERT`, `VERIFY_CLIENT_CERT_IF_GIVEN`, `REQUIRE_AND_VERIFY_CLIENT_CERT`; names the CAs of `cfg.client_cas` and checks chains against them (the system's roots when empty, as Go) for client authentication; `tls::peer_certificates(c)`, `tls::peer_verified(c)` |
+| Client certificates | sends `cfg.chain` (set with `tls::set_client_certificate(cfg, chain_der, key_der)`) when asked, if its key signs with a scheme the server takes and, if the server names CAs, one of its certificates was issued by one of them; otherwise an empty Certificate | asks per `cfg.client_auth`, Go's modes: `NO_CLIENT_CERT` (the default), `REQUEST_CLIENT_CERT`, `REQUIRE_ANY_CLIENT_CERT`, `VERIFY_CLIENT_CERT_IF_GIVEN`, `REQUIRE_AND_VERIFY_CLIENT_CERT`; names the CAs of `cfg.client_cas` and checks chains against them (the system's roots when empty, as Go) for client authentication; `tls::peer_certificates(c)`, `tls::peer_verified(c)` |
 | ALPN | `cfg.alpn` offered | its first protocol the client offered, or `no_application_protocol` |
 | Resumption | offers `cfg.session` when it is unexpired, for `cfg.server_name`, and one of `cfg.suites` has its hash (also after a HelloRetryRequest); `tls::session(c)` is the latest ticket's session | takes a ticket sealed under `cfg.ticket_key` that is unexpired, of the suite's hash and made for the SNI the client sends now (else a full handshake), checking its binder; sends `cfg.tickets` tickets (1, as Go) to clients that allow psk_dhe_ke |
 | After the handshake | NewSessionTicket kept as the session; KeyUpdate both ways (`key_update(c, request, out)`) | KeyUpdate; `send_session_ticket(c, cfg, out)` for another ticket |
@@ -157,10 +157,10 @@ in a remote service gives its configuration the certificate chain alone:
 `server_config(chain)` and `set_client_certificate(cfg, chain)` take the
 leaf's public key as an `x509::external_key`. The handshake's signatures
 (CertificateVerify, TLS 1.2's ServerKeyExchange and client
-CertificateVerify) are asked of a signer passed last to `feed`,
-`client_feed` or `server_feed`, as x509's README describes signers:
+CertificateVerify) are asked of a signer passed last to `feed`, as
+x509's README describes signers:
 
-    tls::server_feed(c, cfg, input, out, app) { k, alg, h, data => tpm2::sign_data(t, key, s, alg, h, data) }
+    tls::feed(c, cfg, input, out, app) { k, req => tpm2::sign_data(t, key, s, req) }
 
 A signer that returns nothing ends the handshake with internal_error, as
 Go's does. The TLS 1.2 RSA key exchange, which decrypts with the key, is
@@ -324,7 +324,8 @@ is TLS 1.3's too: a client that offers it offers nothing older.
 ### QUIC
 
 A connection made with `quic_client(cfg, params)` or `quic_server(cfg,
-params)` runs the TLS 1.3 handshake for QUIC (RFC 9001 §4): its
+params)` (false for transport parameters past 1,024 bytes) runs the TLS
+1.3 handshake for QUIC (RFC 9001 §4): its
 messages go out as chunks tagged with their encryption level
 (`QUIC_INITIAL`, `QUIC_HANDSHAKE`, `QUIC_APPLICATION`; `quic_next_chunk`
 reads them) rather than records, the client's first flight from
@@ -372,6 +373,90 @@ next whole record or handshake message ends in a buffer, and return 0
 while more bytes are needed. `record_keys12(suite, key, mac_key, iv)`
 gives TLS 1.2 keys from the key block's parts, and the same two calls
 then protect TLS 1.2 records.
+
+## Reference
+
+What the sections above use but do not spell out.
+
+- **Configurations.** `ClientConfig` and `ServerConfig` default every
+  field, so `ClientConfig { server_name: ..., .. }` is a working client;
+  the lists they start from are `DEFAULT_GROUPS`, `DEFAULT_SUITES` and
+  `DEFAULT_SUITES12`. `client_config` returns false for a name past 255
+  bytes or a root that does not parse; `client_config_pool`,
+  `client_start`, `client_feed` and `server_feed` are deprecated forms of
+  `client_config`, `start` and `feed`. `add_alpn` returns false, adding
+  nothing, for a name the list cannot take.
+- **A connection's state.** Beside `connected`, `failed` and `closed`:
+  `last_alert(c)` (the alert sent on a failure, or received;
+  `ALERT_CLOSE_NOTIFY` for a clean close), `certificate_error(c)` (the
+  x509 error behind a certificate alert), `version`, `cipher_suite`,
+  `group`, `hello_retried` (a HelloRetryRequest came first),
+  `certificate_scheme` (a client's: the scheme its certificate signed
+  with), `server_name` (a server's: the SNI asked for), `alpn`, `resumed`
+  and `session`. `Conn`'s fields are not API. `no_conn()` is an empty
+  connection for a field or variable connected later, as `no_session()`
+  is an empty session.
+- **Records and the key schedule.** `handshake_message(type, body)`
+  frames a handshake message; `Suite` is a suite's parameters (`suite(id)`
+  gives them); `Transcript` and `Schedule` hold the transcript hash and
+  the secrets the schedule functions use.
+- **Content types**: `CT_CHANGE_CIPHER_SPEC`, `CT_ALERT`, `CT_HANDSHAKE`,
+  `CT_APPLICATION_DATA`.
+- **Handshake message types**: `HS_HELLO_REQUEST`, `HS_CLIENT_HELLO`,
+  `HS_SERVER_HELLO`, `HS_NEW_SESSION_TICKET`, `HS_END_OF_EARLY_DATA`,
+  `HS_ENCRYPTED_EXTENSIONS`, `HS_CERTIFICATE`, `HS_SERVER_KEY_EXCHANGE`,
+  `HS_CERTIFICATE_REQUEST`, `HS_SERVER_HELLO_DONE`, `HS_CERTIFICATE_VERIFY`,
+  `HS_CLIENT_KEY_EXCHANGE`, `HS_FINISHED`, `HS_KEY_UPDATE`,
+  `HS_MESSAGE_HASH`.
+- **Alerts**: the levels `ALERT_WARNING` and `ALERT_FATAL`, and
+  `ALERT_CLOSE_NOTIFY`, `ALERT_UNEXPECTED_MESSAGE`, `ALERT_BAD_RECORD_MAC`,
+  `ALERT_RECORD_OVERFLOW`, `ALERT_HANDSHAKE_FAILURE`, `ALERT_BAD_CERTIFICATE`,
+  `ALERT_UNSUPPORTED_CERTIFICATE`, `ALERT_CERTIFICATE_REVOKED`,
+  `ALERT_CERTIFICATE_EXPIRED`, `ALERT_ILLEGAL_PARAMETER`, `ALERT_UNKNOWN_CA`,
+  `ALERT_DECODE_ERROR`, `ALERT_DECRYPT_ERROR`, `ALERT_PROTOCOL_VERSION`,
+  `ALERT_INAPPROPRIATE_FALLBACK`, `ALERT_INTERNAL_ERROR`,
+  `ALERT_NO_RENEGOTIATION`, `ALERT_MISSING_EXTENSION`,
+  `ALERT_UNSUPPORTED_EXTENSION`, `ALERT_UNRECOGNIZED_NAME`,
+  `ALERT_CERTIFICATE_REQUIRED`, `ALERT_NO_APPLICATION_PROTOCOL`,
+  `ALERT_ECH_REQUIRED`.
+- **TLS 1.2 suites**: `TLS_ECDHE_ECDSA_WITH_AES_128_GCM_SHA256`,
+  `TLS_ECDHE_ECDSA_WITH_AES_256_GCM_SHA384`,
+  `TLS_ECDHE_RSA_WITH_AES_128_GCM_SHA256`,
+  `TLS_ECDHE_RSA_WITH_AES_256_GCM_SHA384`,
+  `TLS_ECDHE_RSA_WITH_CHACHA20_POLY1305_SHA256`,
+  `TLS_ECDHE_ECDSA_WITH_CHACHA20_POLY1305_SHA256`,
+  `TLS_ECDHE_ECDSA_WITH_AES_128_CBC_SHA`, `TLS_ECDHE_ECDSA_WITH_AES_256_CBC_SHA`,
+  `TLS_ECDHE_RSA_WITH_AES_128_CBC_SHA`, `TLS_ECDHE_RSA_WITH_AES_256_CBC_SHA`,
+  `TLS_ECDHE_ECDSA_WITH_AES_128_CBC_SHA256`,
+  `TLS_ECDHE_RSA_WITH_AES_128_CBC_SHA256`, and the RSA key exchange's
+  `TLS_RSA_WITH_AES_128_GCM_SHA256`, `TLS_RSA_WITH_AES_256_GCM_SHA384`,
+  `TLS_RSA_WITH_AES_128_CBC_SHA`, `TLS_RSA_WITH_AES_256_CBC_SHA` and
+  `TLS_RSA_WITH_AES_128_CBC_SHA256`; the signalling value
+  `TLS_EMPTY_RENEGOTIATION_INFO_SCSV`. A `Suite`'s AEAD is `AEAD_AES_GCM`,
+  `AEAD_CHACHA20_POLY1305` or `AEAD_AES_CBC`, its key exchange `KX_NONE`
+  (TLS 1.3), `KX_ECDHE_ECDSA`, `KX_ECDHE_RSA` or `KX_RSA`.
+- **Groups**: `GROUP_X25519MLKEM768`, `GROUP_SECP256R1MLKEM768`,
+  `GROUP_SECP384R1MLKEM1024`, `GROUP_MLKEM1024`, `GROUP_X25519`,
+  `GROUP_SECP256R1`, `GROUP_SECP384R1`, `GROUP_SECP521R1`, `GROUP_X448`,
+  `GROUP_BRAINPOOLP256R1TLS13`, `GROUP_BRAINPOOLP384R1TLS13`,
+  `GROUP_BRAINPOOLP512R1TLS13`, and TLS 1.2's `GROUP_BRAINPOOLP256R1`,
+  `GROUP_BRAINPOOLP384R1`, `GROUP_BRAINPOOLP512R1`.
+- **Extensions**: `EXT_SERVER_NAME`, `EXT_SUPPORTED_GROUPS`,
+  `EXT_SIGNATURE_ALGORITHMS`, `EXT_ALPN`, `EXT_SUPPORTED_VERSIONS`,
+  `EXT_COOKIE`, `EXT_KEY_SHARE`, `EXT_PRE_SHARED_KEY`, `EXT_EARLY_DATA`,
+  `EXT_PADDING`, `EXT_PSK_KEY_EXCHANGE_MODES`, `EXT_CERTIFICATE_AUTHORITIES`,
+  `EXT_QUIC_TRANSPORT_PARAMETERS`, `EXT_EC_POINT_FORMATS`,
+  `EXT_EXTENDED_MASTER_SECRET`, `EXT_SESSION_TICKET`, `EXT_RENEGOTIATION_INFO`,
+  `EXT_ENCRYPTED_CLIENT_HELLO`, `EXT_ECH_OUTER_EXTENSIONS`.
+- **Signature schemes** offered and taken, most preferred first:
+  `SIG_SCHEMES` (TLS 1.3) and `SIG_SCHEMES12` (TLS 1.2).
+- **QUIC levels**: `QUIC_INITIAL`, `QUIC_EARLY` (0-RTT, unused),
+  `QUIC_HANDSHAKE`, `QUIC_APPLICATION`.
+- **Limits**: `MAX_FRAGMENT` (a record's plaintext), `MAX_CIPHERTEXT` and
+  `MAX_CIPHERTEXT12` (a protected record, TLS 1.3 and 1.2),
+  `MAX_HANDSHAKE` (a handshake message's body, Go's),
+  `MAX_USELESS_RECORDS` (empty records in a row, Go's), `MAX_EARLY_SKIP`
+  (refused 0-RTT data skipped), `MAX_TICKET_LIFETIME` (seven days).
 
 ## Standards
 
@@ -653,3 +738,20 @@ RSA and ECC hosts, under ECDHE-ECDSA and ECDHE-RSA with AES-GCM.
 
 The compiler is found as in bignum: `--goose`, `$GOOSE`, `goose` on PATH,
 then `../goose.git/build/goose`.
+
+<!-- api-index -->
+
+## API index
+
+Every public name of `tls`, by module: what this README describes and 1.0
+keeps. (Generated from the sources by `scripts/api_index.py`.)
+
+- **`crypto.tls`**: types `Suite`; constants `CT_CHANGE_CIPHER_SPEC` `CT_ALERT` `CT_HANDSHAKE` `CT_APPLICATION_DATA` `HS_HELLO_REQUEST` `HS_CLIENT_HELLO` `HS_SERVER_HELLO` `HS_NEW_SESSION_TICKET` `HS_END_OF_EARLY_DATA` `HS_ENCRYPTED_EXTENSIONS` `HS_CERTIFICATE` `HS_SERVER_KEY_EXCHANGE` `HS_CERTIFICATE_REQUEST` `HS_SERVER_HELLO_DONE` `HS_CERTIFICATE_VERIFY` `HS_CLIENT_KEY_EXCHANGE` `HS_FINISHED` `HS_KEY_UPDATE` `HS_MESSAGE_HASH` `ALERT_WARNING` `ALERT_FATAL` `ALERT_CLOSE_NOTIFY` `ALERT_UNEXPECTED_MESSAGE` `ALERT_BAD_RECORD_MAC` `ALERT_RECORD_OVERFLOW` `ALERT_HANDSHAKE_FAILURE` `ALERT_BAD_CERTIFICATE` `ALERT_UNSUPPORTED_CERTIFICATE` `ALERT_CERTIFICATE_REVOKED` `ALERT_CERTIFICATE_EXPIRED` `ALERT_ILLEGAL_PARAMETER` `ALERT_UNKNOWN_CA` `ALERT_DECODE_ERROR` `ALERT_DECRYPT_ERROR` `ALERT_PROTOCOL_VERSION` `ALERT_INAPPROPRIATE_FALLBACK` `ALERT_INTERNAL_ERROR` `ALERT_NO_RENEGOTIATION` `ALERT_MISSING_EXTENSION` `ALERT_UNSUPPORTED_EXTENSION` `ALERT_UNRECOGNIZED_NAME` `ALERT_CERTIFICATE_REQUIRED` `ALERT_NO_APPLICATION_PROTOCOL` `ALERT_ECH_REQUIRED` `VERSION_TLS12` `VERSION_TLS13` `TLS_AES_128_GCM_SHA256` `TLS_AES_256_GCM_SHA384` `TLS_CHACHA20_POLY1305_SHA256` `TLS_ECDHE_ECDSA_WITH_AES_128_GCM_SHA256` `TLS_ECDHE_ECDSA_WITH_AES_256_GCM_SHA384` `TLS_ECDHE_RSA_WITH_AES_128_GCM_SHA256` `TLS_ECDHE_RSA_WITH_AES_256_GCM_SHA384` `TLS_ECDHE_RSA_WITH_CHACHA20_POLY1305_SHA256` `TLS_ECDHE_ECDSA_WITH_CHACHA20_POLY1305_SHA256` `TLS_ECDHE_ECDSA_WITH_AES_128_CBC_SHA` `TLS_ECDHE_ECDSA_WITH_AES_256_CBC_SHA` `TLS_ECDHE_RSA_WITH_AES_128_CBC_SHA` `TLS_ECDHE_RSA_WITH_AES_256_CBC_SHA` `TLS_ECDHE_ECDSA_WITH_AES_128_CBC_SHA256` `TLS_ECDHE_RSA_WITH_AES_128_CBC_SHA256` `TLS_RSA_WITH_AES_128_GCM_SHA256` `TLS_RSA_WITH_AES_256_GCM_SHA384` `TLS_RSA_WITH_AES_128_CBC_SHA` `TLS_RSA_WITH_AES_256_CBC_SHA` `TLS_RSA_WITH_AES_128_CBC_SHA256` `TLS_FALLBACK_SCSV` `TLS_EMPTY_RENEGOTIATION_INFO_SCSV` `AEAD_AES_GCM` `AEAD_CHACHA20_POLY1305` `AEAD_AES_CBC` `KX_NONE` `KX_ECDHE_ECDSA` `KX_ECDHE_RSA` `KX_RSA` `DEFAULT_SUITES` `DEFAULT_SUITES12`; `suite`
+- **`crypto.tls.ech`**: constants `EXT_ENCRYPTED_CLIENT_HELLO` `EXT_ECH_OUTER_EXTENSIONS`; `ech_config_list` `generate_ech_key`
+- **`crypto.tls.handshake`**: types `ClientConfig` `ServerConfig` `Conn`; constants `GROUP_SECP256R1` `GROUP_SECP384R1` `GROUP_SECP521R1` `GROUP_X25519` `GROUP_X25519MLKEM768` `GROUP_SECP256R1MLKEM768` `GROUP_SECP384R1MLKEM1024` `GROUP_MLKEM1024` `GROUP_X448` `GROUP_BRAINPOOLP256R1TLS13` `GROUP_BRAINPOOLP384R1TLS13` `GROUP_BRAINPOOLP512R1TLS13` `GROUP_BRAINPOOLP256R1` `GROUP_BRAINPOOLP384R1` `GROUP_BRAINPOOLP512R1` `DEFAULT_GROUPS` `EXT_SERVER_NAME` `EXT_SUPPORTED_GROUPS` `EXT_SIGNATURE_ALGORITHMS` `EXT_ALPN` `EXT_SUPPORTED_VERSIONS` `EXT_COOKIE` `EXT_KEY_SHARE` `EXT_PRE_SHARED_KEY` `EXT_EARLY_DATA` `EXT_PADDING` `EXT_PSK_KEY_EXCHANGE_MODES` `EXT_CERTIFICATE_AUTHORITIES` `EXT_QUIC_TRANSPORT_PARAMETERS` `EXT_EC_POINT_FORMATS` `EXT_EXTENDED_MASTER_SECRET` `EXT_SESSION_TICKET` `EXT_RENEGOTIATION_INFO` `NO_CLIENT_CERT` `REQUEST_CLIENT_CERT` `REQUIRE_ANY_CLIENT_CERT` `VERIFY_CLIENT_CERT_IF_GIVEN` `REQUIRE_AND_VERIFY_CLIENT_CERT` `SIG_SCHEMES` `MAX_HANDSHAKE` `MAX_USELESS_RECORDS` `MAX_EARLY_SKIP` `QUIC_INITIAL` `QUIC_EARLY` `QUIC_HANDSHAKE` `QUIC_APPLICATION`; `client_config` `client_config_pool` `set_client_certificate` `add_ech_key` `add_alpn` `server_config` `client` `no_conn` `server` `connected` `version` `resumed` `session` `peer_certificates` `peer_verified` `ech_accepted` `ech_retry_configs` `export_keys` `failed` `closed` `last_alert` `certificate_error` `cipher_suite` `group` `hello_retried` `certificate_scheme` `server_name` `send` `close` `key_update` `start` `client_start` `send_session_ticket` `feed` `client_feed` `server_feed` `quic_client` `quic_server` `quic_next_chunk` `feed_crypto` `quic_start` `quic_read_level` `quic_write_level` `quic_secret` `quic_peer_params` `alpn`
+- **`crypto.tls.handshake12`**: constants `SIG_SCHEMES12`
+- **`crypto.tls.record`**: types `RecordKeys`; constants `MAX_FRAGMENT` `MAX_CIPHERTEXT` `MAX_CIPHERTEXT12`; `record_keys` `record_keys12` `plain_record` `seal_record` `seal_records` `open_record` `record_length` `handshake_message` `handshake_length` `alert`
+- **`crypto.tls.schedule`**: types `Transcript` `Schedule`; `hkdf_expand_label` `derive_secret` `transcript` `transcript_add` `transcript_hash` `schedule` `schedule_handshake` `schedule_master` `schedule_resumption` `traffic_key` `traffic_iv` `next_traffic_secret` `finished_data` `finished_ok` `export_keying_material` `prf12` `master_secret12` `key_block12` `finished12` `export12`
+- **`crypto.tls.session`**: types `Session`; constants `MAX_TICKET_LIFETIME`; `no_session` `session_bytes` `parse_session`
+
+<!-- /api-index -->
