@@ -104,7 +104,7 @@ fn wire() {
     let big, ok2 = ssh_detail::get_mpint(r, b);
     let x7f, ok3 = ssh_detail::get_mpint(r, b);
     check("mpints back", ok0 && ok1 && ok2 && ok3 && ssh_detail::done(r) && z.end == z.pos &&
-          hex(ssh::bytes(b, x80)) == "80" && hex(ssh::bytes(b, big)) == "09a378f9b2e332a7");
+          hex(ssh::bytes(x80, b)) == "80" && hex(ssh::bytes(big, b)) == "09a378f9b2e332a7");
     let neg = unhex("00000001ff");
     var rn = ssh::rd(neg);
     let n1, okn = ssh_detail::get_mpint(rn, neg);
@@ -176,7 +176,10 @@ fn keys() {
         let k, e = ssh::parse_private_key(key_file(w[1]));
         check(str("parse ", w[1]), e == ssh::KEY_OK);
         if e != ssh::KEY_OK { continue; }
-        let pub, opts, comment, okp = ssh::parse_authorized_key(pub_file(w[1]));
+        let pub_ak, okp = ssh::parse_authorized_key(pub_file(w[1]));
+        let pub = pub_ak.key;
+        let opts = pub_ak.options;
+        let comment = pub_ak.comment;
         check(str("pub line ", w[1]), okp && comment == str("test ", w[1]) && opts.len == 0);
         if w[0] == "key" {
             check(str("public key ", w[1]), k.public.blob[..] == pub.blob[..] && ssh::key_type(k.key.kind) == w[2]);
@@ -217,15 +220,30 @@ fn lines() {
     let pub = embed_file("vectors/key_ed25519.pub");
     let f = words(pub);
     let with_opts = str("command=\"echo \\\"hi there\\\"\",no-pty,from=\"10.0.0.0/8\" ", f[0], " ", f[1], " some comment\n");
-    let k, opts, comment, ok = ssh::parse_authorized_key(with_opts);
+    let k_ak, ok = ssh::parse_authorized_key(with_opts);
+    let k = k_ak.key;
+    let opts = k_ak.options;
+    let comment = k_ak.comment;
     check("options", ok && opts == "command=\"echo \\\"hi there\\\"\",no-pty,from=\"10.0.0.0/8\"" && comment == "some comment");
-    let k2, o2, c2, ok2 = ssh::parse_authorized_key(str(f[0], " ", f[1]));
+    let k2_ak, ok2 = ssh::parse_authorized_key(str(f[0], " ", f[1]));
+    let k2 = k2_ak.key;
+    let o2 = k2_ak.options;
+    let c2 = k2_ak.comment;
     check("no comment", ok2 && c2.len == 0);
-    let k3, o3, c3, ok3 = ssh::parse_authorized_key("# a comment line");
+    let k3_ak, ok3 = ssh::parse_authorized_key("# a comment line");
+    let k3 = k3_ak.key;
+    let o3 = k3_ak.options;
+    let c3 = k3_ak.comment;
     check("comment line", !ok3);
-    let k4, o4, c4, ok4 = ssh::parse_authorized_key(str("ssh-rsa ", f[1]));
+    let k4_ak, ok4 = ssh::parse_authorized_key(str("ssh-rsa ", f[1]));
+    let k4 = k4_ak.key;
+    let o4 = k4_ak.options;
+    let c4 = k4_ak.comment;
     check("type mismatch", !ok4);
-    let k5, o5, c5, ok5 = ssh::parse_authorized_key(str(f[0], " AAAA!!!"));
+    let k5_ak, ok5 = ssh::parse_authorized_key(str(f[0], " AAAA!!!"));
+    let k5 = k5_ak.key;
+    let o5 = k5_ak.options;
+    let c5 = k5_ak.comment;
     check("bad base64", !ok5);
     let k6, e6 = ssh::parse_private_key("-----BEGIN OPENSSH PRIVATE KEY-----\nAAAA\n-----END OPENSSH PRIVATE KEY-----\n");
     check("malformed key", e6 == ssh::KEY_MALFORMED);
@@ -312,6 +330,20 @@ fn refusals() {
     var c2, okc2 = ssh::client_config("alice", "example.com");
     var long_pw: u8[>..] = [];
     long_pw.resize(257, 'p');
+    var long_comment: u8[>..] = [];
+    long_comment.append(ssh::marshal_authorized_key(k.public, ""));
+    long_comment.pop();
+    long_comment.push(' ');
+    for i in 1100 { long_comment.push('c'); }
+    let ak, okak = ssh::parse_authorized_key(long_comment);
+    check("parse_authorized_key: a comment past 1024 bytes", !okak);
+    var fixed, okf = ssh::client_config("alice", "example.com");
+    fixed.host_key_check = ssh::HOST_KEY_CHECK_FIXED;
+    fixed.fixed_host_key.append(k.public.blob);
+    let other, oko = ssh::generate_key(x509::KEY_ED25519);
+    check("check_host_key: a code, and its words", okf && oko && ssh::check_host_key(fixed, k.public) == ssh::HOST_KEY_OK &&
+          ssh::check_host_key(fixed, other.public) == ssh::HOST_KEY_MISMATCH &&
+          ssh::host_key_text(ssh::HOST_KEY_MISMATCH) == "host key mismatch");
     check("client_config and set_password: past their fields", !okc1 && okc2 && !ssh::set_password(c2, long_pw) &&
           !c2.has_password && ssh::set_password(c2, "pw"));
 }

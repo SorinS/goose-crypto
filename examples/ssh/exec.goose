@@ -26,20 +26,20 @@ fn server_app(s: ssh::Conn&, events: const u8[:], out: u8[>..]&) {
     loop {
         let e, ok = ssh::next_event(events, pos);
         if !ok { break; }
-        if e.kind == ssh::EV_AUTHENTICATED { print("server: ", ssh::bytes(events, e.data), " logged in"); }
+        if e.kind == ssh::EV_AUTHENTICATED { print("server: ", ssh::bytes(e.data, events), " logged in"); }
         if e.kind == ssh::EV_CHANNEL_OPEN {
             var r = e.data;
             let kind = ssh::get_string(r, events);
-            if ssh::bytes(events, kind) == "session" { let a = ssh::channel_accept(s, e.channel, out); }
+            if ssh::bytes(kind, events) == "session" { let a = ssh::channel_accept(s, e.channel, out); }
             else { let a = ssh::channel_reject(s, e.channel, ssh::OPEN_UNKNOWN_CHANNEL_TYPE, "sessions only", out); }
         }
         if e.kind == ssh::EV_REQUEST {
             var r = e.data;
             let kind = ssh::get_string(r, events);
-            if ssh::bytes(events, kind) == "exec" {
+            if ssh::bytes(kind, events) == "exec" {
                 let cmd = ssh::get_string(r, events);
                 let a = ssh::channel_reply(s, e.channel, true, out);
-                let n1 = ssh::channel_send(s, e.channel, str("Linux example.com, you ran: ", ssh::bytes(events, cmd), "\n"), out);
+                let n1 = ssh::channel_send(s, e.channel, str("Linux example.com, you ran: ", ssh::bytes(cmd, events), "\n"), out);
                 let n2 = ssh::channel_send_stderr(s, e.channel, "a warning on stderr\n", out);
                 let x = ssh::exit_status(s, e.channel, 0, out);
                 ssh::channel_eof(s, e.channel, out);
@@ -57,8 +57,8 @@ fn client_events(events: const u8[:], w: Seen&) {
         let e, ok = ssh::next_event(events, pos);
         if !ok { break; }
         if e.kind == ssh::EV_CHANNEL_OPENED { w.opened = true; }
-        if e.kind == ssh::EV_DATA { w.out.append(ssh::bytes(events, e.data)); }
-        if e.kind == ssh::EV_EXTENDED_DATA { w.err.append(ssh::bytes(events, e.data)); }
+        if e.kind == ssh::EV_DATA { w.out.append(ssh::bytes(e.data, events)); }
+        if e.kind == ssh::EV_EXTENDED_DATA { w.err.append(ssh::bytes(e.data, events)); }
         if e.kind == ssh::EV_EXIT_STATUS { w.exit = e.value; }
         if e.kind == ssh::EV_CLOSE { w.closed = true; }
     }

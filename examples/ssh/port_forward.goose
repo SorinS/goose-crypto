@@ -28,8 +28,8 @@ fn server_app(s: ssh::Conn&, ev: const u8[:], out: u8[>..]&, w: Seen&) {
         if !ok { break; }
         var r = e.data;
         if e.kind == ssh::EV_CHANNEL_OPEN {
-            let kind = ssh::bytes(ev, ssh::get_string(r, ev));
-            let host = ssh::bytes(ev, ssh::get_string(r, ev));
+            let kind = ssh::bytes(ssh::get_string(r, ev), ev);
+            let host = ssh::bytes(ssh::get_string(r, ev), ev);
             let port = ssh::get_u32(r, ev);
             if kind == "direct-tcpip" {
                 w.target.append(str(host, ":", port));
@@ -42,7 +42,7 @@ fn server_app(s: ssh::Conn&, ev: const u8[:], out: u8[>..]&, w: Seen&) {
             ssh::channel_eof(s, e.channel, out);
             ssh::channel_close(s, e.channel, out);
         } else if e.kind == ssh::EV_GLOBAL_REQUEST {
-            let name = ssh::bytes(ev, ssh::get_string(r, ev));
+            let name = ssh::bytes(ssh::get_string(r, ev), ev);
             if name == "tcpip-forward" {
                 var reply: u8[>..] = [];
                 ssh::put_u32(reply, 8080);                   // the port it listens on
@@ -62,10 +62,10 @@ fn client_app(c: ssh::Conn&, ev: const u8[:], out: u8[>..]&, w: Seen&) {
         let e, ok = ssh::next_event(ev, pos);
         if !ok { break; }
         var r = e.data;
-        if e.kind == ssh::EV_DATA { w.client_got.append(ssh::bytes(ev, e.data)); }
+        if e.kind == ssh::EV_DATA { w.client_got.append(ssh::bytes(e.data, ev)); }
         if e.kind == ssh::EV_GLOBAL_REPLY && e.value == 1 { w.forwarded_port = ssh::get_u32(r, ev); }
         if e.kind == ssh::EV_CHANNEL_OPEN {
-            let kind = ssh::bytes(ev, ssh::get_string(r, ev));
+            let kind = ssh::bytes(ssh::get_string(r, ev), ev);
             if kind == "forwarded-tcpip" { w.forwarded_opens++; let a = ssh::channel_accept(c, e.channel, out); }
         }
     }

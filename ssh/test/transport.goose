@@ -125,9 +125,24 @@ fn kexes() {
     check("unknown method", !okx);
 }
 
+// What packet_cipher does not implement it refuses, where an unknown
+// cipher became AES-CTR and an unknown MAC aborted.
+fn refusals() {
+    var k32: u8[>..] = [];
+    k32.resize(32, 7);
+    var iv16: u8[>..] = [];
+    iv16.resize(16, 9);
+    let a, oka = ssh::packet_cipher("aes256-cbc", "hmac-sha2-256", k32, iv16, k32);
+    let b, okb = ssh::packet_cipher("aes256-ctr", "hmac-md5", k32, iv16, k32);
+    let c, okc = ssh::packet_cipher("aes256-ctr", "hmac-sha2-256", k32[..16], iv16, k32);
+    let d, okd = ssh::packet_cipher("aes256-ctr", "hmac-sha2-256", k32, iv16, k32);
+    check("packet_cipher: unknown cipher, unknown MAC, short key", !oka && !okb && !okc && okd);
+}
+
 fn main() {
     ciphers();
     kexes();
+    refusals();
     print("transport: ", checks, " checks, ", failures, " failed");
     if failures > 0 { exit(1); }
 }

@@ -51,12 +51,12 @@ let ssh_detail::USER_SIG_ALGS: const u8[:] = "ssh-ed25519,ecdsa-sha2-nistp256,ec
 
 // How a client checks the server's host key: against known_hosts lines,
 // against one fixed key, or not at all (tests, and nothing else).
-let HOST_KEY_KNOWN_HOSTS: i64 = 0;
-let HOST_KEY_FIXED: i64 = 1;
-let HOST_KEY_INSECURE: i64 = 2;
+let HOST_KEY_CHECK_KNOWN_HOSTS: i64 = 0;
+let HOST_KEY_CHECK_FIXED: i64 = 1;
+let HOST_KEY_CHECK_INSECURE: i64 = 2;
 // known_hosts, but a host it does not mention is put to the application
 // (EV_HOST_KEY_UNKNOWN), with the exchange held until host_key_accept.
-let HOST_KEY_ASK: i64 = 3;
+let HOST_KEY_CHECK_ASK: i64 = 3;
 
 // Events, appended to the caller's builder: kind (u8), channel (u32), a
 // value (u32) and a string of data (next_event reads them).
@@ -78,7 +78,7 @@ let EV_GLOBAL_REQUEST: u8 = 15;        // value: want_reply; data: string name, 
 let EV_GLOBAL_REPLY: u8 = 20;          // value: 1 for success; data: the reply's fields (a port for tcpip-forward on port 0)
 let EV_DISCONNECT: u8 = 16;            // value: the reason; data: the description
 let EV_HOST_KEY: u8 = 17;              // client: data: the server's host key blob, once checked
-let EV_HOST_KEY_UNKNOWN: u8 = 19;      // client, HOST_KEY_ASK: data: the key blob; host_key_accept or disconnect
+let EV_HOST_KEY_UNKNOWN: u8 = 19;      // client, HOST_KEY_CHECK_ASK: data: the key blob; host_key_accept or disconnect
 let EV_PASSWORD_NEEDED: u8 = 18;       // client: the server takes a password and none is set: answer with client_password
 
 // Connection states.
@@ -121,7 +121,7 @@ struct ClientConfig {
 fn client_config(user: const u8[:], host: const u8[:], port: i64 = 22) -> ClientConfig, bool {
     var c = ClientConfig {
         user: [], host: [], port: port, keys: [], password: [], has_password: false,
-        host_key_check: HOST_KEY_KNOWN_HOSTS, fixed_host_key: [],
+        host_key_check: HOST_KEY_CHECK_KNOWN_HOSTS, fixed_host_key: [],
         kex: [], host_key_algs: [], ciphers: [], macs: [], version: [], rekey_bytes: 1073741824, known_hosts: [],
     };
     if user.len > c.user.cap || host.len > c.host.cap { return c, false; }
@@ -233,7 +233,7 @@ struct Conn {
     auth_requests: i64,                        // server: USERAUTH_REQUESTs so far
     banner_sent: bool,
     password: u8[..256], has_password: bool,   // the client's, from the config or client_password
-    // HOST_KEY_ASK: the exchange held for the application, with what
+    // HOST_KEY_CHECK_ASK: the exchange held for the application, with what
     // finishing it needs.
     host_key_wait: bool, held_k: u8[..2200], held_h: u8[..64],
     auth_methods: u8[..256],                   // what the server's last failure allowed
@@ -455,7 +455,7 @@ fn ssh_detail::client_host_key_algs(cfg: const ssh::ClientConfig&) -> u8[>..] {
         while j < list.len && list[j] != ',' { j++; }
         let alg = list[i..j];
         if j > i && has_name(ssh::HOST_KEY_ALGS, alg) {
-            if cfg.host_key_check == ssh::HOST_KEY_KNOWN_HOSTS && ssh::known_kind(cfg, kind_of_sig(alg)) { add_name(known, alg); }
+            if cfg.host_key_check == ssh::HOST_KEY_CHECK_KNOWN_HOSTS && ssh::known_kind(cfg, kind_of_sig(alg)) { add_name(known, alg); }
             else { add_name(other, alg); }
         }
         i = j + 1;
@@ -565,20 +565,20 @@ fn ssh_detail::negotiate_all(c: ssh::Conn&, out: u8[>..]&) -> i64 {
     let sl = if c.is_server { mine } else { theirs };
     let cm = if c.is_server { c.peer_kexinit[..] } else { c.my_kexinit[..] };
     let sm = if c.is_server { c.my_kexinit[..] } else { c.peer_kexinit[..] };
-    let kexn = ssh::negotiate(ssh::bytes(cm, cl.kex), ssh::bytes(sm, sl.kex));
-    let hostn = ssh::negotiate(ssh::bytes(cm, cl.host), ssh::bytes(sm, sl.host));
-    let ecs = ssh::negotiate(ssh::bytes(cm, cl.enc_cs), ssh::bytes(sm, sl.enc_cs));
-    let esc = ssh::negotiate(ssh::bytes(cm, cl.enc_sc), ssh::bytes(sm, sl.enc_sc));
-    let comp1 = ssh::negotiate(ssh::bytes(cm, cl.comp_cs), ssh::bytes(sm, sl.comp_cs));
-    let comp2 = ssh::negotiate(ssh::bytes(cm, cl.comp_sc), ssh::bytes(sm, sl.comp_sc));
+    let kexn = ssh::negotiate(ssh::bytes(cl.kex, cm), ssh::bytes(sl.kex, sm));
+    let hostn = ssh::negotiate(ssh::bytes(cl.host, cm), ssh::bytes(sl.host, sm));
+    let ecs = ssh::negotiate(ssh::bytes(cl.enc_cs, cm), ssh::bytes(sl.enc_cs, sm));
+    let esc = ssh::negotiate(ssh::bytes(cl.enc_sc, cm), ssh::bytes(sl.enc_sc, sm));
+    let comp1 = ssh::negotiate(ssh::bytes(cl.comp_cs, cm), ssh::bytes(sl.comp_cs, sm));
+    let comp2 = ssh::negotiate(ssh::bytes(cl.comp_sc, cm), ssh::bytes(sl.comp_sc, sm));
     if kexn.len == 0 || kexn == "ext-info-c" || kexn.starts_with("kex-strict-") || hostn.len == 0 || ecs.len == 0 ||
        esc.len == 0 || comp1 != "none" || comp2 != "none" {
         return fail(c, ssh::DISCONNECT_KEY_EXCHANGE_FAILED, "no common algorithm", out);
     }
     var mcs: u8[>..] = [];
     var msc: u8[>..] = [];
-    if !is_aead(ecs) { mcs = ssh::negotiate(ssh::bytes(cm, cl.mac_cs), ssh::bytes(sm, sl.mac_cs)); }
-    if !is_aead(esc) { msc = ssh::negotiate(ssh::bytes(cm, cl.mac_sc), ssh::bytes(sm, sl.mac_sc)); }
+    if !is_aead(ecs) { mcs = ssh::negotiate(ssh::bytes(cl.mac_cs, cm), ssh::bytes(sl.mac_cs, sm)); }
+    if !is_aead(esc) { msc = ssh::negotiate(ssh::bytes(cl.mac_sc, cm), ssh::bytes(sl.mac_sc, sm)); }
     if (!is_aead(ecs) && mcs.len == 0) || (!is_aead(esc) && msc.len == 0) {
         return fail(c, ssh::DISCONNECT_KEY_EXCHANGE_FAILED, "no common MAC", out);
     }
@@ -592,14 +592,14 @@ fn ssh_detail::negotiate_all(c: ssh::Conn&, out: u8[>..]&) -> i64 {
     c.mac_c2s.clear(); c.mac_c2s.append(mcs);
     c.mac_s2c.clear(); c.mac_s2c.append(msc);
     if c.kex_count == 0 {
-        let peer_kex = ssh::bytes(c.peer_kexinit, theirs.kex);
+        let peer_kex = ssh::bytes(theirs.kex, c.peer_kexinit);
         c.strict = has_name(peer_kex, if c.is_server { "kex-strict-c-v00@openssh.com" } else { "kex-strict-s-v00@openssh.com" });
         c.peer_ext_info = c.is_server && has_name(peer_kex, "ext-info-c");
     }
     // A wrong guess: the peer's first kex packet is dropped (§7).
     if theirs.follows {
-        let guess_kex = first_name(ssh::bytes(c.peer_kexinit, theirs.kex));
-        let guess_host = first_name(ssh::bytes(c.peer_kexinit, theirs.host));
+        let guess_kex = first_name(ssh::bytes(theirs.kex, c.peer_kexinit));
+        let guess_host = first_name(ssh::bytes(theirs.host, c.peer_kexinit));
         if guess_kex != kexn || guess_host != hostn { c.ignore_next = true; }
     }
     return 0;
@@ -668,7 +668,7 @@ fn ssh_detail::server_kex_init<F>(c: ssh::Conn&, cfg: const ssh::ServerConfig&, 
         theirs = ssh::get_string(r, m);
     }
     if !done(r) { return fail(c, ssh::DISCONNECT_PROTOCOL_ERROR, "bad KEX init", out); }
-    let k_enc, ok = ssh::kex_server_secret(c.kx, ssh::bytes(m, theirs));
+    let k_enc, ok = ssh::kex_server_secret(c.kx, ssh::bytes(theirs, m));
     if !ok { return fail(c, ssh::DISCONNECT_KEY_EXCHANGE_FAILED, "bad public value", out); }
     // The host key for the negotiated algorithm.
     var hk = -1;
@@ -677,7 +677,7 @@ fn ssh_detail::server_kex_init<F>(c: ssh::Conn&, cfg: const ssh::ServerConfig&, 
     let key = cfg.host_keys[hk];
     let ic = c.peer_kexinit[..];
     let is = c.my_kexinit[..];
-    let h = ssh::exchange_hash(c.kx, c.peer_version, c.my_version, ic, is, key.public.blob, ssh::bytes(m, theirs), c.kx.mine, k_enc);
+    let h = ssh::exchange_hash(c.kx, c.peer_version, c.my_version, ic, is, key.public.blob, ssh::bytes(theirs, m), c.kx.mine, k_enc);
     if c.session_id.len == 0 { c.session_id.append(h); }
     var b: u8[>..] = [];
     b.push(ssh::MSG_KEX_ECDH_REPLY);
@@ -707,7 +707,7 @@ fn ssh_detail::client_kex_reply(c: ssh::Conn&, cfg: const ssh::ClientConfig&, m:
     }
     let sig = ssh::get_string(r, m);
     if !done(r) { return fail(c, ssh::DISCONNECT_PROTOCOL_ERROR, "bad KEX reply", out); }
-    let hk, okh = ssh::parse_public_key(ssh::bytes(m, ks));
+    let hk, okh = ssh::parse_public_key(ssh::bytes(ks, m));
     if !okh || !ssh::sig_fits(hk.kind, c.host_key_alg) { return fail(c, ssh::DISCONNECT_KEY_EXCHANGE_FAILED, "bad host key", out); }
     // A rekey must keep the host key.
     if c.kex_count > 0 && hk.blob[..] != c.host_key.blob[..] {
@@ -716,14 +716,14 @@ fn ssh_detail::client_kex_reply(c: ssh::Conn&, cfg: const ssh::ClientConfig&, m:
     var ask = false;
     if c.kex_count == 0 {
         let e = ssh::check_host_key(cfg, hk);
-        ask = cfg.host_key_check == ssh::HOST_KEY_ASK && e == "host key unknown";
-        if e.len > 0 && !ask { return fail(c, ssh::DISCONNECT_HOST_KEY_NOT_VERIFIABLE, e, out); }
+        ask = cfg.host_key_check == ssh::HOST_KEY_CHECK_ASK && e == ssh::HOST_KEY_UNKNOWN;
+        if e != ssh::HOST_KEY_OK && !ask { return fail(c, ssh::DISCONNECT_HOST_KEY_NOT_VERIFIABLE, ssh::host_key_text(e), out); }
     }
-    let k_enc, ok = ssh::kex_client_secret(c.kx, ssh::bytes(m, theirs));
+    let k_enc, ok = ssh::kex_client_secret(c.kx, ssh::bytes(theirs, m));
     if !ok { return fail(c, ssh::DISCONNECT_KEY_EXCHANGE_FAILED, "bad public value", out); }
-    let h = ssh::exchange_hash(c.kx, c.my_version, c.peer_version, c.my_kexinit, c.peer_kexinit, ssh::bytes(m, ks), c.kx.mine,
-                          ssh::bytes(m, theirs), k_enc);
-    if !ssh::verify(hk, c.host_key_alg, h, ssh::bytes(m, sig)) {
+    let h = ssh::exchange_hash(c.kx, c.my_version, c.peer_version, c.my_kexinit, c.peer_kexinit, ssh::bytes(ks, m), c.kx.mine,
+                          ssh::bytes(theirs, m), k_enc);
+    if !ssh::verify(hk, c.host_key_alg, h, ssh::bytes(sig, m)) {
         return fail(c, ssh::DISCONNECT_KEY_EXCHANGE_FAILED, "bad host key signature", out);
     }
     if c.kex_count == 0 { c.host_key = hk; }
@@ -911,19 +911,34 @@ fn known_kind(cfg: const ClientConfig&, kind: i64) -> bool {
     return false;
 }
 
-// Why a host key is refused; empty when it is accepted.
-fn check_host_key(cfg: const ClientConfig&, k: const PublicKey&) -> u8[>..] {
-    var e: u8[>..] = [];
-    if cfg.host_key_check == HOST_KEY_INSECURE { return e; }
-    if cfg.host_key_check == HOST_KEY_FIXED {
-        if cfg.fixed_host_key[..] != k.blob[..] { e.append("host key mismatch"); }
-        return e;
+// What check_host_key says of a host key, and its words.
+let HOST_KEY_OK: i64 = 0;            // accepted
+let HOST_KEY_UNKNOWN: i64 = 1;       // known_hosts does not name the host with a key of its type
+let HOST_KEY_CHANGED: i64 = 2;       // known_hosts names another key of the type for the host
+let HOST_KEY_REVOKED: i64 = 3;       // known_hosts marks it @revoked
+let HOST_KEY_MISMATCH: i64 = 4;      // it is not the fixed key (HOST_KEY_CHECK_FIXED)
+
+fn host_key_text(e: i64) -> const u8[:] {
+    if e == HOST_KEY_OK { return "host key accepted"; }
+    if e == HOST_KEY_UNKNOWN { return "host key unknown"; }
+    if e == HOST_KEY_CHANGED { return "host key changed"; }
+    if e == HOST_KEY_REVOKED { return "host key revoked"; }
+    if e == HOST_KEY_MISMATCH { return "host key mismatch"; }
+    return "unknown host key result";
+}
+
+// Whether a host key passes the configuration's check: HOST_KEY_OK, or
+// why not (host_key_text gives the words).
+fn check_host_key(cfg: const ClientConfig&, k: const PublicKey&) -> i64 {
+    if cfg.host_key_check == HOST_KEY_CHECK_INSECURE { return HOST_KEY_OK; }
+    if cfg.host_key_check == HOST_KEY_CHECK_FIXED {
+        return if cfg.fixed_host_key[..] == k.blob[..] { HOST_KEY_OK } else { HOST_KEY_MISMATCH };
     }
     let s = known_host_status(cfg, k);
-    if s == 0 { e.append("host key unknown"); }
-    else if s == -1 { e.append("host key changed"); }
-    else if s == -2 { e.append("host key revoked"); }
-    return e;
+    if s == 0 { return HOST_KEY_UNKNOWN; }
+    if s == -1 { return HOST_KEY_CHANGED; }
+    if s == -2 { return HOST_KEY_REVOKED; }
+    return HOST_KEY_OK;
 }
 
 // A known_hosts line for a host and key (hashed, as HashKnownHosts writes
@@ -1030,7 +1045,7 @@ fn ssh_detail::client_auth<F>(c: ssh::Conn&, cfg: const ssh::ClientConfig&, m: c
     if t == ssh::MSG_USERAUTH_BANNER {
         let text = ssh::get_string(r, m);
         if r.bad { return fail(c, ssh::DISCONNECT_PROTOCOL_ERROR, "bad banner", out); }
-        event(events, ssh::EV_BANNER, 0, 0, ssh::bytes(m, text));
+        event(events, ssh::EV_BANNER, 0, 0, ssh::bytes(text, m));
         return 0;
     }
     if t == ssh::MSG_USERAUTH_SUCCESS {
@@ -1043,7 +1058,7 @@ fn ssh_detail::client_auth<F>(c: ssh::Conn&, cfg: const ssh::ClientConfig&, m: c
         let partial = get_bool(r, m);
         if r.bad { return fail(c, ssh::DISCONNECT_PROTOCOL_ERROR, "bad USERAUTH_FAILURE", out); }
         if c.auth_step == AUTH_PK_QUERY || c.auth_step == AUTH_PK_SIGNED { c.key_index++; }
-        if !next_auth(c, cfg, ssh::bytes(m, methods), out, events) {
+        if !next_auth(c, cfg, ssh::bytes(methods, m), out, events) {
             return fail(c, ssh::DISCONNECT_NO_MORE_AUTH_METHODS_AVAILABLE, "authentication failed", out);
         }
         return 0;
@@ -1052,7 +1067,7 @@ fn ssh_detail::client_auth<F>(c: ssh::Conn&, cfg: const ssh::ClientConfig&, m: c
         let alg = ssh::get_string(r, m);
         let blob = ssh::get_string(r, m);
         let k = cfg.keys[c.key_index];
-        if !done(r) || ssh::bytes(m, blob) != k.public.blob[..] { return fail(c, ssh::DISCONNECT_PROTOCOL_ERROR, "bad PK_OK", out); }
+        if !done(r) || ssh::bytes(blob, m) != k.public.blob[..] { return fail(c, ssh::DISCONNECT_PROTOCOL_ERROR, "bad PK_OK", out); }
         let a = user_sig_alg(c, k);
         var b: u8[>..] = [];
         auth_header(c, b, "publickey");
@@ -1115,8 +1130,8 @@ fn client_password(c: Conn&, cfg: const ClientConfig&, pw: const u8[:], out: u8[
 // enforces them, and a restriction ignored is a key let in unrestricted.
 fn ssh_detail::key_authorized(cfg: const ssh::ServerConfig&, blob: const u8[:]) -> bool {
     for line in split(cfg.authorized_keys, '\n') {
-        let k, opts, comment, ok = ssh::parse_authorized_key(line);
-        if ok && opts.len == 0 && k.blob[..] == blob { return true; }
+        let a, ok = ssh::parse_authorized_key(line);
+        if ok && a.options.len == 0 && a.key.blob[..] == blob { return true; }
     }
     return false;
 }
@@ -1186,7 +1201,7 @@ fn ssh_detail::server_auth(c: ssh::Conn&, cfg: const ssh::ServerConfig&, m: cons
         let user = c.user[..];
         var u: u8[>..] = [];
         u.append(user);
-        if user_ok(cfg, u) && password_ok(cfg, u, ssh::bytes(m, answer)) { return auth_success(c, u, out, events); }
+        if user_ok(cfg, u) && password_ok(cfg, u, ssh::bytes(answer, m)) { return auth_success(c, u, out, events); }
         return auth_failure(c, cfg, true, out);
     }
     if m[0] != ssh::MSG_USERAUTH_REQUEST { return fail(c, ssh::DISCONNECT_PROTOCOL_ERROR, "unexpected message in authentication", out); }
@@ -1194,9 +1209,9 @@ fn ssh_detail::server_auth(c: ssh::Conn&, cfg: const ssh::ServerConfig&, m: cons
     let service = ssh::get_string(r, m);
     let method = ssh::get_string(r, m);
     if r.bad || user.end - user.pos > 255 { return fail(c, ssh::DISCONNECT_PROTOCOL_ERROR, "bad USERAUTH_REQUEST", out); }
-    if ssh::bytes(m, service) != "ssh-connection" { return fail(c, ssh::DISCONNECT_SERVICE_NOT_AVAILABLE, "unknown service", out); }
+    if ssh::bytes(service, m) != "ssh-connection" { return fail(c, ssh::DISCONNECT_SERVICE_NOT_AVAILABLE, "unknown service", out); }
     var u: u8[>..] = [];
-    u.append(ssh::bytes(m, user));
+    u.append(ssh::bytes(user, m));
     c.auth_requests++;
     if cfg.banner.len > 0 && !c.banner_sent {
         var b: u8[>..] = [];
@@ -1206,7 +1221,7 @@ fn ssh_detail::server_auth(c: ssh::Conn&, cfg: const ssh::ServerConfig&, m: cons
         send_packet(c, b, out);
         c.banner_sent = true;
     }
-    let meth = ssh::bytes(m, method);
+    let meth = ssh::bytes(method, m);
     // Every failed request counts toward max_auth_tries, as in OpenSSH: a
     // key offered and refused too, and "none" but as the first.
     if meth == "none" {
@@ -1220,20 +1235,20 @@ fn ssh_detail::server_auth(c: ssh::Conn&, cfg: const ssh::ServerConfig&, m: cons
         var sig = empty_rd();
         if has_sig { sig = ssh::get_string(r, m); }
         if !done(r) { return fail(c, ssh::DISCONNECT_PROTOCOL_ERROR, "bad publickey request", out); }
-        let k, okk = ssh::parse_public_key(ssh::bytes(m, blob));
-        let a = ssh::bytes(m, alg);
+        let k, okk = ssh::parse_public_key(ssh::bytes(blob, m));
+        let a = ssh::bytes(alg, m);
         let usable = okk && ssh::sig_fits(k.kind, a) && has_name(USER_SIG_ALGS, a) && user_ok(cfg, u) &&
-                     key_authorized(cfg, ssh::bytes(m, blob));
+                     key_authorized(cfg, ssh::bytes(blob, m));
         if !has_sig {
             if !usable { return auth_failure(c, cfg, true, out); }
             var b: u8[>..] = [];
             b.push(ssh::MSG_USERAUTH_PK_OK);
             ssh::put_string(b, a);
-            ssh::put_string(b, ssh::bytes(m, blob));
+            ssh::put_string(b, ssh::bytes(blob, m));
             send_packet(c, b, out);
             return 0;
         }
-        if usable && ssh::verify(k, a, pk_signed_data(c.session_id, u, a, ssh::bytes(m, blob)), ssh::bytes(m, sig)) {
+        if usable && ssh::verify(k, a, pk_signed_data(c.session_id, u, a, ssh::bytes(blob, m)), ssh::bytes(sig, m)) {
             return auth_success(c, u, out, events);
         }
         return auth_failure(c, cfg, true, out);
@@ -1242,7 +1257,7 @@ fn ssh_detail::server_auth(c: ssh::Conn&, cfg: const ssh::ServerConfig&, m: cons
         let change = get_bool(r, m);
         let pw = ssh::get_string(r, m);
         if r.bad { return fail(c, ssh::DISCONNECT_PROTOCOL_ERROR, "bad password request", out); }
-        if !change && user_ok(cfg, u) && password_ok(cfg, u, ssh::bytes(m, pw)) { return auth_success(c, u, out, events); }
+        if !change && user_ok(cfg, u) && password_ok(cfg, u, ssh::bytes(pw, m)) { return auth_success(c, u, out, events); }
         return auth_failure(c, cfg, true, out);
     }
     if meth == "keyboard-interactive" && cfg.passwords.len > 0 {
@@ -1574,7 +1589,7 @@ fn ssh_detail::connection_message(c: ssh::Conn&, m: const u8[:], out: u8[>..]&, 
         // turns down what servers send it (keepalive@openssh.com wanting a
         // reply; hostkeys-00@openssh.com does not), as Go does.
         var d: u8[>..] = [];
-        ssh::put_string(d, ssh::bytes(m, name));
+        ssh::put_string(d, ssh::bytes(name, m));
         d.append(m[r.pos..]);
         event(events, ssh::EV_GLOBAL_REQUEST, 0, if want { 1 } else { 0 }, d);
         if want && c.is_server {
@@ -1612,7 +1627,7 @@ fn ssh_detail::connection_message(c: ssh::Conn&, m: const u8[:], out: u8[>..]&, 
         c.channels[i].out_window = window;
         c.channels[i].out_max = maxp;
         var d: u8[>..] = [];
-        ssh::put_string(d, ssh::bytes(m, kind));
+        ssh::put_string(d, ssh::bytes(kind, m));
         d.append(m[r.pos..]);
         event(events, ssh::EV_CHANNEL_OPEN, i, 0, d);
         return 0;
@@ -1638,7 +1653,7 @@ fn ssh_detail::connection_message(c: ssh::Conn&, m: const u8[:], out: u8[>..]&, 
         let desc = ssh::get_string(r, m);
         if r.bad || c.channels[ch].state != CH_OPENING { return fail(c, ssh::DISCONNECT_PROTOCOL_ERROR, "bad CHANNEL_OPEN_FAILURE", out); }
         c.channels[ch] = free_channel();
-        event(events, ssh::EV_CHANNEL_OPEN_FAILED, ch, reason, ssh::bytes(m, desc));
+        event(events, ssh::EV_CHANNEL_OPEN_FAILED, ch, reason, ssh::bytes(desc, m));
         return 0;
     }
     if c.channels[ch].state != CH_OPEN { return fail(c, ssh::DISCONNECT_PROTOCOL_ERROR, "channel not open", out); }
@@ -1659,7 +1674,7 @@ fn ssh_detail::connection_message(c: ssh::Conn&, m: const u8[:], out: u8[>..]&, 
         if !done(r) || n > win || n > ssh::CHANNEL_MAX_PACKET || c.channels[ch].recv_eof {
             return fail(c, ssh::DISCONNECT_PROTOCOL_ERROR, "channel data past the window", out);
         }
-        event(events, if t == ssh::MSG_CHANNEL_DATA { ssh::EV_DATA } else { ssh::EV_EXTENDED_DATA }, ch, code, ssh::bytes(m, d));
+        event(events, if t == ssh::MSG_CHANNEL_DATA { ssh::EV_DATA } else { ssh::EV_EXTENDED_DATA }, ch, code, ssh::bytes(d, m));
         // The data is the caller's now: the window opens again once half is
         // used (for a held channel, once the caller has used it).
         c.channels[ch].in_window -= n as! u32;
@@ -1696,13 +1711,13 @@ fn ssh_detail::connection_message(c: ssh::Conn&, m: const u8[:], out: u8[>..]&, 
         let kind = ssh::get_string(r, m);
         let want = get_bool(r, m);
         if r.bad { return fail(c, ssh::DISCONNECT_PROTOCOL_ERROR, "bad CHANNEL_REQUEST", out); }
-        let k = ssh::bytes(m, kind);
+        let k = ssh::bytes(kind, m);
         if k == "exit-status" {
             let status = ssh::get_u32(r, m);
             event(events, ssh::EV_EXIT_STATUS, ch, status, "");
         } else if k == "exit-signal" {
             let sig = ssh::get_string(r, m);
-            event(events, ssh::EV_EXIT_SIGNAL, ch, 0, if r.bad { "" } else { ssh::bytes(m, sig) });
+            event(events, ssh::EV_EXIT_SIGNAL, ch, 0, if r.bad { "" } else { ssh::bytes(sig, m) });
         } else {
             var d: u8[>..] = [];
             ssh::put_string(d, k);
@@ -1762,7 +1777,7 @@ fn handle_message<F>(c: Conn&, cfg, m: const u8[:], out: u8[>..]&, events: u8[>.
         let desc = get_string(r, m);
         c.reason = reason;
         c.state = ST_CLOSED;
-        ssh_detail::event(events, EV_DISCONNECT, 0, reason, if r.bad { "" } else { bytes(m, desc) });
+        ssh_detail::event(events, EV_DISCONNECT, 0, reason, if r.bad { "" } else { bytes(desc, m) });
         return 0;
     }
     // Strict, the first exchange takes nothing but its own messages.
@@ -1793,9 +1808,9 @@ fn handle_message<F>(c: Conn&, cfg, m: const u8[:], out: u8[>..]&, events: u8[>.
             let name = get_string(r, m);
             let value = get_string(r, m);
             if r.bad { break; }
-            if bytes(m, name) == "server-sig-algs" && value.end - value.pos <= c.server_sig_algs.cap {
+            if bytes(name, m) == "server-sig-algs" && value.end - value.pos <= c.server_sig_algs.cap {
                 c.server_sig_algs.clear();
-                c.server_sig_algs.append(bytes(m, value));
+                c.server_sig_algs.append(bytes(value, m));
             }
         }
         return 0;
@@ -1804,7 +1819,7 @@ fn handle_message<F>(c: Conn&, cfg, m: const u8[:], out: u8[>..]&, events: u8[>.
         var r = rd_at(1, m.len);
         if c.is_server && t == MSG_SERVICE_REQUEST {
             let name = get_string(r, m);
-            if r.bad || bytes(m, name) != "ssh-userauth" { return ssh_detail::fail(c, DISCONNECT_SERVICE_NOT_AVAILABLE, "unknown service", out); }
+            if r.bad || bytes(name, m) != "ssh-userauth" { return ssh_detail::fail(c, DISCONNECT_SERVICE_NOT_AVAILABLE, "unknown service", out); }
             var b: u8[>..] = [];
             b.push(MSG_SERVICE_ACCEPT);
             put_string(b, "ssh-userauth");
@@ -1913,8 +1928,8 @@ fn feed<F>(c: Conn&, cfg, input: const u8[:], out: u8[>..]&, events: u8[>..]&) -
             if handle_message(c, cfg, payload, out, events, F) != 0 { return -1; }
             if c.state == ST_CLOSED { return 0; }
         }
-        // Rekey once enough has gone either way, in bytes (rekey_bytes, 0
-        // for never) or packets (as Go: counted both ways, sent and
+        // Rekey once enough has gone either way, in bytes (0
+        // for never, rekey_bytes) or packets (as Go: counted both ways, sent and
         // received, as RFC 4253 §9 asks): here for what came in;
         // send_packet does the same for what goes out.
         if ssh_detail::rekey_due(c) {

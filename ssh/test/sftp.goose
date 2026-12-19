@@ -61,9 +61,9 @@ fn init_and_version() {
     ssh::sftp_end(out, mark);
     let v = one(out, ssh::FXP_VERSION, "VERSION");
     check("VERSION version", v.id == 3);
-    let x, ok = ssh::sftp_extension(out, v, "limits@openssh.com");
+    let x, ok = ssh::sftp_extension(v, out, "limits@openssh.com");
     check("an extension found", ok && x == "1");
-    let y, ok2 = ssh::sftp_extension(out, v, "copy-data");
+    let y, ok2 = ssh::sftp_extension(v, out, "copy-data");
     check("an extension not there", !ok2);
 }
 
@@ -117,7 +117,7 @@ fn requests() {
     let p = ssh::get_string(r, out);
     let fl = ssh::get_u32(r, out);
     let a = ssh::get_attrs(r, out);
-    check("OPEN fields", m.id == 7 && ssh::bytes(out, p) == "dir/file" && fl == 0x1a && a.flags == ssh::ATTR_PERMISSIONS &&
+    check("OPEN fields", m.id == 7 && ssh::bytes(p, out) == "dir/file" && fl == 0x1a && a.flags == ssh::ATTR_PERMISSIONS &&
           a.perm == 0x1a4 && ssh_detail::done(r));
 
     out.clear();
@@ -127,7 +127,7 @@ fn requests() {
     let h = ssh::get_string(r, out);
     let off = ssh::get_u64(r, out);
     let len = ssh::get_u32(r, out);
-    check("READ fields", m.id == 8 && ssh::bytes(out, h) == "h1" && off == 1 << 40 && len == 32768 && ssh_detail::done(r));
+    check("READ fields", m.id == 8 && ssh::bytes(h, out) == "h1" && off == 1 << 40 && len == 32768 && ssh_detail::done(r));
     check("READ bytes", hex(out) == "000000170500000008000000026831000001000000000000008000");
 
     out.clear();
@@ -137,7 +137,7 @@ fn requests() {
     let h2 = ssh::get_string(r, out);
     let off2 = ssh::get_u64(r, out);
     let d = ssh::get_string(r, out);
-    check("WRITE fields", m.id == 9 && ssh::bytes(out, h2) == "h2" && off2 == 5 && ssh::bytes(out, d) == "hello" && ssh_detail::done(r));
+    check("WRITE fields", m.id == 9 && ssh::bytes(h2, out) == "h2" && off2 == 5 && ssh::bytes(d, out) == "hello" && ssh_detail::done(r));
 
     let path_kinds: u8[7] = [ssh::FXP_LSTAT, ssh::FXP_STAT, ssh::FXP_OPENDIR, ssh::FXP_REMOVE, ssh::FXP_RMDIR,
                              ssh::FXP_REALPATH, ssh::FXP_READLINK];
@@ -147,7 +147,7 @@ fn requests() {
         m = one(out, k, "a path request");
         r = m.body;
         let s = ssh::get_string(r, out);
-        check(str("path request ", k), m.id == 10 && ssh::bytes(out, s) == "/a b" && ssh_detail::done(r));
+        check(str("path request ", k), m.id == 10 && ssh::bytes(s, out) == "/a b" && ssh_detail::done(r));
     }
     let handle_kinds: u8[3] = [ssh::FXP_CLOSE, ssh::FXP_READDIR, ssh::FXP_FSTAT];
     for k in handle_kinds {
@@ -156,7 +156,7 @@ fn requests() {
         m = one(out, k, "a handle request");
         r = m.body;
         let s = ssh::get_string(r, out);
-        check(str("handle request ", k), m.id == 11 && ssh::bytes(out, s) == "\x00\x01" && ssh_detail::done(r));
+        check(str("handle request ", k), m.id == 11 && ssh::bytes(s, out) == "\x00\x01" && ssh_detail::done(r));
     }
 
     out.clear();
@@ -169,7 +169,7 @@ fn requests() {
     r = m.body;
     let hs = ssh::get_string(r, out);
     let ta = ssh::get_attrs(r, out);
-    check("FSETSTAT fields", ssh::bytes(out, hs) == "h" && same_attrs(ta, t) && ssh_detail::done(r));
+    check("FSETSTAT fields", ssh::bytes(hs, out) == "h" && same_attrs(ta, t) && ssh_detail::done(r));
 
     out.clear();
     ssh::sftp_mkdir(out, 13, "new", ssh::perm_attrs(0x1ed));
@@ -182,7 +182,7 @@ fn requests() {
     r = m.body;
     let s1 = ssh::get_string(r, out);
     let s2 = ssh::get_string(r, out);
-    check("SYMLINK order", ssh::bytes(out, s1) == "target" && ssh::bytes(out, s2) == "link" && ssh_detail::done(r));
+    check("SYMLINK order", ssh::bytes(s1, out) == "target" && ssh::bytes(s2, out) == "link" && ssh_detail::done(r));
 
     out.clear();
     let mk = ssh::sftp_extended(out, 15, "limits@openssh.com");
@@ -190,7 +190,7 @@ fn requests() {
     m = one(out, ssh::FXP_EXTENDED, "EXTENDED");
     r = m.body;
     let en = ssh::get_string(r, out);
-    check("EXTENDED name", m.id == 15 && ssh::bytes(out, en) == "limits@openssh.com" && ssh_detail::done(r));
+    check("EXTENDED name", m.id == 15 && ssh::bytes(en, out) == "limits@openssh.com" && ssh_detail::done(r));
 }
 
 fn replies() {
@@ -202,14 +202,14 @@ fn replies() {
         out.clear();
         ssh::sftp_status(out, 20, codes[i]);
         let m = one(out, ssh::FXP_STATUS, "STATUS");
-        let c, t = ssh::sftp_get_status(out, m);
-        check(str("STATUS ", codes[i]), m.id == 20 && c == codes[i] && ssh::bytes(out, t) == texts[i]);
+        let c, t, t_ok = ssh::sftp_get_status(m, out);
+        check(str("STATUS ", codes[i]), t_ok && m.id == 20 && c == codes[i] && ssh::bytes(t, out) == texts[i]);
     }
     out.clear();
     ssh::sftp_status_message(out, 26, ssh::FX_NO_SUCH_FILE, "no such user");
     let mu = one(out, ssh::FXP_STATUS, "STATUS with a message");
-    let cu, tu = ssh::sftp_get_status(out, mu);
-    check("STATUS with a message", cu == ssh::FX_NO_SUCH_FILE && ssh::bytes(out, tu) == "no such user");
+    let cu, tu, tu_ok = ssh::sftp_get_status(mu, out);
+    check("STATUS with a message", cu == ssh::FX_NO_SUCH_FILE && ssh::bytes(tu, out) == "no such user");
     // A STATUS without its language tag still reads.
     out.clear();
     let mk = ssh::sftp_req(out, ssh::FXP_STATUS, 21);
@@ -217,8 +217,19 @@ fn replies() {
     ssh::put_string(out, "eof");
     ssh::sftp_end(out, mk);
     let ms = one(out, ssh::FXP_STATUS, "STATUS, no language tag");
-    let c2, t2 = ssh::sftp_get_status(out, ms);
-    check("STATUS, no language tag", c2 == ssh::FX_EOF && ssh::bytes(out, t2) == "eof");
+    let c2, t2, t2_ok = ssh::sftp_get_status(ms, out);
+    check("STATUS, no language tag", c2 == ssh::FX_EOF && ssh::bytes(t2, out) == "eof");
+    // A message that is not a STATUS has none, told apart from a server's
+    // FX_BAD_MESSAGE.
+    out.clear();
+    ssh::sftp_handle(out, 23, "H");
+    let mh = one(out, ssh::FXP_HANDLE, "HANDLE");
+    let c3h, t3h, ok3h = ssh::sftp_get_status(mh, out);
+    out.clear();
+    ssh::sftp_status(out, 24, ssh::FX_BAD_MESSAGE);
+    let mb = one(out, ssh::FXP_STATUS, "STATUS bad message");
+    let c4b, t4b, ok4b = ssh::sftp_get_status(mb, out);
+    check("not a STATUS, and a server's FX_BAD_MESSAGE", !ok3h && ok4b && c4b == ssh::FX_BAD_MESSAGE);
 
     out.clear();
     ssh::sftp_handle(out, 22, "H");
@@ -228,7 +239,7 @@ fn replies() {
     m = one(out, ssh::FXP_DATA, "DATA");
     var r = m.body;
     let d = ssh::get_string(r, out);
-    check("DATA", ssh::bytes(out, d) == "xyz" && ssh_detail::done(r));
+    check("DATA", ssh::bytes(d, out) == "xyz" && ssh_detail::done(r));
     out.clear();
     ssh::sftp_attrs(out, 24, ssh::perm_attrs(0x41ed));
     m = one(out, ssh::FXP_ATTRS, "ATTRS");
@@ -250,11 +261,11 @@ fn replies() {
     let f2 = ssh::get_string(r, out);
     let l2 = ssh::get_string(r, out);
     let a2 = ssh::get_attrs(r, out);
-    check("NAME entries", m.id == 25 && count == 2 && ssh::bytes(out, f1) == "a" && ssh::bytes(out, l1) == "la" &&
-          ssh::is_reg_attrs(a1) && ssh::bytes(out, f2) == "b" && ssh::bytes(out, l2) == "lb" && ssh::is_link_attrs(a2) &&
+    check("NAME entries", m.id == 25 && count == 2 && ssh::bytes(f1, out) == "a" && ssh::bytes(l1, out) == "la" &&
+          ssh::is_reg_attrs(a1) && ssh::bytes(f2, out) == "b" && ssh::bytes(l2, out) == "lb" && ssh::is_link_attrs(a2) &&
           ssh_detail::done(r));
     // A reply that is not a STATUS is no status.
-    let c3, t3 = ssh::sftp_get_status(out, m);
+    let c3, t3, t3_ok = ssh::sftp_get_status(m, out);
     check("NAME is no STATUS", c3 == ssh::FX_BAD_MESSAGE);
 }
 

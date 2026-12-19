@@ -79,10 +79,14 @@ fn mac_sizes(name: const u8[:]) -> i64, i64, bool, bool {
 }
 
 // The protection for a negotiated cipher and MAC, from the derived key,
-// IV and MAC key.
+// IV and MAC key; false for a cipher or MAC it does not implement, or a
+// key or IV not of the cipher's size (cipher_sizes).
 fn packet_cipher(cipher: const u8[:], mac: const u8[:], key: const u8[:], iv: const u8[:],
-                 mac_key: const u8[:]) -> PacketCipher {
+                 mac_key: const u8[:]) -> PacketCipher, bool {
     var c = no_cipher();
+    let kl, ivl, okc = cipher_sizes(cipher);
+    let mh, mkl, metm, okm = mac_sizes(mac);
+    if !okc || key.len != kl || iv.len != ivl || (!ssh_detail::is_aead(cipher) && !okm) { return c, false; }
     c.key.append(key);
     for i in iv.len { c.iv[i] = iv[i]; }
     if cipher == "chacha20-poly1305@openssh.com" {
@@ -93,13 +97,11 @@ fn packet_cipher(cipher: const u8[:], mac: const u8[:], key: const u8[:], iv: co
     } else {
         c.kind = CIPHER_AES_CTR;
         c.aes = bignum::aes_init(key);
-        let h, kl, etm, ok = mac_sizes(mac);
-        assert(ok);
-        c.mac = h;
-        c.etm = etm;
+        c.mac = mh;
+        c.etm = metm;
         c.mac_key.append(mac_key);
     }
-    return c;
+    return c, true;
 }
 
 // The block size padding aligns to, and the tag or MAC length.
@@ -117,8 +119,8 @@ fn ssh_detail::length_in_clear(c: const ssh::PacketCipher&) -> bool { c.kind == 
 fn ssh_detail::be32(b: const u8[:], i: i64) -> i64 { (b[i] as i64) << 24 | (b[i + 1] as i64) << 16 | (b[i + 2] as i64) << 8 | b[i + 3] }
 
 // ChaCha20-Poly1305's per-packet nonce: the sequence number, big-endian,
-// in the IETF nonce's last 8 bytes (so the 64-bit counter of the original
-// ChaCha20 that OpenSSH uses is the 32-bit counter here, and the rest 0).
+// in the IETF nonce's last 8 bytes (and the rest 0, so the 64-bit counter of the original
+// ChaCha20 that OpenSSH uses is the 32-bit counter here).
 fn ssh_detail::chacha_nonce(seq: u32) -> u8[12] {
     var n: u8[12] = [0; 12];
     for i in 4 { n[8 + i] = (seq >> (24 - 8 * i)) as! u8; }

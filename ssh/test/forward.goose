@@ -51,21 +51,21 @@ fn server_app(s: ssh::Conn&, ev: const u8[:], out: u8[>..]&, a: Apps&) {
             let port = ssh::get_u32(r, ev);
             let oh = ssh::get_string(r, ev);
             let op = ssh::get_u32(r, ev);
-            a.targets.append(str(ssh::bytes(ev, host), ":", port, " from ", ssh::bytes(ev, oh), ":", op, "\n"));
-            if ssh::bytes(ev, kind) == "direct-tcpip" && ssh::bytes(ev, host) != "refused.example" {
+            a.targets.append(str(ssh::bytes(host, ev), ":", port, " from ", ssh::bytes(oh, ev), ":", op, "\n"));
+            if ssh::bytes(kind, ev) == "direct-tcpip" && ssh::bytes(host, ev) != "refused.example" {
                 let x = ssh::channel_accept(s, e.channel, out);
             } else {
                 let x = ssh::channel_reject(s, e.channel, ssh::OPEN_CONNECT_FAILED, "connection refused", out);
             }
         } else if e.kind == ssh::EV_DATA {
-            a.server_got.append(ssh::bytes(ev, e.data));
-            let n = ssh::channel_send(s, e.channel, str("echo:", ssh::bytes(ev, e.data)), out);
+            a.server_got.append(ssh::bytes(e.data, ev));
+            let n = ssh::channel_send(s, e.channel, str("echo:", ssh::bytes(e.data, ev)), out);
         } else if e.kind == ssh::EV_EOF {
             ssh::channel_eof(s, e.channel, out);
             ssh::channel_close(s, e.channel, out);
         } else if e.kind == ssh::EV_GLOBAL_REQUEST {
             let name = ssh::get_string(r, ev);
-            let nm = ssh::bytes(ev, name);
+            let nm = ssh::bytes(name, ev);
             if nm == "tcpip-forward" {
                 let addr = ssh::get_string(r, ev);
                 let port = ssh::get_u32(r, ev);
@@ -90,7 +90,7 @@ fn client_app(c: ssh::Conn&, ev: const u8[:], out: u8[>..]&, a: Apps&) {
         var r = e.data;
         if e.kind == ssh::EV_CHANNEL_OPEN {
             let kind = ssh::get_string(r, ev);
-            if ssh::bytes(ev, kind) == "forwarded-tcpip" {
+            if ssh::bytes(kind, ev) == "forwarded-tcpip" {
                 a.forwarded_opens++;
                 let x = ssh::channel_accept(c, e.channel, out);
             }
@@ -99,7 +99,7 @@ fn client_app(c: ssh::Conn&, ev: const u8[:], out: u8[>..]&, a: Apps&) {
         } else if e.kind == ssh::EV_CHANNEL_OPEN_FAILED {
             a.open_failed = e.value;
         } else if e.kind == ssh::EV_DATA {
-            a.client_got.append(ssh::bytes(ev, e.data));
+            a.client_got.append(ssh::bytes(e.data, ev));
         } else if e.kind == ssh::EV_CLOSE {
             a.closes++;
         } else if e.kind == ssh::EV_GLOBAL_REPLY {
@@ -139,7 +139,7 @@ fn main() {
     let a1 = ssh::add_host_key(sc, hk);
     sc.authorized_keys.append(ssh::marshal_authorized_key(uk.public));
     var cc = ssh::client_config("alice", "example.com");
-    cc.host_key_check = ssh::HOST_KEY_FIXED;
+    cc.host_key_check = ssh::HOST_KEY_CHECK_FIXED;
     cc.fixed_host_key.append(hk.public.blob);
     let a2 = ssh::add_key(cc, uk);
     var c = ssh::client(cc);

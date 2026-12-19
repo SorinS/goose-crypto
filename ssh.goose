@@ -176,7 +176,10 @@ fn ssh_detail::get_mpint(r: ssh::Rd&, m: const u8[:]) -> ssh::Rd, bool {
 
 fn ssh_detail::done(r: const ssh::Rd&) -> bool { !r.bad && r.pos == r.end }
 
-fn bytes(m: const u8[:], r: Rd) -> const u8[:] { m[r.pos..r.end] }
+// The bytes a reader's span covers in m (what get_string gives, say).
+fn bytes(r: Rd, m: const u8[:]) -> const u8[:] { m[r.pos..r.end] }
+
+deprecated "bytes(r, m): the reader first, as get_*(r, m)" fn bytes(m: const u8[:], r: Rd) -> const u8[:] { m[r.pos..r.end] }
 
 // --- Name-lists -----------------------------------------------------------------
 

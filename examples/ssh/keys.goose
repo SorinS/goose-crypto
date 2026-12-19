@@ -21,8 +21,8 @@ fn run() {
 
     // Its .pub file / authorized_keys line, and back.
     let line = ssh::marshal_authorized_key(k.public, k.comment);
-    let pub, options, comment, ok = ssh::parse_authorized_key(line);
-    guard ok && pub.blob == k.public.blob && comment == "alice@example.com" else { print("keys: the public line did not read back"); exit(1); }
+    let ak, ok = ssh::parse_authorized_key(line);
+    guard ok && ak.key.blob == k.public.blob && ak.comment == "alice@example.com" else { print("keys: the public line did not read back"); exit(1); }
     print(line[..line.len - 1]);
     print("fingerprint ", ssh::fingerprint_sha256(k.public));
     print("fingerprint MD5:", ssh::fingerprint_md5(k.public));

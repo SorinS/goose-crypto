@@ -54,7 +54,7 @@ fn serve(srv: Server&, m: const u8[:], out: u8[>..]&) {
         srv.listed = true;
         return;
     }
-    let name = ssh::bytes(m, ssh::get_string(r, m));           // a path or a handle
+    let name = ssh::bytes(ssh::get_string(r, m), m);           // a path or a handle
     let i = if msg.kind == ssh::FXP_OPEN || msg.kind == ssh::FXP_STAT { find(srv, name) }
             else { let n, okn = parse_int(name); if okn { n } else { -1 } };
     if msg.kind == ssh::FXP_OPEN {
@@ -68,7 +68,7 @@ fn serve(srv: Server&, m: const u8[:], out: u8[>..]&) {
         ssh::sftp_status(out, msg.id, if msg.kind == ssh::FXP_STAT { ssh::FX_NO_SUCH_FILE } else { ssh::FX_FAILURE });
     } else if msg.kind == ssh::FXP_WRITE {
         let off = ssh::get_u64(r, m) as! i64;
-        let data = ssh::bytes(m, ssh::get_string(r, m));
+        let data = ssh::bytes(ssh::get_string(r, m), m);
         var f = srv.files[i].data;
         if off + data.len > f.cap { ssh::sftp_status(out, msg.id, ssh::FX_FAILURE); return; }
         if f.len < off + data.len { f.resize(off + data.len, 0); }
@@ -99,12 +99,12 @@ fn server_app(s: ssh::Conn&, srv: Server&, ev: const u8[:], out: u8[>..]&) {
         var r = e.data;
         if e.kind == ssh::EV_CHANNEL_OPEN { let a = ssh::channel_accept(s, e.channel, out); }
         if e.kind == ssh::EV_REQUEST {
-            let kind = ssh::bytes(ev, ssh::get_string(r, ev));
-            let name = ssh::bytes(ev, ssh::get_string(r, ev));
+            let kind = ssh::bytes(ssh::get_string(r, ev), ev);
+            let name = ssh::bytes(ssh::get_string(r, ev), ev);
             let a = ssh::channel_reply(s, e.channel, kind == "subsystem" && name == "sftp", out);
         }
         if e.kind == ssh::EV_DATA {
-            srv.inbuf.append(ssh::bytes(ev, e.data));
+            srv.inbuf.append(ssh::bytes(e.data, ev));
             loop {                                              // every whole packet that has come
                 let n = ssh::sftp_packet_len(srv.inbuf);
                 if n <= 0 { break; }
@@ -135,7 +135,7 @@ fn pump(c: ssh::Conn&, cc: const ssh::ClientConfig&, s: ssh::Conn&, sc: const ss
         loop {
             let e, ok = ssh::next_event(cev, pos);
             if !ok { break; }
-            if e.kind == ssh::EV_DATA { cin.append(ssh::bytes(cev, e.data)); }
+            if e.kind == ssh::EV_DATA { cin.append(ssh::bytes(e.data, cev)); }
         }
     }
 }
@@ -198,15 +198,15 @@ fn run() {
     guard hm.kind == ssh::FXP_HANDLE else { print("sftp: OPEN failed"); exit(1); }
     var hr = hm.body;
     var handle: u8[>..] = [];
-    handle.append(ssh::bytes(h, ssh::get_string(hr, h)));
+    handle.append(ssh::bytes(ssh::get_string(hr, h), h));
     req.clear();
     ssh::sftp_write(req, 2, handle, 0, content);
     let w, wm = call(c, cc, s, sc, srv, ch, req, cin);
-    let wcode, wtext = ssh::sftp_get_status(w, wm);
+    let wcode, wtext, okw = ssh::sftp_get_status(wm, w);
     req.clear();
     ssh::sftp_handle_req(req, ssh::FXP_CLOSE, 3, handle);
     let x, xm = call(c, cc, s, sc, srv, ch, req, cin);
-    guard wcode == ssh::FX_OK else { print("sftp: WRITE failed"); exit(1); }
+    guard okw && wcode == ssh::FX_OK else { print("sftp: WRITE failed"); exit(1); }
     print("put /hello.txt: ", content.len, " bytes");
 
     // ls -l: OPENDIR, then READDIR until EOF.
@@ -214,7 +214,7 @@ fn run() {
     ssh::sftp_path_req(req, ssh::FXP_OPENDIR, 4, "/");
     let d, dm = call(c, cc, s, sc, srv, ch, req, cin);
     var dr = dm.body;
-    let dh = ssh::bytes(d, ssh::get_string(dr, d));
+    let dh = ssh::bytes(ssh::get_string(dr, d), d);
     loop {
         req.clear();
         ssh::sftp_handle_req(req, ssh::FXP_READDIR, 5, dh);
@@ -226,7 +226,7 @@ fn run() {
             let fname = ssh::get_string(nr, n);
             let long = ssh::get_string(nr, n);
             let at = ssh::get_attrs(nr, n);
-            print(ssh::bytes(n, long));
+            print(ssh::bytes(long, n));
         }
     }
 
@@ -235,7 +235,7 @@ fn run() {
     ssh::sftp_open(req, 6, "/hello.txt", ssh::FXF_READ, ssh::no_attrs());
     let h2, h2m = call(c, cc, s, sc, srv, ch, req, cin);
     var h2r = h2m.body;
-    let rh = ssh::bytes(h2, ssh::get_string(h2r, h2));
+    let rh = ssh::bytes(ssh::get_string(h2r, h2), h2);
     var back: u8[>..] = [];
     loop {
         req.clear();
@@ -243,7 +243,7 @@ fn run() {
         let dd, ddm = call(c, cc, s, sc, srv, ch, req, cin);
         if ddm.kind != ssh::FXP_DATA { break; }
         var ddr = ddm.body;
-        back.append(ssh::bytes(dd, ssh::get_string(ddr, dd)));
+        back.append(ssh::bytes(ssh::get_string(ddr, dd), dd));
     }
     guard back == content else { print("sftp: the file came back changed"); exit(1); }
     print("get /hello.txt: ", back.len, " bytes, the same");
@@ -252,9 +252,9 @@ fn run() {
     req.clear();
     ssh::sftp_path_req(req, ssh::FXP_STAT, 8, "/missing.txt");
     let st, stm = call(c, cc, s, sc, srv, ch, req, cin);
-    let code, text = ssh::sftp_get_status(st, stm);
-    guard code == ssh::FX_NO_SUCH_FILE else { print("sftp: a missing file was found"); exit(1); }
-    print("stat /missing.txt: ", ssh::bytes(st, text));
+    let code, text, okst = ssh::sftp_get_status(stm, st);
+    guard okst && code == ssh::FX_NO_SUCH_FILE else { print("sftp: a missing file was found"); exit(1); }
+    print("stat /missing.txt: ", ssh::bytes(text, st));
 }
 
 fn main() {

@@ -62,17 +62,17 @@ fn server_app(s: ssh::Conn&, events: const u8[:], out: u8[>..]&, w: Seen&) {
         if e.kind == ssh::EV_CHANNEL_OPEN {
             var r = e.data;
             let kind = ssh::get_string(r, events);
-            if ssh::bytes(events, kind) == "session" { let a = ssh::channel_accept(s, e.channel, out); }
+            if ssh::bytes(kind, events) == "session" { let a = ssh::channel_accept(s, e.channel, out); }
             else { let a = ssh::channel_reject(s, e.channel, ssh::OPEN_UNKNOWN_CHANNEL_TYPE, "no", out); }
         }
         if e.kind == ssh::EV_REQUEST {
             var r = e.data;
             let kind = ssh::get_string(r, events);
-            let k = ssh::bytes(events, kind);
+            let k = ssh::bytes(kind, events);
             if k == "exec" {
                 let cmd = ssh::get_string(r, events);
                 let a = ssh::channel_reply(s, e.channel, true, out);
-                if ssh::bytes(events, cmd) == "flood" {
+                if ssh::bytes(cmd, events) == "flood" {
                     var big: u8[>..] = [];
                     for i in 3000000 { big.push((i % 251) as! u8); }
                     var sent = 0;
@@ -80,7 +80,7 @@ fn server_app(s: ssh::Conn&, events: const u8[:], out: u8[>..]&, w: Seen&) {
                     sent = ssh::channel_send(s, e.channel, big, out);
                     w.got_by_server = sent;
                 } else {
-                    let n = ssh::channel_send(s, e.channel, str("ran: ", ssh::bytes(events, cmd)), out);
+                    let n = ssh::channel_send(s, e.channel, str("ran: ", ssh::bytes(cmd, events)), out);
                     let n2 = ssh::channel_send_stderr(s, e.channel, "a line on stderr\n", out);
                     let x = ssh::exit_status(s, e.channel, 3, out);
                     ssh::channel_eof(s, e.channel, out);
@@ -103,10 +103,10 @@ fn client_events(events: const u8[:], w: Seen&) {
         if !ok { break; }
         if e.kind == ssh::EV_AUTHENTICATED { w.client_auth = true; }
         if e.kind == ssh::EV_HOST_KEY { w.host_key = true; }
-        if e.kind == ssh::EV_BANNER { w.banner.append(ssh::bytes(events, e.data)); }
+        if e.kind == ssh::EV_BANNER { w.banner.append(ssh::bytes(e.data, events)); }
         if e.kind == ssh::EV_CHANNEL_OPENED { w.opened = true; }
-        if e.kind == ssh::EV_DATA && w.out.len + e.data.end - e.data.pos <= w.out.cap { w.out.append(ssh::bytes(events, e.data)); }
-        if e.kind == ssh::EV_EXTENDED_DATA { w.err.append(ssh::bytes(events, e.data)); }
+        if e.kind == ssh::EV_DATA && w.out.len + e.data.end - e.data.pos <= w.out.cap { w.out.append(ssh::bytes(e.data, events)); }
+        if e.kind == ssh::EV_EXTENDED_DATA { w.err.append(ssh::bytes(e.data, events)); }
         if e.kind == ssh::EV_EXIT_STATUS { w.exit = e.value; }
         if e.kind == ssh::EV_CLOSE { w.closed = true; }
         if e.kind == ssh::EV_REQUEST_REPLY && e.value == 1 { w.replies++; }
@@ -226,7 +226,7 @@ fn algorithms() {
         let a3 = ssh::add_host_key(sc, k3);
         let a4 = ssh::add_host_key(sc, k4);
         var cc = ssh::client_config("alice", "example.com");
-        cc.host_key_check = ssh::HOST_KEY_INSECURE;
+        cc.host_key_check = ssh::HOST_KEY_CHECK_INSECURE;
         cc.host_key_algs.clear();
         cc.host_key_algs.append(h);
         cc.password.append("pw");
@@ -478,7 +478,7 @@ fn host_keys() {
     {
         var ask = ssh::client_config("alice", "example.com");
         ssh::set_password(ask, "pw");
-        ask.host_key_check = ssh::HOST_KEY_ASK;
+        ask.host_key_check = ssh::HOST_KEY_CHECK_ASK;
         var c = ssh::client(ask);
         var s = ssh::server(sc);
         var ts: u8[>..] = [];
@@ -516,7 +516,7 @@ fn host_keys() {
         // A changed key is not asked about.
         var ask2 = ssh::client_config("alice", "example.com");
         ssh::set_password(ask2, "pw");
-        ask2.host_key_check = ssh::HOST_KEY_ASK;
+        ask2.host_key_check = ssh::HOST_KEY_CHECK_ASK;
         ask2.known_hosts.append(str("example.com ", ssh::marshal_authorized_key(other.public)));
         ask2.host_key_algs.clear();
         ask2.host_key_algs.append("ssh-ed25519");
@@ -525,7 +525,7 @@ fn host_keys() {
     }
     var fixed = ssh::client_config("alice", "example.com");
     ssh::set_password(fixed, "pw");
-    fixed.host_key_check = ssh::HOST_KEY_FIXED;
+    fixed.host_key_check = ssh::HOST_KEY_CHECK_FIXED;
     fixed.fixed_host_key.append(hk.public.blob);
     let rf = connect(fixed, sc, false);
     check("fixed", rf.ok && rf.w.host_key);

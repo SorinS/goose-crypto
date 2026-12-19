@@ -325,26 +325,37 @@ fn sftp_name_end(out: u8[>..]&, mark: i64, count: u32) {
 
 // --- Reading replies -------------------------------------------------------------
 
-// A STATUS's code and message; FX_BAD_MESSAGE if it does not parse. The
-// language tag is optional (OpenSSH's older servers leave it out).
-fn sftp_get_status(m: const u8[:], msg: const SftpMsg&) -> u32, Rd {
+// A STATUS's code and message (bytes(text, m)), and false when msg is not
+// a STATUS or does not parse (FX_BAD_MESSAGE is a status a server sends
+// too). The language tag is optional (OpenSSH's older servers leave it out).
+fn sftp_get_status(msg: const SftpMsg&, m: const u8[:]) -> u32, Rd, bool {
     var r = msg.body;
     let code = get_u32(r, m);
     let text = get_string(r, m);
-    if r.bad || msg.kind != FXP_STATUS { return FX_BAD_MESSAGE, ssh_detail::empty_rd(); }
+    if r.bad || msg.kind != FXP_STATUS { return FX_BAD_MESSAGE, ssh_detail::empty_rd(), false; }
+    return code, text, true;
+}
+
+deprecated "sftp_get_status(msg, m): the message first, and a bool" fn sftp_get_status(m: const u8[:], msg: const SftpMsg&) -> u32, Rd {
+    let code, text, ok = sftp_get_status(msg, m);
     return code, text;
 }
 
 // The value of an extension a VERSION names; false if it names none.
-fn sftp_extension(m: const u8[:], msg: const SftpMsg&, name: const u8[:]) -> const u8[:], bool {
+fn sftp_extension(msg: const SftpMsg&, m: const u8[:], name: const u8[:]) -> const u8[:], bool {
     var r = msg.body;
     while r.pos < r.end {
         let n = get_string(r, m);
         let v = get_string(r, m);
         if r.bad { break; }
-        if bytes(m, n) == name { return bytes(m, v), true; }
+        if bytes(n, m) == name { return bytes(v, m), true; }
     }
     return "", false;
+}
+
+deprecated "sftp_extension(msg, m, name): the message first" fn sftp_extension(m: const u8[:], msg: const SftpMsg&, name: const u8[:]) -> const u8[:], bool {
+    let v, ok = sftp_extension(msg, m, name);
+    return v, ok;
 }
 
 // --- ls -l ---------------------------------------------------------------------

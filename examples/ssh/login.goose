@@ -48,7 +48,7 @@ fn login(cc: const ssh::ClientConfig&, sc: const ssh::ServerConfig&, password: c
                 let r = ssh::host_key_accept(c, cc, to_server, more);
                 accepted = ssh::known_hosts_line(cc, c.host_key, true);   // hashed, as HashKnownHosts
             }
-            if e.kind == ssh::EV_BANNER { banner.append(ssh::bytes(cev, e.data)); }
+            if e.kind == ssh::EV_BANNER { banner.append(ssh::bytes(e.data, cev)); }
             if e.kind == ssh::EV_PASSWORD_NEEDED {
                 print("alice@example.com's password: (typed)");
                 let sent = ssh::client_password(c, cc, password, to_server);
@@ -70,7 +70,7 @@ fn run() {
 
     // First contact: the host key is asked about, the password too.
     var cc = ssh::client_config("alice", "example.com");
-    cc.host_key_check = ssh::HOST_KEY_ASK;
+    cc.host_key_check = ssh::HOST_KEY_CHECK_ASK;
     let ok1, line, banner = login(cc, sc, "s3cret");
     guard ok1 && line.len > 0 && banner == "Authorized users only.\n" else { print("login: the first login failed"); exit(1); }
     print("logged in; saved to known_hosts: ", line[..line.len - 1]);
