@@ -178,8 +178,11 @@ fn main() {
           !bignum::slhdsa_hash_verify(set, pk, "m", h, bignum::HASH_SHA3_256, "x"));
     check("no such pre-hash", !bignum::slhdsa_hash_verify(set, pk, "m", h, bignum::HASH_SHA1));
     var long_ctx: u8[256] = [7; 256];
+    let none, oks = bignum::slhdsa_sign(set, sk, "", long_ctx);
+    let noneh, okh = bignum::slhdsa_hash_sign(set, sk, "m", bignum::HASH_SHA3_256, long_ctx);
     check("context too long", !bignum::slhdsa_verify(set, pk, "", a, long_ctx) &&
-          !bignum::slhdsa_hash_verify(set, pk, "m", h, bignum::HASH_SHA3_256, long_ctx));
+          !bignum::slhdsa_hash_verify(set, pk, "m", h, bignum::HASH_SHA3_256, long_ctx) &&
+          !oks && none.len == 0 && !okh && noneh.len == 0);
     check("short signature", !bignum::slhdsa_verify(set, pk, "", a[..a.len - 1], "ctx"));
     check("short key", !bignum::slhdsa_verify(set, pk[..pk.len - 1], "", a, "ctx"));
     check("other set", !bignum::slhdsa_verify(bignum::SLHDSA_SHA2_128F, pk, "", a, "ctx"));

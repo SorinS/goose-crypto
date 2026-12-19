@@ -59,7 +59,7 @@ fn transcript_hash(t: const Transcript&) -> u8[>..] {
         out.append(bignum::sha256_final(c));
     } else {
         var c = t.s512;
-        out = bignum::sha512_final(c);
+        if t.hash == 384 { out.append(bignum::sha384_final(c)); } else { out.append(bignum::sha512_final(c)); }
     }
     return out;
 }
@@ -85,8 +85,13 @@ fn log12_digest(l: const Log12&, hash: i64) -> u8[>..] {
         out.append(bignum::sha256_final(c));
     } else {
         assert(hash == 384 || hash == 512);
-        var c = if hash == 384 { l.s384 } else { l.s512 };
-        out = bignum::sha512_final(c);
+        if hash == 384 {
+            var c = l.s384;
+            out.append(bignum::sha384_final(c));
+        } else {
+            var c = l.s512;
+            out.append(bignum::sha512_final(c));
+        }
     }
     return out;
 }

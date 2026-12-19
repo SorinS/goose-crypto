@@ -83,7 +83,7 @@ fn vectors() {
             let m = unhex(w[1]);
             let want = unhex(w[2]);
             let is384 = w[0] == "sha384";
-            check(line, (if is384 { bignum::sha384(m) } else { bignum::sha512(m) }) == want);
+            check(line, if is384 { bignum::sha384(m)[..] == want[..] } else { bignum::sha512(m)[..] == want[..] });
             var s = if is384 { bignum::sha384_init() } else { bignum::sha512_init() };
             var off = 0;
             var step = 1;
@@ -93,7 +93,7 @@ fn vectors() {
                 off = end;
                 step += 3;
             }
-            check(line, bignum::sha512_final(s) == want);
+            check(line, if is384 { bignum::sha384_final(s)[..] == want[..] } else { bignum::sha512_final(s)[..] == want[..] });
         } else if w[0] == "hmac" {
             check(line, bignum::hmac(num(w[1]), unhex(w[2]), unhex(w[3])) == unhex(w[4]));
         } else if w[0] == "hkdf" {
@@ -129,7 +129,7 @@ fn vectors() {
                 var s = if id == 5224 { bignum::sha512_224_init() } else { bignum::sha512_256_init() };
                 var off = 0;
                 while off < m.len { let e = ::min(m.len, off + 29); bignum::sha512_update(s, m[off..e]); off = e; }
-                got = bignum::sha512_final(s);
+                if id == 5224 { got.append(bignum::sha512_224_final(s)); } else { got.append(bignum::sha512_256_final(s)); }
             }
             check(line, got == want);
         } else if w[0] == "shake" {

@@ -180,7 +180,7 @@ fn digest(which: i64, data: const u8[:], pieces: bool) -> u8[>..] {
         var s = if which == 384 { bignum::sha384_init() } else { bignum::sha512_init() };
         var off = 0;
         for e in ends { bignum::sha512_update(s, data[off..e]); off = e; }
-        out.append(bignum::sha512_final(s));
+        if which == 384 { out.append(bignum::sha384_final(s)); } else { out.append(bignum::sha512_final(s)); }
     }
     return out;
 }

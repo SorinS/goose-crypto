@@ -35,14 +35,26 @@ let HASH_BLAKE2S_256: i64 = 1256;
 
 fn bignum_detail::is_blake2b(bits: i64) -> bool { bits == bignum::HASH_BLAKE2B_256 || bits == bignum::HASH_BLAKE2B_384 || bits == bignum::HASH_BLAKE2B_512 }
 
+// The digest length of a hash id (a HASH_* constant); an id that names no
+// hash aborts, so check one that comes from outside with hash_ok.
 fn hash_len(bits: i64) -> i64 {
+    if bits == HASH_SHA256 || bits == HASH_SHA384 || bits == HASH_SHA512 || bits == HASH_SHA1
+        || bits == HASH_SHA224 || bits == HASH_MD5 { return bits / 8; }
     if bits == HASH_SHA512_224 || bits == HASH_SHA3_224 { return 28; }
     if bits == HASH_SHA512_256 || bits == HASH_SHA3_256 { return 32; }
     if bits == HASH_SHA3_384 { return 48; }
     if bits == HASH_SHA3_512 { return 64; }
     if bignum_detail::is_blake2b(bits) { return (bits - 2000) / 8; }
-    if bits == HASH_BLAKE2S_256 { return 32; }
-    return bits / 8;
+    assert(bits == HASH_BLAKE2S_256);
+    return 32;
+}
+
+// Whether id names a hash of this library: one of the HASH_* constants.
+fn hash_ok(id: i64) -> bool {
+    id == HASH_MD5 || id == HASH_SHA1 || id == HASH_SHA224 || id == HASH_SHA256 || id == HASH_SHA384
+        || id == HASH_SHA512 || id == HASH_SHA512_224 || id == HASH_SHA512_256 || id == HASH_SHA3_224
+        || id == HASH_SHA3_256 || id == HASH_SHA3_384 || id == HASH_SHA3_512 || bignum_detail::is_blake2b(id)
+        || id == HASH_BLAKE2S_256
 }
 
 // The block size HMAC pads its key to.
@@ -91,7 +103,7 @@ fn hash2(bits: i64, a: const u8[:], b: const u8[:]) -> u8[>..] {
         assert(bits == 384 || bits == 512 || bits == HASH_SHA512_224 || bits == HASH_SHA512_256);
         sha512_update(s, a);
         sha512_update(s, b);
-        out = sha512_final(s);
+        out = bignum_detail::sha512_final_n(s);
     }
     return out;
 }
@@ -188,9 +200,16 @@ fn hmac_prefix_ct(bits: i64, key: const u8[:], prefix: const u8[:], data: const 
     return hash2(bits, kpad, inner);
 }
 
-fn hmac_sha256(key: const u8[:], msg: const u8[:]) -> u8[>..] { hmac(256, key, msg) }
-fn hmac_sha384(key: const u8[:], msg: const u8[:]) -> u8[>..] { hmac(384, key, msg) }
-fn hmac_sha512(key: const u8[:], msg: const u8[:]) -> u8[>..] { hmac(512, key, msg) }
+// HMAC by SHA-256, -384 and -512, fixed size and without allocation.
+fn hmac_sha256(key: const u8[:], msg: const u8[:]) -> u8[32] { bignum_detail::hmac_sha256_3(key, msg, "", "") }
+fn hmac_sha384(key: const u8[:], msg: const u8[:]) -> u8[48] {
+    var full = bignum_detail::hmac_sha512_3(384, key, msg, "", "");
+    var out: u8[48] = [0; 48];
+    for i in 48 { out[i] = full[i]; }
+    ct_zeroize(full[..]);
+    return out;
+}
+fn hmac_sha512(key: const u8[:], msg: const u8[:]) -> u8[64] { bignum_detail::hmac_sha512_3(512, key, msg, "", "") }
 
 // Fixed-size, zero-allocation HMAC helpers for TLS 1.3, QUIC and JWT hot paths.
 fn bignum_detail::hmac_sha256_3(key: const u8[:], a: const u8[:], b: const u8[:], c: const u8[:]) -> u8[32] {
@@ -229,10 +248,10 @@ fn bignum_detail::hmac_sha512_3(bits: i64, key: const u8[:], a: const u8[:], b: 
     var kpad: u8[128] = [0; 128];
     if key.len > 128 {
         if bits == 384 {
-            let kh = sha384_48(key);
+            let kh = bignum::sha384(key);
             for i in 48 { kpad[i] = kh[i]; }
         } else {
-            let kh = sha512_64(key);
+            let kh = bignum::sha512(key);
             for i in 64 { kpad[i] = kh[i]; }
         }
     } else {
@@ -261,22 +280,6 @@ fn bignum_detail::hmac_sha512_3(bits: i64, key: const u8[:], a: const u8[:], b: 
     return out;
 }
 
-fn bignum_detail::hmac_sha256_32(key: const u8[:], msg: const u8[:]) -> u8[32] {
-    return hmac_sha256_3(key, msg, "", "");
-}
-
-fn bignum_detail::hmac_sha384_48(key: const u8[:], msg: const u8[:]) -> u8[48] {
-    var full = hmac_sha512_3(384, key, msg, "", "");
-    var out: u8[48] = [0; 48];
-    for i in 48 { out[i] = full[i]; }
-    bignum::ct_zeroize(full[..]);
-    return out;
-}
-
-fn bignum_detail::hmac_sha512_64(key: const u8[:], msg: const u8[:]) -> u8[64] {
-    return hmac_sha512_3(512, key, msg, "", "");
-}
-
 // HKDF-Extract into caller-provided `out` (must have exact length `hash_len(bits)`).
 // Zero dynamic allocation for SHA-256, SHA-384 and SHA-512.
 fn hkdf_extract_into(bits: i64, salt: const u8[:], ikm: const u8[:], out: u8[:]) -> bool {
@@ -285,17 +288,17 @@ fn hkdf_extract_into(bits: i64, salt: const u8[:], ikm: const u8[:], out: u8[:])
     var z: u8[64] = [0; 64];
     let s = if salt.len == 0 { z[..hl] } else { salt };
     if bits == 256 {
-        let r = bignum_detail::hmac_sha256_32(s, ikm);
+        let r = bignum::hmac_sha256(s, ikm);
         for i in 32 { out[i] = r[i]; }
         return true;
     }
     if bits == 384 {
-        let r = bignum_detail::hmac_sha384_48(s, ikm);
+        let r = bignum::hmac_sha384(s, ikm);
         for i in 48 { out[i] = r[i]; }
         return true;
     }
     if bits == 512 {
-        let r = bignum_detail::hmac_sha512_64(s, ikm);
+        let r = bignum::hmac_sha512(s, ikm);
         for i in 64 { out[i] = r[i]; }
         return true;
     }

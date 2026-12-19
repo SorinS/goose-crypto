@@ -66,9 +66,11 @@ fn ct_eq(a: const u32[:], b: const u32[:]) -> u32 {
     return ct_is_zero_u32(acc);
 }
 
-// 1 if the byte strings are equal, else 0: for comparing MACs and tags.
+// 1 if the byte strings are equal, else 0: for comparing MACs and tags. The
+// time depends on the lengths alone, which are not secret: strings of
+// different lengths are 0 at once, as in Go's ConstantTimeCompare.
 fn ct_eq_bytes(a: const u8[:], b: const u8[:]) -> u32 {
-    assert(a.len == b.len);
+    if a.len != b.len { return 0; }
     var acc: u8 = 0;
     for i in a.len { acc = acc | (a[i] ^ b[i]); }
     return ct_is_zero_u32(acc);

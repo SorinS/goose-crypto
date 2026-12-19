@@ -1115,26 +1115,32 @@ fn bignum_detail::slh_pure_msg(msg: const u8[:], ctx: const u8[:]) -> u8[>..], b
     return mp, true;
 }
 
-// A hedged signature of msg under ctx (slh_sign, Algorithm 22).
-fn slhdsa_sign(set: i64, sk: const u8[:], msg: const u8[:], ctx: const u8[:] = "") -> u8[>..] {
+// A hedged signature of msg under ctx (slh_sign, Algorithm 22); false, and
+// no signature, for a context longer than FIPS 205's 255 bytes.
+fn slhdsa_sign(set: i64, sk: const u8[:], msg: const u8[:], ctx: const u8[:] = "") -> u8[>..], bool {
     var rnd: u8[>..] = [];
     rnd.resize(slhdsa_n(set), 0);
     assert(::random_bytes(rnd));
-    return slhdsa_sign_with(set, sk, msg, ctx, rnd);
+    let sig, ok = slhdsa_sign_with(set, sk, msg, ctx, rnd);
+    return sig, ok;
 }
 
 // The deterministic variant (opt_rand = PK.seed).
-fn slhdsa_sign_deterministic(set: i64, sk: const u8[:], msg: const u8[:], ctx: const u8[:] = "") -> u8[>..] {
+fn slhdsa_sign_deterministic(set: i64, sk: const u8[:], msg: const u8[:], ctx: const u8[:] = "") -> u8[>..], bool {
     let n = slhdsa_n(set);
     assert(sk.len == 4 * n);
-    return slhdsa_sign_with(set, sk, msg, ctx, sk[2 * n..3 * n]);
+    let sig, ok = slhdsa_sign_with(set, sk, msg, ctx, sk[2 * n..3 * n]);
+    return sig, ok;
 }
 
 // Signing with the given n bytes of randomness, for tests.
-fn slhdsa_sign_with(set: i64, sk: const u8[:], msg: const u8[:], ctx: const u8[:], addrnd: const u8[:]) -> u8[>..] {
+fn slhdsa_sign_with(set: i64, sk: const u8[:], msg: const u8[:], ctx: const u8[:], addrnd: const u8[:]) -> u8[>..], bool {
     let mp, ok = bignum_detail::slh_pure_msg(msg, ctx);
-    assert(ok);
-    return slhdsa_sign_internal(set, sk, mp, addrnd);
+    if !ok {
+        var none: u8[>..] = [];
+        return none, false;
+    }
+    return slhdsa_sign_internal(set, sk, mp, addrnd), true;
 }
 
 // slh_verify (Algorithm 24): whether sig signs msg under ctx for pk.
@@ -1179,25 +1185,31 @@ fn bignum_detail::slh_hash_msg(msg: const u8[:], ph: i64, ctx: const u8[:]) -> u
     return mp, true;
 }
 
-// hash_slh_sign with the given n bytes of randomness.
-fn slhdsa_hash_sign_with(set: i64, sk: const u8[:], msg: const u8[:], ph: i64, ctx: const u8[:], addrnd: const u8[:]) -> u8[>..] {
+// hash_slh_sign with the given n bytes of randomness; false for a context
+// past 255 bytes or a pre-hash it does not know.
+fn slhdsa_hash_sign_with(set: i64, sk: const u8[:], msg: const u8[:], ph: i64, ctx: const u8[:], addrnd: const u8[:]) -> u8[>..], bool {
     let mp, ok = bignum_detail::slh_hash_msg(msg, ph, ctx);
-    assert(ok);
-    return slhdsa_sign_internal(set, sk, mp, addrnd);
+    if !ok {
+        var none: u8[>..] = [];
+        return none, false;
+    }
+    return slhdsa_sign_internal(set, sk, mp, addrnd), true;
 }
 
 // A hedged HashSLH-DSA signature of msg, pre-hashed with ph.
-fn slhdsa_hash_sign(set: i64, sk: const u8[:], msg: const u8[:], ph: i64, ctx: const u8[:] = "") -> u8[>..] {
+fn slhdsa_hash_sign(set: i64, sk: const u8[:], msg: const u8[:], ph: i64, ctx: const u8[:] = "") -> u8[>..], bool {
     var rnd: u8[>..] = [];
     rnd.resize(slhdsa_n(set), 0);
     assert(::random_bytes(rnd));
-    return slhdsa_hash_sign_with(set, sk, msg, ph, ctx, rnd);
+    let sig, ok = slhdsa_hash_sign_with(set, sk, msg, ph, ctx, rnd);
+    return sig, ok;
 }
 
-fn slhdsa_hash_sign_deterministic(set: i64, sk: const u8[:], msg: const u8[:], ph: i64, ctx: const u8[:] = "") -> u8[>..] {
+fn slhdsa_hash_sign_deterministic(set: i64, sk: const u8[:], msg: const u8[:], ph: i64, ctx: const u8[:] = "") -> u8[>..], bool {
     let n = slhdsa_n(set);
     assert(sk.len == 4 * n);
-    return slhdsa_hash_sign_with(set, sk, msg, ph, ctx, sk[2 * n..3 * n]);
+    let sig, ok = slhdsa_hash_sign_with(set, sk, msg, ph, ctx, sk[2 * n..3 * n]);
+    return sig, ok;
 }
 
 // hash_slh_verify (Algorithm 25).

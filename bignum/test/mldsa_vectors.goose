@@ -100,7 +100,8 @@ fn main() {
         check("empty message", sig.len == sigs[i] && bignum::mldsa_verify(s, p, "", sig));
         var long_ctx: u8[256] = [7; 256];
         let mu, ok = bignum::mldsa_mu(p, "m", long_ctx);
-        check("context too long", !ok && !bignum::mldsa_verify(s, p, "", sig, long_ctx));
+        let none, oks = bignum::mldsa_sign(s, sd, "m", long_ctx);
+        check("context too long", !ok && !oks && none.len == 0 && !bignum::mldsa_verify(s, p, "", sig, long_ctx));
         check("short signature", !bignum::mldsa_verify(s, p, "", sig[..sig.len - 1]));
         check("short key", !bignum::mldsa_verify(s, p[..p.len - 1], "", sig));
         let other = sets[(i + 1) % 3];

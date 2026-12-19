@@ -75,16 +75,17 @@ fn bignum_detail::ccm_ctr0(nonce: const u8[:]) -> u8[16] {
 // Encrypts data in place and returns the tag in the first tag_len bytes
 // of the block. A nonce must never repeat under one key. Lengths that
 // ccm_fits refuses abort.
-fn ccm_encrypt(k: const Aes&, nonce: const u8[:], aad: const u8[:], data: u8[:], tag_len: i64) -> u8[16] {
+fn ccm_encrypt(k: const Aes&, nonce: const u8[:], aad: const u8[:], data: u8[:], tag_len: i64) -> u8[..16] {
     assert(ccm_fits(nonce.len, tag_len, data.len, aad.len));
     var t = bignum_detail::ccm_mac(k, nonce, aad, data, tag_len);
     var cb = bignum_detail::ccm_ctr0(nonce);
     let s0 = aes_encrypt_block(k, cb);
     for i in 16 { t[i] ^= s0[i]; }
-    for i in tag_len..16 { t[i] = 0; }
     bignum_detail::ctr_increment(cb, false);
     aes_ctr_xor(k, cb, data, false);
-    return t;
+    var tag: u8[..16] = [];
+    tag.append(t[..tag_len]);
+    return tag;
 }
 
 // Decrypts data in place and checks the tag (its length is the tag

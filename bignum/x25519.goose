@@ -303,7 +303,8 @@ fn x25519_keypair() -> u8[32], u8[32] {
 // all-zero result means the peer sent a low-order point (RFC 7748 §6.1),
 // and a protocol must then abort.
 fn x25519_shared(sk: const u8[:], peer: const u8[:]) -> u8[32], bool {
-    let s = x25519(sk, peer);
     let zero: u8[32] = [0; 32];
+    if peer.len != 32 { return zero, false; }
+    let s = x25519(sk, peer);
     return s, ct_eq_bytes(s, zero) == 0;
 }

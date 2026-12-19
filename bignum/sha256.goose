@@ -9,7 +9,7 @@ import std;
 import math;
 import bignum.cpu;
 
-struct Sha256 { h: u32[8], buf: u8[64], used: i64, total: u64 }
+struct Sha256 { h: u32[8], buf: u8[64], used: i64, total: u64, outlen: i64 = 32 }
 
 let bignum_detail::SHA256_K: u32[64] = [
     0x428a2f98, 0x71374491, 0xb5c0fbcf, 0xe9b5dba5, 0x3956c25b, 0x59f111f1, 0x923f82a4, 0xab1c5ed5,
@@ -269,7 +269,10 @@ fn bignum_detail::sha256_pad(s: bignum::Sha256&) {
     s.used = 0;
 }
 
+// The digest of a context from sha256_init (sha224_final finishes
+// sha224_init's; the other one aborts).
 fn sha256_final(s: Sha256&) -> u8[32] {
+    assert(s.outlen == 32);
     bignum_detail::sha256_pad(s);
     var out: u8[32] = [0; 32];
     for i in 8 { bignum_detail::sha_st32be(out, 4 * i, s.h[i]); }
@@ -280,11 +283,12 @@ fn sha256_final(s: Sha256&) -> u8[32] {
 fn sha224_init() -> Sha256 {
     Sha256 {
         h: [0xc1059ed8, 0x367cd507, 0x3070dd17, 0xf70e5939, 0xffc00b31, 0x68581511, 0x64f98fa7, 0xbefa4fa4],
-        buf: [0; 64], used: 0, total: 0,
+        buf: [0; 64], used: 0, total: 0, outlen: 28,
     }
 }
 
 fn sha224_final(s: Sha256&) -> u8[28] {
+    assert(s.outlen == 28);
     bignum_detail::sha256_pad(s);
     var out: u8[28] = [0; 28];
     for i in 7 { bignum_detail::sha_st32be(out, 4 * i, s.h[i]); }

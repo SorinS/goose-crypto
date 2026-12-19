@@ -597,8 +597,16 @@ fn sign(k: const PrivateKey&, alg: i64, h: i64, msg: const u8[:]) -> u8[>..], bo
     if is_external(k) { return out, false; }
     if alg == SIG_ED25519 { out.append(bignum::ed25519_sign(k.seed, msg)); return out, true; }
     if alg == SIG_ED448 { out.append(bignum::ed448_sign(k.key448, msg)); return out, true; }
-    if alg == SIG_MLDSA { out.append(bignum::mldsa_sign(h, k.seed, msg)); return out, true; }
-    if alg == SIG_SLHDSA { out.append(bignum::slhdsa_sign(h, k.slh, msg)); return out, true; }
+    if alg == SIG_MLDSA {
+        let s, ok = bignum::mldsa_sign(h, k.seed, msg);
+        out.append(s);
+        return out, ok;
+    }
+    if alg == SIG_SLHDSA {
+        let s, ok = bignum::slhdsa_sign(h, k.slh, msg);
+        out.append(s);
+        return out, ok;
+    }
     let s, ok = sign_digest(k, alg, h, bignum::hash_bits(h, msg));
     return s, ok;
 }

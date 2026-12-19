@@ -35,19 +35,19 @@ fn main() {
     // message differ; both verify.
     let msg = "release v1.4.2, sha256 3f5a...";
     t0 = clock();
-    let s1 = bignum::slhdsa_sign(set, sk, msg);
+    let s1, ok1 = bignum::slhdsa_sign(set, sk, msg);
     let sign_ms = ms(clock() - t0);
-    let s2 = bignum::slhdsa_sign(set, sk, msg);
+    let s2, ok2 = bignum::slhdsa_sign(set, sk, msg);
     t0 = clock();
     let ok = bignum::slhdsa_verify(set, pk, msg, s1);
     let verify_ms = ms(clock() - t0);
     print("signature ", s1.len, " bytes: ", hex(s1[..24]), "... (signed in ", sign_ms, " ms, verified in ",
           verify_ms, " ms)");
-    guard ok && s1 != s2 && bignum::slhdsa_verify(set, pk, msg, s2) else { fail("hedged signatures"); }
+    guard ok1 && ok2 && ok && s1 != s2 && bignum::slhdsa_verify(set, pk, msg, s2) else { fail("hedged signatures"); }
     // Deterministic signing gives the same bytes each time.
-    let d1 = bignum::slhdsa_sign_deterministic(set, sk, msg);
-    let d2 = bignum::slhdsa_sign_deterministic(set, sk, msg);
-    guard d1 == d2 && bignum::slhdsa_verify(set, pk, msg, d1) else { fail("deterministic signatures"); }
+    let d1, okd1 = bignum::slhdsa_sign_deterministic(set, sk, msg);
+    let d2, okd2 = bignum::slhdsa_sign_deterministic(set, sk, msg);
+    guard okd1 && okd2 && d1 == d2 && bignum::slhdsa_verify(set, pk, msg, d1) else { fail("deterministic signatures"); }
 
     // Refusals: a tampered message, a changed signature, another key.
     var bad = copy(s1);
@@ -60,8 +60,8 @@ fn main() {
     print("tampered message, changed signature and other key refused");
 
     // A context (up to 255 bytes) separates uses of one key.
-    let sc = bignum::slhdsa_sign(set, sk, msg, "firmware");
-    guard bignum::slhdsa_verify(set, pk, msg, sc, "firmware") && !bignum::slhdsa_verify(set, pk, msg, sc, "email") &&
+    let sc, okc = bignum::slhdsa_sign(set, sk, msg, "firmware");
+    guard okc && bignum::slhdsa_verify(set, pk, msg, sc, "firmware") && !bignum::slhdsa_verify(set, pk, msg, sc, "email") &&
           !bignum::slhdsa_verify(set, pk, msg, sc) else {
         fail("contexts");
     }
@@ -69,8 +69,8 @@ fn main() {
 
     // HashSLH-DSA signs SHA-512(msg) under SHA-512's OID; it is a separate
     // domain, so it is no pure signature, and no other hash's.
-    let sh = bignum::slhdsa_hash_sign(set, sk, msg, bignum::HASH_SHA512);
-    guard bignum::slhdsa_hash_verify(set, pk, msg, sh, bignum::HASH_SHA512) &&
+    let sh, okh = bignum::slhdsa_hash_sign(set, sk, msg, bignum::HASH_SHA512);
+    guard okh && bignum::slhdsa_hash_verify(set, pk, msg, sh, bignum::HASH_SHA512) &&
           !bignum::slhdsa_hash_verify(set, pk, msg, sh, bignum::HASH_SHA256) && !bignum::slhdsa_verify(set, pk, msg, sh) else {
         fail("HashSLH-DSA");
     }

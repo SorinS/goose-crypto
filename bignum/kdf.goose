@@ -37,7 +37,7 @@ fn kdf_final(s: Sha256&, bits: i64, out: u8[:]) {
     }
 }
 fn kdf_final(s: Sha512&, bits: i64, out: u8[:]) {
-    let h = sha512_final(s);
+    let h = bignum_detail::sha512_final_n(s);
     for i in h.len { out[i] = h[i]; }
 }
 fn kdf_final(s: Sha1&, bits: i64, out: u8[:]) {

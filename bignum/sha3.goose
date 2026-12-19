@@ -157,7 +157,9 @@ fn bignum_detail::keccak_f2(a: u64[25]&, b: u64[25]&) {
     b[20] = b20; b[21] = b21; b[22] = b22; b[23] = b23; b[24] = b24;
 }
 
-fn sha3_init(bits: i64) -> Keccak {
+// SHA3-224 to SHA3-512 by their bits, or by their HASH_SHA3_* ids.
+fn sha3_init(bits0: i64) -> Keccak {
+    let bits = if bits0 > 3000 && bits0 < 4000 { bits0 - 3000 } else { bits0 };
     assert(bits == 224 || bits == 256 || bits == 384 || bits == 512);
     Keccak { a: [0; 25], rate: 200 - 2 * (bits / 8), dsbyte: 0x06, outlen: bits / 8, pos: 0, squeezing: false }
 }

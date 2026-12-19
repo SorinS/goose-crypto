@@ -396,7 +396,8 @@ fn x448_keypair() -> u8[56], u8[56] {
 // all-zero result means the peer sent a low-order point (RFC 7748 §6.2),
 // and a protocol must then abort.
 fn x448_shared(sk: const u8[:], peer: const u8[:]) -> u8[56], bool {
-    let s = x448(sk, peer);
     let zero: u8[56] = [0; 56];
+    if peer.len != 56 { return zero, false; }
+    let s = x448(sk, peer);
     return s, ct_eq_bytes(s, zero) == 0;
 }

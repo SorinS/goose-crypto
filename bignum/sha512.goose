@@ -268,30 +268,43 @@ fn bignum_detail::sha512_pad(s: bignum::Sha512&) {
     s.used = 0;
 }
 
-// The digest: 64 bytes, or 48 for a context from sha384_init.
-fn sha512_final(s: Sha512&) -> u8[>..] {
+// The digest of a context from sha512_init. The other inits have finals
+// of their own (sha384_final, sha512_256_final, sha512_224_final); a
+// context from one of them aborts here.
+fn sha512_final(s: Sha512&) -> u8[64] {
+    assert(s.outlen == 64);
     bignum_detail::sha512_pad(s);
+    var out: u8[64] = [0; 64];
+    for i in 8 { bignum_detail::sha_st64be(out, 8 * i, s.h[i]); }
+    return out;
+}
+
+// The digest of a context from any of the inits, as long as that init makes
+// it: for code generic over them (kdf_final, hash2).
+fn bignum_detail::sha512_final_n(s: bignum::Sha512&) -> u8[>..] {
+    sha512_pad(s);
     var full: u8[64] = [0; 64];
-    for i in 8 { bignum_detail::sha_st64be(full, 8 * i, s.h[i]); }
+    for i in 8 { sha_st64be(full, 8 * i, s.h[i]); }
     var out: u8[>..] = [];
     out.append(full[..s.outlen]);
     return out;
 }
 
-fn sha512(data: const u8[:]) -> u8[>..] {
+fn sha512(data: const u8[:]) -> u8[64] {
     var s = sha512_init();
     sha512_update(s, data);
     return sha512_final(s);
 }
 
-fn sha384(data: const u8[:]) -> u8[>..] {
+fn sha384(data: const u8[:]) -> u8[48] {
     var s = sha384_init();
     sha512_update(s, data);
-    return sha512_final(s);
+    return sha384_final(s);
 }
 
 // Fixed-size finalizers and one-shot hashes (zero dynamic allocation).
 fn sha384_final(s: Sha512&) -> u8[48] {
+    assert(s.outlen == 48);
     bignum_detail::sha512_pad(s);
     var out: u8[48] = [0; 48];
     for i in 6 { bignum_detail::sha_st64be(out, 8 * i, s.h[i]); }
@@ -306,22 +319,27 @@ fn bignum_detail::sha512_final_64(s: bignum::Sha512&) -> u8[64] {
 }
 
 fn sha512_256_final(s: Sha512&) -> u8[32] {
+    assert(s.outlen == 32);
     bignum_detail::sha512_pad(s);
     var out: u8[32] = [0; 32];
     for i in 4 { bignum_detail::sha_st64be(out, 8 * i, s.h[i]); }
     return out;
 }
 
-fn bignum_detail::sha384_48(data: const u8[:]) -> u8[48] {
-    var s = bignum::sha384_init();
-    bignum::sha512_update(s, data);
-    return bignum::sha384_final(s);
+fn sha512_224_final(s: Sha512&) -> u8[28] {
+    assert(s.outlen == 28);
+    bignum_detail::sha512_pad(s);
+    var full: u8[32] = [0; 32];
+    for i in 4 { bignum_detail::sha_st64be(full, 8 * i, s.h[i]); }
+    var out: u8[28] = [0; 28];
+    for i in 28 { out[i] = full[i]; }
+    return out;
 }
 
-fn bignum_detail::sha512_64(data: const u8[:]) -> u8[64] {
-    var s = bignum::sha512_init();
-    bignum::sha512_update(s, data);
-    return sha512_final_64(s);
+fn sha512_224(data: const u8[:]) -> u8[28] {
+    var s = sha512_224_init();
+    sha512_update(s, data);
+    return sha512_224_final(s);
 }
 
 fn sha512_256(data: const u8[:]) -> u8[32] {

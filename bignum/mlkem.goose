@@ -698,6 +698,10 @@ fn mlkem_decaps_dk(k: i64, dk: const u8[:], c: const u8[:]) -> u8[>..], bool {
 
 // Decapsulation from the 64-byte seed, as the private key.
 fn mlkem_decaps(k: i64, seed: const u8[:], c: const u8[:]) -> u8[>..], bool {
+    if (k != 2 && k != 3 && k != 4) || seed.len != 64 {
+        var none: u8[>..] = [];
+        return none, false;
+    }
     let ek, dk = mlkem_keys_from_seed(k, seed);
     return mlkem_decaps_dk(k, dk, c);
 }

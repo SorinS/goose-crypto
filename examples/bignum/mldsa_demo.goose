@@ -28,16 +28,16 @@ fn main() {
     // Hedged signing mixes in fresh randomness, so two signatures of one
     // message differ; both verify.
     let msg = "release v1.4.2, sha256 3f5a...";
-    let s1 = bignum::mldsa_sign(set, seed, msg);
-    let s2 = bignum::mldsa_sign(set, seed, msg);
+    let s1, ok1 = bignum::mldsa_sign(set, seed, msg);
+    let s2, ok2 = bignum::mldsa_sign(set, seed, msg);
     print("signature ", s1.len, " bytes: ", hex(s1[..24]), "...");
-    guard s1 != s2 && bignum::mldsa_verify(set, pk, msg, s1) && bignum::mldsa_verify(set, pk, msg, s2) else {
+    guard ok1 && ok2 && s1 != s2 && bignum::mldsa_verify(set, pk, msg, s1) && bignum::mldsa_verify(set, pk, msg, s2) else {
         fail("hedged signatures");
     }
     // Deterministic signing gives the same bytes each time.
-    let d1 = bignum::mldsa_sign_deterministic(set, seed, msg);
-    let d2 = bignum::mldsa_sign_deterministic(set, seed, msg);
-    guard d1 == d2 && bignum::mldsa_verify(set, pk, msg, d1) else { fail("deterministic signatures"); }
+    let d1, okd1 = bignum::mldsa_sign_deterministic(set, seed, msg);
+    let d2, okd2 = bignum::mldsa_sign_deterministic(set, seed, msg);
+    guard okd1 && okd2 && d1 == d2 && bignum::mldsa_verify(set, pk, msg, d1) else { fail("deterministic signatures"); }
 
     // Refusals: another message, a changed signature, another key.
     var bad = copy(s1);
@@ -51,8 +51,12 @@ fn main() {
 
     // A context (up to 255 bytes) separates uses of one key: a signature
     // made for "firmware" does not verify as one for "email".
-    let sc = bignum::mldsa_sign(set, seed, msg, "firmware");
-    guard bignum::mldsa_verify(set, pk, msg, sc, "firmware") && !bignum::mldsa_verify(set, pk, msg, sc, "email") &&
+    let sc, okc = bignum::mldsa_sign(set, seed, msg, "firmware");
+    // A context holds at most 255 bytes (FIPS 204): a longer one is refused.
+    var long_ctx: u8[>..] = [];
+    long_ctx.resize(256, 'c');
+    let none, okl = bignum::mldsa_sign(set, seed, msg, long_ctx);
+    guard okc && !okl && none.len == 0 && bignum::mldsa_verify(set, pk, msg, sc, "firmware") && !bignum::mldsa_verify(set, pk, msg, sc, "email") &&
           !bignum::mldsa_verify(set, pk, msg, sc) else {
         fail("contexts");
     }

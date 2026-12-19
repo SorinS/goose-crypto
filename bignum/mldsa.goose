@@ -599,25 +599,31 @@ fn bignum_detail::mldsa_sign_internal(set: i64, seed: const u8[:], mu: const u8[
     }
 }
 
-// A hedged signature of msg under ctx.
-fn mldsa_sign(set: i64, seed: const u8[:], msg: const u8[:], ctx: const u8[:] = "") -> u8[>..] {
+// A hedged signature of msg under ctx; false, and no signature, for a
+// context longer than FIPS 204's 255 bytes.
+fn mldsa_sign(set: i64, seed: const u8[:], msg: const u8[:], ctx: const u8[:] = "") -> u8[>..], bool {
     var rnd: u8[32] = [0; 32];
     assert(::random_bytes(rnd));
-    return mldsa_sign_with(set, seed, msg, ctx, rnd);
+    let sig, ok = mldsa_sign_with(set, seed, msg, ctx, rnd);
+    return sig, ok;
 }
 
 // The deterministic variant (rnd = 0).
-fn mldsa_sign_deterministic(set: i64, seed: const u8[:], msg: const u8[:], ctx: const u8[:] = "") -> u8[>..] {
+fn mldsa_sign_deterministic(set: i64, seed: const u8[:], msg: const u8[:], ctx: const u8[:] = "") -> u8[>..], bool {
     let rnd: u8[32] = [0; 32];
-    return mldsa_sign_with(set, seed, msg, ctx, rnd);
+    let sig, ok = mldsa_sign_with(set, seed, msg, ctx, rnd);
+    return sig, ok;
 }
 
 // Signing with the given 32 bytes of randomness, for tests.
-fn mldsa_sign_with(set: i64, seed: const u8[:], msg: const u8[:], ctx: const u8[:], rnd: const u8[:]) -> u8[>..] {
+fn mldsa_sign_with(set: i64, seed: const u8[:], msg: const u8[:], ctx: const u8[:], rnd: const u8[:]) -> u8[>..], bool {
     let pk = mldsa_public_key(set, seed);
     let mu, ok = mldsa_mu(pk, msg, ctx);
-    assert(ok);
-    return bignum_detail::mldsa_sign_internal(set, seed, mu, rnd);
+    if !ok {
+        var none: u8[>..] = [];
+        return none, false;
+    }
+    return bignum_detail::mldsa_sign_internal(set, seed, mu, rnd), true;
 }
 
 // External mu: signs a 64-byte message representative from mldsa_mu.
