@@ -55,6 +55,17 @@ fn field8192(name: const u8[:]) -> u8[>..] {
 fn rsa8192() {
     let key, ok = bignum::rsa_key_from_bytes(field8192("n"), field8192("e"), field8192("d"), field8192("p"), field8192("q"));
     check("8192: key", ok && bignum::rsa_bits(key) == 8192);
+    // The accessors give every number back: a key rebuilt from them has the
+    // same CRT values, and so does its public half.
+    let again, oka = bignum::rsa_key_from_bytes(bignum::rsa_n(key), bignum::rsa_e(key), bignum::rsa_d(key),
+                                                bignum::rsa_p(key), bignum::rsa_q(key));
+    let pub, okp = bignum::rsa_public_from_bytes(bignum::rsa_n(key), bignum::rsa_e(key));
+    let empty = bignum::RsaPublicKey { .. };
+    check("8192: accessors", oka && bignum::rsa_dp(again) == bignum::rsa_dp(key) &&
+          bignum::rsa_dq(again) == bignum::rsa_dq(key) && bignum::rsa_qinv(again) == bignum::rsa_qinv(key) &&
+          bignum::rsa_n(key).len == 1024 && bignum::rsa_n(key)[0] != 0 && okp &&
+          bignum::rsa_n(pub) == bignum::rsa_n(key) && bignum::rsa_e(pub) == bignum::rsa_e(key) &&
+          bignum::rsa_n(empty).len == 0);
     let sig, oks = bignum::rsa_sign_pkcs1(key, "a message", 256);
     check("8192: PKCS #1 v1.5 as openssl", oks && sig == field8192("pkcs1"));
     check("8192: PKCS #1 v1.5 verifies", bignum::rsa_verify_pkcs1(key, "a message", field8192("pkcs1"), 256));

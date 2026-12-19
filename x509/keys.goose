@@ -56,8 +56,8 @@ struct PrivateKey { kind: i64, ec_sk: u8[..66], seed: u8[32], dsa: bignum::DsaKe
                     kem_seed: u8[..64], kem_dk: u8[..3168], slh: u8[..128], key448: u8[..57], spki: u8[..3000] = [] }
 
 fn empty_key() -> PrivateKey {
-    PrivateKey { kind: KEY_UNKNOWN, ec_sk: [], seed: [0; 32], dsa: bignum::DsaKey { p: [], q: [], g: [], y: [], x: [] },
-                 rsa: bignum::RsaPrivateKey { n: [], e: [], d: [], p: [], q: [], dp: [], dq: [], qinv: [] },
+    PrivateKey { kind: KEY_UNKNOWN, ec_sk: [], seed: [0; 32], dsa: bignum::DsaKey { .. },
+                 rsa: bignum::RsaPrivateKey { .. },
                  kem_seed: [], kem_dk: [], slh: [], key448: [] }
 }
 
@@ -340,12 +340,6 @@ fn parse_private_key_pem(text: const u8[:]) -> PrivateKey, bool {
 
 // --- Marshalling ------------------------------------------------------------
 
-fn put_limbs_uint(out: u8[>..]&, xs) {
-    let v = bignum::big_of(xs);
-    let b = bignum::to_bytes_be(v, (bignum::bit_len(v) + 7) / 8);
-    asn1::put_uint(out, b);
-}
-
 fn seq(out: u8[>..]&, content: const u8[:]) { asn1::put(out, asn1::SEQUENCE, content); }
 
 // The public key as its subjectPublicKey contents: RSAPublicKey DER, the
@@ -360,8 +354,8 @@ fn public_key_bytes(k: const PrivateKey&) -> u8[>..] {
         out.append(bits);
     } else if k.kind == KEY_RSA {
         var body: u8[>..] = [];
-        put_limbs_uint(body, k.rsa.n);
-        put_limbs_uint(body, k.rsa.e);
+        asn1::put_uint(body, bignum::rsa_n(k.rsa));
+        asn1::put_uint(body, bignum::rsa_e(k.rsa));
         seq(out, body);
     } else if k.kind == KEY_ED25519 {
         out.append(bignum::ed25519_public(k.seed));
@@ -377,7 +371,7 @@ fn public_key_bytes(k: const PrivateKey&) -> u8[>..] {
         let n = mlkem_k(k.kind);
         out.append(k.kem_dk[384 * n..768 * n + 32]);       // ek, inside dk
     } else if k.kind == KEY_DSA {
-        asn1::put_uint(out, k.dsa.y);
+        asn1::put_uint(out, bignum::dsa_y(k.dsa));
     } else {
         let c = curve_of_key(k.kind);
         out = bignum::ec_public_key(c, k.ec_sk);
@@ -418,9 +412,9 @@ fn key_alg_id(k: const PrivateKey&) -> u8[>..] {
     } else if kind == KEY_DSA {
         asn1::put_oid(body, "1.2.840.10040.4.1");
         var params: u8[>..] = [];
-        asn1::put_uint(params, k.dsa.p);
-        asn1::put_uint(params, k.dsa.q);
-        asn1::put_uint(params, k.dsa.g);
+        asn1::put_uint(params, bignum::dsa_p(k.dsa));
+        asn1::put_uint(params, bignum::dsa_q(k.dsa));
+        asn1::put_uint(params, bignum::dsa_g(k.dsa));
         seq(body, params);
     } else {
         asn1::put_oid(body, "1.2.840.10045.2.1");
@@ -447,14 +441,14 @@ fn marshal_pkcs1(k: const PrivateKey&) -> u8[>..] {
     assert(bignum::rsa_has_primes(k.rsa));        // PKCS #1 holds the primes
     var body: u8[>..] = [];
     asn1::put_i64(body, 0);
-    put_limbs_uint(body, k.rsa.n);
-    put_limbs_uint(body, k.rsa.e);
-    put_limbs_uint(body, k.rsa.d);
-    put_limbs_uint(body, k.rsa.p);
-    put_limbs_uint(body, k.rsa.q);
-    put_limbs_uint(body, k.rsa.dp);
-    put_limbs_uint(body, k.rsa.dq);
-    put_limbs_uint(body, k.rsa.qinv);
+    asn1::put_uint(body, bignum::rsa_n(k.rsa));
+    asn1::put_uint(body, bignum::rsa_e(k.rsa));
+    asn1::put_uint(body, bignum::rsa_d(k.rsa));
+    asn1::put_uint(body, bignum::rsa_p(k.rsa));
+    asn1::put_uint(body, bignum::rsa_q(k.rsa));
+    asn1::put_uint(body, bignum::rsa_dp(k.rsa));
+    asn1::put_uint(body, bignum::rsa_dq(k.rsa));
+    asn1::put_uint(body, bignum::rsa_qinv(k.rsa));
     var out: u8[>..] = [];
     seq(out, body);
     return out;
@@ -497,7 +491,7 @@ fn marshal_pkcs8(k: const PrivateKey&) -> u8[>..] {
         // The seed alone when known (as Go writes it), else the expanded key.
         if k.kem_seed.len == 64 { asn1::put(inner, asn1::ctx(0, false), k.kem_seed); } else { asn1::put_octets(inner, k.kem_dk); }
     }
-    else if k.kind == KEY_DSA { asn1::put_uint(inner, k.dsa.x); }
+    else if k.kind == KEY_DSA { asn1::put_uint(inner, bignum::dsa_x(k.dsa)); }
     else { inner = marshal_ec(k, false); }
     asn1::put_octets(body, inner);
     var out: u8[>..] = [];

@@ -39,9 +39,8 @@ fn product(xs: const u32[:]) -> bignum::BigInt {
         level = copy(next);
         starts = copy(nstarts);
     }
-    for limb in level { acc.mag.push(limb); }
-    bignum_detail::mag_trim(acc.mag);
-    if acc.mag.len == 0 { acc = bignum::one(); }
+    acc = bignum::big_of(level);
+    if bignum::is_zero(acc) { acc = bignum::one(); }
     return acc;
 }
 

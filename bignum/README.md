@@ -92,6 +92,15 @@ language, written in Goose: a foundation for cryptography.
 - Random bytes for keys come from goose's `os::random_bytes` (getentropy, or
   ProcessPrng on Windows).
 
+The API is what this README names. Everything else sits in the namespace
+`bignum_detail` (field and limb arithmetic, rounds, tables, the internals
+of each algorithm), which tests and benchmarks reach and which may change
+in any release; `bignum.cpu` is internal the same way. The fields of
+`bignum`'s structs (keys, hash and cipher states, `BigInt`, `Curve`,
+`EcPoint`) are not part of the API either: make them with the functions
+that return them and read them with the accessors (`rsa_n`, `dsa_p`,
+`limbs`, ...). A struct written `T { .. }` is its empty value.
+
 ```goose
 import std;
 import crypto from "SorinS/goose-crypto@v0.9.9";   // or a path to goose-crypto.git
@@ -154,9 +163,10 @@ let okm = bignum::hkdf(256, salt, shared, info, 32);    // or 384, 512
 
 ## Layer 1: `BigInt`
 
-`struct BigInt { neg: bool, mag: u32[>..] }` is a sign and 32-bit limbs,
-least significant first, always normalized: no leading zero limbs, and zero
-is never negative. Multiplication, division and `modpow` pair the limbs
+A `BigInt` is a sign and 32-bit limbs, least significant first, always
+normalized: no leading zero limbs, and zero is never negative. Its fields
+are not part of the API: `limbs(a)` gives the limbs, as the constant-time
+layer takes them, and `big_of(limbs)` goes back. Multiplication, division and `modpow` pair the limbs
 into 64-bit words on the way in, with 128-bit products (`cpu::mul_wide`);
 addition, subtraction and shifts read and write limb pairs as words.
 

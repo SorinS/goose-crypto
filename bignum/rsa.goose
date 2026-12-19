@@ -39,11 +39,11 @@ import os;
 // constants every operation needs, kept by the functions here that make
 // keys; a key made another way, with them empty, has them computed per
 // operation instead (r2_of).
-struct RsaPublicKey { n: u32[..256], e: u32[..256], r2: u32[..256] = [] }
+struct RsaPublicKey { n: u32[..256] = [], e: u32[..256] = [], r2: u32[..256] = [] }
 
 struct RsaPrivateKey {
-    n: u32[..256], e: u32[..256], d: u32[..256],
-    p: u32[..128], q: u32[..128], dp: u32[..128], dq: u32[..128], qinv: u32[..128],
+    n: u32[..256] = [], e: u32[..256] = [], d: u32[..256] = [],
+    p: u32[..128] = [], q: u32[..128] = [], dp: u32[..128] = [], dq: u32[..128] = [], qinv: u32[..128] = [],
     r2: u32[..256] = [], r2p: u32[..128] = [], r2q: u32[..128] = [],
 }
 
@@ -155,6 +155,36 @@ fn rsa_key_from_bytes_nd(n: const u8[:], e: const u8[:], d: const u8[:]) -> RsaP
     let el = bignum_detail::be_limbs(e);
     let dl = bignum_detail::be_limbs(d);
     return bignum_detail::rsa_key_from_nd_limbs(nl, el, dl);
+}
+
+// A key's numbers, big-endian and minimal (empty for zero): what PKCS #1,
+// SSH and JWK write out. The key structs' fields are not part of the API;
+// these, the constructors (rsa_key_from_bytes, rsa_key_from_bytes_nd,
+// rsa_public_from_bytes) and an empty key, RsaPublicKey { .. } or
+// RsaPrivateKey { .. }, are.
+fn rsa_n(k: const RsaPublicKey&) -> u8[>..] { bignum_detail::limbs_be_min(k.n) }
+fn rsa_e(k: const RsaPublicKey&) -> u8[>..] { bignum_detail::limbs_be_min(k.e) }
+fn rsa_n(k: const RsaPrivateKey&) -> u8[>..] { bignum_detail::limbs_be_min(k.n) }
+fn rsa_e(k: const RsaPrivateKey&) -> u8[>..] { bignum_detail::limbs_be_min(k.e) }
+fn rsa_d(k: const RsaPrivateKey&) -> u8[>..] { bignum_detail::limbs_be_min(k.d) }
+fn rsa_p(k: const RsaPrivateKey&) -> u8[>..] { bignum_detail::limbs_be_min(k.p) }
+fn rsa_q(k: const RsaPrivateKey&) -> u8[>..] { bignum_detail::limbs_be_min(k.q) }
+fn rsa_dp(k: const RsaPrivateKey&) -> u8[>..] { bignum_detail::limbs_be_min(k.dp) }
+fn rsa_dq(k: const RsaPrivateKey&) -> u8[>..] { bignum_detail::limbs_be_min(k.dq) }
+fn rsa_qinv(k: const RsaPrivateKey&) -> u8[>..] { bignum_detail::limbs_be_min(k.qinv) }
+
+fn bignum_detail::limbs_be_min(l: const u32[:]) -> u8[>..] {
+    var out: u8[>..] = [];
+    var i = l.len;
+    while i > 0 {
+        i--;
+        for j in 4 { out.push((l[i] >> (24 - 8 * j)) as! u8); }
+    }
+    var z = 0;
+    while z < out.len && out[z] == 0 { z++; }
+    var trimmed: u8[>..] = [];
+    trimmed.append(out[z..]);
+    return trimmed;
 }
 
 // Whether a key has its primes, and so a CRT (rsa_key_from_nd's have not):

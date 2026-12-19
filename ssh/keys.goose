@@ -93,21 +93,6 @@ fn kind_of_sig(alg: const u8[:]) -> i64 {
 
 // --- Numbers --------------------------------------------------------------------
 
-// Little-endian limbs as a minimal big-endian magnitude.
-fn limbs_be(limbs: const u32[:]) -> u8[>..] {
-    var out: u8[>..] = [];
-    var i = limbs.len;
-    while i > 0 {
-        i--;
-        for j in 4 { out.push((limbs[i] >> (24 - 8 * j)) as! u8); }
-    }
-    var z = 0;
-    while z < out.len && out[z] == 0 { z++; }
-    var trimmed: u8[>..] = [];
-    trimmed.append(out[z..]);
-    return trimmed;
-}
-
 // A magnitude left-padded with zeros to n bytes; false if it is longer.
 fn pad_be(mag: const u8[:], n: i64) -> u8[>..], bool {
     var out: u8[>..] = [];
@@ -211,8 +196,8 @@ fn public_of(key: const x509::PrivateKey&) -> PublicKey, bool {
         let c = curve_of(key.kind);
         k.point.append(bignum::ec_public_key(c, key.ec_sk));
     } else if key.kind == x509::KEY_RSA {
-        k.n.append(limbs_be(key.rsa.n));
-        k.e.append(limbs_be(key.rsa.e));
+        k.n.append(bignum::rsa_n(key.rsa));
+        k.e.append(bignum::rsa_e(key.rsa));
     } else {
         return k, false;
     }
@@ -682,10 +667,10 @@ fn marshal_private_key(k: const PrivateKey&, passphrase: const u8[:] = "", ciphe
         assert(bignum::rsa_has_primes(k.key.rsa));    // OpenSSH's format holds the primes
         put_mpint(p, k.public.n);
         put_mpint(p, k.public.e);
-        put_mpint(p, limbs_be(k.key.rsa.d));
-        put_mpint(p, limbs_be(k.key.rsa.qinv));
-        put_mpint(p, limbs_be(k.key.rsa.p));
-        put_mpint(p, limbs_be(k.key.rsa.q));
+        put_mpint(p, bignum::rsa_d(k.key.rsa));
+        put_mpint(p, bignum::rsa_qinv(k.key.rsa));
+        put_mpint(p, bignum::rsa_p(k.key.rsa));
+        put_mpint(p, bignum::rsa_q(k.key.rsa));
     }
     put_string(p, k.comment);
     var i: u8 = 1;

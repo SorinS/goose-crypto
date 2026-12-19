@@ -402,7 +402,7 @@ fn dss_parms(der: const u8[:], t: asn1::Tlv) -> u8[>..], u8[>..], u8[>..], bool 
 // The DSA public key of a SubjectPublicKeyInfo: its parameters and the
 // subjectPublicKey INTEGER y.
 fn dsa_public_of(der: const u8[:], spki: asn1::Tlv) -> bignum::DsaKey, bool {
-    var none = bignum::DsaKey { p: [], q: [], g: [], y: [], x: [] };
+    var none = bignum::DsaKey { .. };
     let f, ok = asn1::children_of(der, spki, asn1::SEQUENCE);
     if !ok || f.len != 2 { return none, false; }
     let alg, oka = asn1::children_of(der, f[0], asn1::SEQUENCE);
@@ -940,7 +940,7 @@ fn matches_host(c: const Cert&, host: const u8[:]) -> bool {
 fn rsa_key_of(kb: const u8[:]) -> bignum::RsaPublicKey, i64 {
     let rk, okr = asn1::parse(kb);
     let p, okp = asn1::children_of(kb, rk, asn1::SEQUENCE);
-    let none = bignum::RsaPublicKey { n: [], e: [] };
+    let none = bignum::RsaPublicKey { .. };
     if !okr || !okp || p.len != 2 { return none, ERR_MALFORMED; }
     let n, okn = asn1::read_uint(kb, p[0]);
     let e, oke = asn1::read_uint(kb, p[1]);
@@ -955,7 +955,7 @@ fn rsa_key_of(kb: const u8[:]) -> bignum::RsaPublicKey, i64 {
 fn rsa_public_key(c: const Cert&) -> bignum::RsaPublicKey, bool {
     let d = c.der[..];
     let kb, okk = key_bytes(d, c.key);
-    let none = bignum::RsaPublicKey { n: [], e: [] };
+    let none = bignum::RsaPublicKey { .. };
     if !okk || c.key_type != KEY_RSA { return none, false; }
     let pub, e = rsa_key_of(kb);
     return pub, e == OK;
@@ -1006,7 +1006,7 @@ fn verify_digest(key_cert: const Cert&, alg: i64, h: i64, salt: i64, digest: con
         let pub, e = rsa_key_of(kb);
         if e != OK { return e; }
         let good = if alg == SIG_RSA_PKCS1 { bignum::rsa_verify_pkcs1_digest(pub, digest, sig, h) }
-                   else { bignum::rsa_verify_pss_digest(pub, digest, sig, salt, h) };
+                   else { bignum::rsa_verify_pss_digest(pub, digest, sig, h, salt) };
         return if good { OK } else { ERR_BAD_SIGNATURE };
     }
     if alg == SIG_ECDSA {
@@ -1021,7 +1021,7 @@ fn verify_digest(key_cert: const Cert&, alg: i64, h: i64, salt: i64, digest: con
     if !okd { return ERR_MALFORMED; }
     let raw, okr = bignum::dsa_sig_from_der(k, sig);
     if !okr { return ERR_BAD_SIGNATURE; }
-    return if bignum::dsa_verify(k, digest, raw) { OK } else { ERR_BAD_SIGNATURE };
+    return if bignum::dsa_verify_digest(k, digest, raw) { OK } else { ERR_BAD_SIGNATURE };
 }
 
 // Whether `issuer`'s key signed c.

@@ -912,6 +912,11 @@ fn big(v: i64) -> BigInt {
     return r;
 }
 
+// The value's 32-bit limbs, least significant first and without leading
+// zeros (none for zero), as the constant-time layer takes them; the sign is
+// is_neg's. big_of goes back. BigInt's fields are not part of the API.
+fn limbs(a: const BigInt&) -> const u32[:] { a.mag[..] }
+
 // The value of little-endian u32 limbs, as any array of them.
 fn big_of(xs) -> BigInt {
     var r = zero();

@@ -20,6 +20,10 @@ fn main() {
     assert(oku && u == 18446744073709551615);
     let u2, oku2 = bignum::to_u64(bignum::add(um, bignum::one()));
     assert(!oku2);
+    // The limbs and back.
+    assert(bignum::eq(bignum::big_of(bignum::limbs(um)), um) && bignum::limbs(um).len == 2);
+    let z0 = bignum::zero();
+    assert(bignum::limbs(z0).len == 0 && bignum::is_zero(bignum::big_of(bignum::limbs(z0))));
     assert(bignum::to_f64(bignum::pow(bignum::big(2), 70)) == 1180591620717411303424.0);
 
     // Zero is never negative.

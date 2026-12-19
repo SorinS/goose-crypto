@@ -24,7 +24,15 @@ import os;
 
 // A key: the domain parameters p, q, g, the public y, and the private x
 // (empty for a public key), big-endian, p g y as wide as p and x as q.
-struct DsaKey { p: u8[..384], q: u8[..32], g: u8[..384], y: u8[..384], x: u8[..32] }
+struct DsaKey { p: u8[..384] = [], q: u8[..32] = [], g: u8[..384] = [], y: u8[..384] = [], x: u8[..32] = [] }
+
+// The key's numbers, big-endian. The fields are not part of the API; these,
+// dsa_keygen and dsa_key_from (and an empty key, DsaKey { .. }) are.
+fn dsa_p(k: const DsaKey&) -> u8[>..] { var o: u8[>..] = []; o.append(k.p); return o; }
+fn dsa_q(k: const DsaKey&) -> u8[>..] { var o: u8[>..] = []; o.append(k.q); return o; }
+fn dsa_g(k: const DsaKey&) -> u8[>..] { var o: u8[>..] = []; o.append(k.g); return o; }
+fn dsa_y(k: const DsaKey&) -> u8[>..] { var o: u8[>..] = []; o.append(k.y); return o; }
+fn dsa_x(k: const DsaKey&) -> u8[>..] { var o: u8[>..] = []; o.append(k.x); return o; }
 
 fn bignum_detail::dsa_be(v, width: i64) -> u8[>..] { bignum::to_bytes_be(v, width) }
 

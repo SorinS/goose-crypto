@@ -101,17 +101,17 @@ fn number_theory() {
         if wanted(np) { var t = timer(); while more(t) { let r = bignum::modpow(x, e, m); } ops(np, t); }
         let nc = name("mont-modexp", bits);
         if bits >= 2048 && wanted(nc) {
-            let n = m.mag.len;
+            let n = bignum::limbs(m).len;
             var r: u32[>..] = [];
             r.resize(n, 0);
             var r2: u32[>..] = [];
             r2.resize(n, 0);
-            bignum::mont_r2(r2, m.mag);
+            bignum::mont_r2(r2, bignum::limbs(m));
             var xl: u32[>..] = [];
             xl.resize(n, 0);
-            for i in x.mag.len { xl[i] = x.mag[i]; }
-            let m0i = bignum::mont_m0i(m.mag[0]);
-            var t = timer(); while more(t) { bignum::mont_modexp(r, xl, e.mag, m.mag, m0i, r2); } ops(nc, t);
+            for i in bignum::limbs(x).len { xl[i] = bignum::limbs(x)[i]; }
+            let m0i = bignum::mont_m0i(bignum::limbs(m)[0]);
+            var t = timer(); while more(t) { bignum::mont_modexp(r, xl, bignum::limbs(e), bignum::limbs(m), m0i, r2); } ops(nc, t);
         }
         let b = number(bits, 8, false);
         let ng = name("gcd", bits);
