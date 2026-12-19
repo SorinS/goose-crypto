@@ -274,18 +274,18 @@ fn cms_lines() -> i64 {
             let der = unhex(w[3]);
             let c = cert_of(w[2]);
             let k = key_of(w[2]);
-            let pt, ct, e = x509::cms_decrypt(der, k, c);
+            let pt, ct, e = x509::cms_decrypt(der, c, k);
             check(str(label, " decrypts"), e == x509::OK && pt[..] == CONTENT && ct[..] == x509::OID_CMS_DATA);
             if e != x509::OK { print("    got ", e, " (", x509::error_text(e), ")"); }
             // Another recipient's certificate and key: not a recipient.
             let other = if w[2] == "leaf_x448" { "sm_bp256" } else { "leaf_x448" };
             let ok_key = key_of(other);
             let ok_cert = cert_of(other);
-            let p2, c2, e2 = x509::cms_decrypt(der, ok_key, ok_cert);
+            let p2, c2, e2 = x509::cms_decrypt(der, ok_cert, ok_key);
             check(str(label, " not for another"), e2 == x509::ERR_CMS_NOT_RECIPIENT);
             // The right certificate with the wrong key of its type.
             let wrong = x509::generate_key(k.kind);
-            let p3, c3, e3 = x509::cms_decrypt(der, wrong, c);
+            let p3, c3, e3 = x509::cms_decrypt(der, c, wrong);
             check(str(label, " wrong key refused"), e3 == x509::ERR_CMS_DECRYPT);
             n++;
         }
@@ -367,7 +367,8 @@ fn made_here() {
         let c = cert_of_der(certs[offs[i]..offs[i + 1]]);
         let a, h = x509::default_sig(kinds[i]);
         let o = x509::CmsSignOptions { detached: false, signing_time: NOW, capabilities: true, by_key_id: i == 1 };
-        let sd, oks = x509::cms_sign_with(x509::OID_CMS_DATA, CONTENT, keys[i], c, root, a, h, o);
+        let sd, oks_e = x509::cms_sign(x509::OID_CMS_DATA, CONTENT, c, keys[i], root, a, h, o);
+        let oks = oks_e == x509::OK;
         check("signed made", oks);
         let p, e = x509::cms_parse_signed(sd);
         let sc, ev = x509::cms_verify(p);
@@ -384,7 +385,8 @@ fn made_here() {
     // Ed448's digest: id-shake256-len with 512 (RFC 8419 §3.1).
     let edc = cert_of_der(certs[offs[3]..offs[4]]);
     let o = x509::CmsSignOptions { .. };
-    let edsd, okes = x509::cms_sign_with(x509::OID_CMS_DATA, CONTENT, keys[3], edc, "", x509::SIG_ED448, 0, o);
+    let edsd, okes_e = x509::cms_sign(x509::OID_CMS_DATA, CONTENT, edc, keys[3], "", x509::SIG_ED448, 0, o);
+    let okes = okes_e == x509::OK;
     var want: u8[>..] = [];
     var walg: u8[>..] = [];
     asn1::put_oid(walg, "2.16.840.1.101.3.4.2.18");
@@ -392,7 +394,8 @@ fn made_here() {
     asn1::put(want, asn1::SEQUENCE, walg);
     check("Ed448 digest is id-shake256-len", okes && find(edsd[..], want[..]) >= 0);
     // The wrong algorithm for a key is refused, not signed.
-    let wr, okw = x509::cms_sign_with(x509::OID_CMS_DATA, CONTENT, keys[3], edc, "", x509::SIG_ED25519, 0, o);
+    let wr, okw_e = x509::cms_sign(x509::OID_CMS_DATA, CONTENT, edc, keys[3], "", x509::SIG_ED25519, 0, o);
+    let okw = okw_e == x509::OK;
     check("Ed448 key as Ed25519 refused", !okw);
 
     // EnvelopedData to every agreeing recipient (brainpool and X448), and
@@ -410,10 +413,10 @@ fn made_here() {
             for i in 5 {
                 if i == 3 { continue; }
                 let rc = cert_of_der(certs[offs[i]..offs[i + 1]]);
-                let pt, ct, e = x509::cms_decrypt(env, keys[i], rc);
+                let pt, ct, e = x509::cms_decrypt(env, rc, keys[i]);
                 check("enveloped made here decrypts", e == x509::OK && pt[..] == CONTENT);
             }
-            let p2, c2, e2 = x509::cms_decrypt(env, keys[3], edc);
+            let p2, c2, e2 = x509::cms_decrypt(env, edc, keys[3]);
             check("Ed448 not a recipient", e2 == x509::ERR_CMS_NOT_RECIPIENT);
         }
     }

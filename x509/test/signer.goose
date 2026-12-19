@@ -98,7 +98,8 @@ fn ca_held_elsewhere(kind: i64) {
     // A CMS SignedData by the CA.
     let alg, h = x509::default_sig(kind);
     if alg == x509::SIG_RSA_PKCS1 || alg == x509::SIG_RSA_PSS || alg == x509::SIG_ECDSA {
-        let signed, okcms = x509::cms_sign("1.2.840.113549.1.7.1", "hello", ext, rc, "", alg, h, tpm);
+        let signed, okcms_e = x509::cms_sign("1.2.840.113549.1.7.1", "hello", rc, ext, "", alg, h, tpm);
+        let okcms = okcms_e == x509::OK;
         let sd, ep = x509::cms_parse_signed(signed);
         let signer, ev = x509::cms_verify(sd);
         check(str(kind, ": CMS signed through the signer"), okcms && ep == x509::OK && ev == x509::OK && calls == 5);

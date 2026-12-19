@@ -40,7 +40,8 @@ fn main() {
             if key.kind == x509::KEY_RSA { algs.push(x509::SIG_RSA_PKCS1); algs.push(x509::SIG_RSA_PSS); }
             else { algs.push(x509::SIG_ECDSA); }
             for alg in algs {
-                let signed, oks = x509::cms_sign("1.3.6.1.5.2.3.1", "AuthPack, say", key, cert, "", alg, h);
+                let signed, oks_e = x509::cms_sign("1.3.6.1.5.2.3.1", "AuthPack, say", cert, key, "", alg, h);
+                let oks = oks_e == x509::OK;
                 assert(oks);
                 print(w[1], "-", if alg == x509::SIG_RSA_PSS { "pss" } else if alg == x509::SIG_ECDSA { "ecdsa" } else { "pkcs1" }, "-", h, " ", hex(signed));
             }

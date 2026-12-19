@@ -259,18 +259,18 @@ fn x509_detail::cms_wrap(oid: const u8[:], inner: const u8[:]) -> u8[>..] {
 }
 
 // The content type (a dotted OID) of a ContentInfo, BER or DER: what it
-// holds (OID_CMS_SIGNED_DATA, OID_CMS_ENVELOPED_DATA, ...); empty if it
+// holds (OID_CMS_SIGNED_DATA, OID_CMS_ENVELOPED_DATA, ...), and false if it
 // does not parse.
-fn cms_content_type(ber: const u8[:]) -> u8[>..] {
+fn cms_content_type(ber: const u8[:]) -> u8[>..], bool {
     var none: u8[>..] = [];
     let d, ok = cms_der(ber);
-    if !ok { return none; }
+    if !ok { return none, false; }
     let top, okt = asn1::parse(d);
     let ci, okc = asn1::children_of(d, top, asn1::SEQUENCE);
-    if !okt || !okc || ci.len < 1 || ci[0].tag != asn1::OID { return none; }
+    if !okt || !okc || ci.len < 1 || ci[0].tag != asn1::OID { return none, false; }
     let s, oks = asn1::read_oid(d, ci[0]);
-    if !oks { return none; }
-    return s;
+    if !oks { return none, false; }
+    return s, true;
 }
 
 // --- Encrypting ---------------------------------------------------------------
@@ -726,38 +726,38 @@ fn x509_detail::cms_kem_cek(d: const u8[:], t: asn1::Tlv, key: const x509::Priva
 // (BER or DER) with `key`, whose certificate is `cert`. Returns the
 // content, its type (a dotted OID) and OK; or ERR_MALFORMED,
 // ERR_UNSUPPORTED_ALGORITHM, ERR_CMS_NOT_RECIPIENT or ERR_CMS_DECRYPT.
-fn cms_decrypt(ber: const u8[:], key: const PrivateKey&, cert: const Cert&) -> u8[>..], u8[>..], i64 {
-    let pt, ctype, e = cms_decrypt_with(ber, key, cert, false);
+fn cms_decrypt(ber: const u8[:], cert: const Cert&, key: const PrivateKey&) -> u8[>..], u8[>..], i64 {
+    let pt, ctype, e = x509_detail::cms_decrypt_with(ber, key, cert, false);
     return pt, ctype, e;
 }
 
 // cms_decrypt that also takes content under DES-EDE3-CBC or single
 // DES-CBC (what SCEP servers built on Go's pkcs7 send by default). Only for
 // protocols that still need them: neither is fit to keep a secret.
-fn cms_decrypt_legacy(ber: const u8[:], key: const PrivateKey&, cert: const Cert&) -> u8[>..], u8[>..], i64 {
-    let pt, ctype, e = cms_decrypt_with(ber, key, cert, true);
+fn cms_decrypt_legacy(ber: const u8[:], cert: const Cert&, key: const PrivateKey&) -> u8[>..], u8[>..], i64 {
+    let pt, ctype, e = x509_detail::cms_decrypt_with(ber, key, cert, true);
     return pt, ctype, e;
 }
 
-fn cms_decrypt_with(ber: const u8[:], key: const PrivateKey&, cert: const Cert&, legacy: bool) -> u8[>..], u8[>..], i64 {
+fn x509_detail::cms_decrypt_with(ber: const u8[:], key: const x509::PrivateKey&, cert: const Cert&, legacy: bool) -> u8[>..], u8[>..], i64 {
     var none:  u8[>..] = [];
     var none2: u8[>..] = [];
-    let d, okd = cms_der(ber);
-    if !okd { return none, none2, ERR_MALFORMED; }
+    let d, okd = x509::cms_der(ber);
+    if !okd { return none, none2, x509::ERR_MALFORMED; }
     let top, ok = asn1::parse(d);
     let ci, okc = asn1::children_of(d, top, asn1::SEQUENCE);
-    if !ok || !okc || ci.len != 2 || ci[1].tag != asn1::ctx(0, true) { return none, none2, ERR_MALFORMED; }
-    let auth = asn1::oid_is(d, ci[0], OID_CMS_AUTH_ENVELOPED_DATA);
-    if !auth && !asn1::oid_is(d, ci[0], OID_CMS_ENVELOPED_DATA) { return none, none2, ERR_MALFORMED; }
+    if !ok || !okc || ci.len != 2 || ci[1].tag != asn1::ctx(0, true) { return none, none2, x509::ERR_MALFORMED; }
+    let auth = asn1::oid_is(d, ci[0], x509::OID_CMS_AUTH_ENVELOPED_DATA);
+    if !auth && !asn1::oid_is(d, ci[0], x509::OID_CMS_ENVELOPED_DATA) { return none, none2, x509::ERR_MALFORMED; }
     let inner, oki = asn1::explicit(d, ci[1]);
-    if !oki { return none, none2, ERR_MALFORMED; }
+    if !oki { return none, none2, x509::ERR_MALFORMED; }
     let f, okf = asn1::children_of(d, inner, asn1::SEQUENCE);
-    if !okf || f.len < 3 { return none, none2, ERR_MALFORMED; }
+    if !okf || f.len < 3 { return none, none2, x509::ERR_MALFORMED; }
     let version, okv = asn1::read_i64(d, f[0]);
-    if !okv || version < 0 || version > 4 { return none, none2, ERR_MALFORMED; }
+    if !okv || version < 0 || version > 4 { return none, none2, x509::ERR_MALFORMED; }
     var i = 1;
     if f[i].tag == asn1::ctx(0, true) { i++; }                 // originatorInfo: not used
-    if i + 1 >= f.len || f[i].tag != asn1::SET { return none, none2, ERR_MALFORMED; }
+    if i + 1 >= f.len || f[i].tag != asn1::SET { return none, none2, x509::ERR_MALFORMED; }
     let ris = f[i];
     let eci = f[i + 1];
     i += 2;
@@ -767,47 +767,47 @@ fn cms_decrypt_with(ber: const u8[:], key: const PrivateKey&, cert: const Cert&,
     var mac = eci;
     if auth {
         if i < f.len && f[i].tag == asn1::ctx(1, true) { has_aa = true; aa = f[i]; i++; }
-        if i >= f.len || f[i].tag != asn1::OCTET_STRING { return none, none2, ERR_MALFORMED; }
+        if i >= f.len || f[i].tag != asn1::OCTET_STRING { return none, none2, x509::ERR_MALFORMED; }
         mac = f[i];
         i++;
         if i < f.len && f[i].tag == asn1::ctx(2, true) { i++; }
     } else if i < f.len && f[i].tag == asn1::ctx(1, true) {
         i++;                                                    // unprotectedAttrs
     }
-    if i != f.len { return none, none2, ERR_MALFORMED; }
+    if i != f.len { return none, none2, x509::ERR_MALFORMED; }
 
     // EncryptedContentInfo: the type, the algorithm, [0] the ciphertext.
     let e, oke = asn1::children_of(d, eci, asn1::SEQUENCE);
     if !oke || e.len != 3 || e[0].tag != asn1::OID || e[2].number != 0 || e[2].cls != asn1::CLASS_CONTEXT {
-        return none, none2, ERR_MALFORMED;          // no ciphertext: detached, not handled
+        return none, none2, x509::ERR_MALFORMED;          // no ciphertext: detached, not handled
     }
     let ctype, okt = asn1::read_oid(d, e[0]);
-    if !okt { return none, none2, ERR_MALFORMED; }
+    if !okt { return none, none2, x509::ERR_MALFORMED; }
     let alg, oka = asn1::children_of(d, e[1], asn1::SEQUENCE);
-    if !oka || alg.len != 2 { return none, none2, ERR_MALFORMED; }
+    if !oka || alg.len != 2 { return none, none2, x509::ERR_MALFORMED; }
     var cipher = x509_detail::cms_cipher_of(d, alg[0]);
-    if cipher == 0 && legacy && asn1::oid_is(d, alg[0], x509_detail::cms_cipher_oid(CMS_CIPHER_DES3_CBC)) { cipher = CMS_CIPHER_DES3_CBC; }
-    if cipher == 0 && legacy && asn1::oid_is(d, alg[0], x509_detail::cms_cipher_oid(CMS_CIPHER_DES_CBC)) { cipher = CMS_CIPHER_DES_CBC; }
-    if cipher == 0 || cms_cipher_gcm(cipher) != auth { return none, none2, ERR_UNSUPPORTED_ALGORITHM; }
+    if cipher == 0 && legacy && asn1::oid_is(d, alg[0], x509_detail::cms_cipher_oid(x509::CMS_CIPHER_DES3_CBC)) { cipher = x509::CMS_CIPHER_DES3_CBC; }
+    if cipher == 0 && legacy && asn1::oid_is(d, alg[0], x509_detail::cms_cipher_oid(x509::CMS_CIPHER_DES_CBC)) { cipher = x509::CMS_CIPHER_DES_CBC; }
+    if cipher == 0 || x509::cms_cipher_gcm(cipher) != auth { return none, none2, x509::ERR_UNSUPPORTED_ALGORITHM; }
     let ct, okct = x509_detail::cms_octets(d, e[2]);
-    if !okct { return none, none2, ERR_MALFORMED; }
+    if !okct { return none, none2, x509::ERR_MALFORMED; }
 
     let cek, er = x509_detail::cms_recover_cek(d, ris, key, cert, x509_detail::cms_cipher_key_len(cipher));
-    if er != OK { return none, none2, er; }
+    if er != x509::OK { return none, none2, er; }
 
     if auth {
         // GCMParameters: the nonce, the tag length (12 by default; 16 only here).
         let gp, okg = asn1::children_of(d, alg[1], asn1::SEQUENCE);
         if !okg || gp.len < 1 || gp.len > 2 || gp[0].tag != asn1::OCTET_STRING || asn1::content_len(gp[0]) == 0 {
-            return none, none2, ERR_MALFORMED;
+            return none, none2, x509::ERR_MALFORMED;
         }
         var icv: i64 = 12;
         if gp.len == 2 {
             let v, okiv = asn1::read_i64(d, gp[1]);
-            if !okiv { return none, none2, ERR_MALFORMED; }
+            if !okiv { return none, none2, x509::ERR_MALFORMED; }
             icv = v;
         }
-        if icv != 16 || asn1::content_len(mac) != 16 { return none, none2, ERR_UNSUPPORTED_ALGORITHM; }
+        if icv != 16 || asn1::content_len(mac) != 16 { return none, none2, x509::ERR_UNSUPPORTED_ALGORITHM; }
         // The authenticated attributes, if any, are the additional data,
         // DER with the SET OF tag (RFC 5083 §2.2).
         var aad: u8[>..] = [];
@@ -819,19 +819,19 @@ fn cms_decrypt_with(ber: const u8[:], key: const PrivateKey&, cert: const Cert&,
         sealed.append(ct);
         sealed.append(d[mac.off..mac.end]);
         let pt, okp = bignum::aes_gcm_open(cek, d[gp[0].off..gp[0].end], aad, sealed);
-        if !okp { return none, none2, ERR_CMS_DECRYPT; }
-        return pt, ctype, OK;
+        if !okp { return none, none2, x509::ERR_CMS_DECRYPT; }
+        return pt, ctype, x509::OK;
     }
     let bs = x509_detail::cms_cipher_block(cipher);
-    if alg[1].tag != asn1::OCTET_STRING || asn1::content_len(alg[1]) != bs { return none, none2, ERR_MALFORMED; }
-    if ct.len == 0 || ct.len % bs != 0 { return none, none2, ERR_CMS_DECRYPT; }
+    if alg[1].tag != asn1::OCTET_STRING || asn1::content_len(alg[1]) != bs { return none, none2, x509::ERR_MALFORMED; }
+    if ct.len == 0 || ct.len % bs != 0 { return none, none2, x509::ERR_CMS_DECRYPT; }
     var buf: u8[>..] = [];
     buf.append(ct);
     let iv = d[alg[1].off..alg[1].end];
-    if cipher == CMS_CIPHER_DES3_CBC {
+    if cipher == x509::CMS_CIPHER_DES3_CBC {
         let k = bignum::des3_init(cek);
         bignum::cbc_decrypt(k, iv, buf);
-    } else if cipher == CMS_CIPHER_DES_CBC {
+    } else if cipher == x509::CMS_CIPHER_DES_CBC {
         let k = bignum::des_init(cek);
         bignum::cbc_decrypt(k, iv, buf);
     } else {
@@ -839,6 +839,6 @@ fn cms_decrypt_with(ber: const u8[:], key: const PrivateKey&, cert: const Cert&,
         bignum::cbc_decrypt(k, iv, buf);
     }
     let pt, okp = bignum::pkcs7_unpad(buf, bs);
-    if !okp { return none, none2, ERR_CMS_DECRYPT; }
-    return pt, ctype, OK;
+    if !okp { return none, none2, x509::ERR_CMS_DECRYPT; }
+    return pt, ctype, x509::OK;
 }

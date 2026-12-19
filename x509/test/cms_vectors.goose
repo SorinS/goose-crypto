@@ -61,7 +61,8 @@ fn round_trip(name: const u8[:], cert_der: const u8[:], key_der: const u8[:]) {
         if key.kind == x509::KEY_RSA { algs.push(x509::SIG_RSA_PKCS1); algs.push(x509::SIG_RSA_PSS); }
         else { algs.push(x509::SIG_ECDSA); }
         for alg in algs {
-            let signed, oks = x509::cms_sign("1.3.6.1.5.2.3.1", content, key, cert, "", alg, h);
+            let signed, oks_e = x509::cms_sign("1.3.6.1.5.2.3.1", content, cert, key, "", alg, h);
+            let oks = oks_e == x509::OK;
             let sd, ep = x509::cms_parse_signed(signed);
             let signer, ev = x509::cms_verify(sd);
             let d = sd.der[..];

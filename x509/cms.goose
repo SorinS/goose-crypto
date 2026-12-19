@@ -238,65 +238,67 @@ fn x509_detail::cms_signed_attrs_with(content_type: const u8[:], digest: const u
 }
 
 // A ContentInfo holding a SignedData of `content` (of type content_type,
-// a dotted OID) signed by `key`, whose certificate is `signer`, by
-// algorithm alg with hash h (SIG_RSA_PKCS1, SIG_RSA_PSS or SIG_ECDSA;
-// 256, 384 or 512). `others` are more certificates to send (the chain
-// up from the signer's), DER laid end to end. False if signing fails.
-fn cms_sign(content_type: const u8[:], content: const u8[:], key: const PrivateKey&, signer: const Cert&,
-            others: const u8[:], alg: i64, h: i64) -> u8[>..], bool {
-    let r0, r1 = cms_sign(content_type, content, key, signer, others, alg, h, sign_data);
-    return r0, r1;
-}
-
-fn cms_sign<F>(content_type: const u8[:], content: const u8[:], key: const PrivateKey&, signer: const Cert&,
-            others: const u8[:], alg: i64, h: i64) -> u8[>..], bool {
-    assert(alg == SIG_RSA_PKCS1 || alg == SIG_RSA_PSS || alg == SIG_ECDSA);
-    let o = CmsSignOptions { .. };
-    let out, ok = cms_sign_with(content_type, content, key, signer, others, alg, h, o, F);
-    return out, ok;
-}
-
-// cms_sign with options: detached, signingTime, smimeCapabilities, the
-// signer by key identifier; SIG_ED25519 too (h is then ignored: the
-// digest is SHA-512), SIG_ED448 (h ignored: the digest is id-shake256-len,
-// 512 bits), and SIG_MLDSA (RFC 9882: pure ML-DSA of the key's
-// set over the signed attributes, the empty context; h the digest, 256,
-// 384, 512 or CMS_SHAKE256, 0 for SHA-512, which every set takes). The
+// a dotted OID) signed with `key`, whose certificate is `signer`, by
+// algorithm alg with hash h: SIG_RSA_PKCS1, SIG_RSA_PSS or SIG_ECDSA (256,
+// 384 or 512), SIG_ED25519 (h ignored: the digest is SHA-512), SIG_ED448 (h
+// ignored: the digest is id-shake256-len, 512 bits) or SIG_MLDSA (RFC 9882:
+// pure ML-DSA of the key's set over the signed attributes, the empty
+// context; h the digest, 256, 384, 512 or CMS_SHAKE256, 0 for SHA-512,
+// which every set takes). `others` are more certificates to send (the chain
+// up from the signer's), DER laid end to end. The options o, when given:
+// detached,
+// signingTime, smimeCapabilities, the signer by key identifier. The
 // SignedData is version 1 over id-data with the signer by issuer and
 // serial, else 3. SIG_RSA_PKCS1 with h 160 signs by SHA-1, the signature
 // algorithm rsaEncryption, for SCEP servers that know nothing newer (RFC
-// 8894 §3.5.2); nothing else should. False if signing fails, the key is not
-// for alg, or the signer's certificate has no key identifier to name it by.
-fn cms_sign_with(content_type: const u8[:], content: const u8[:], key: const PrivateKey&, signer: const Cert&,
-                 others: const u8[:], alg: i64, h: i64, o: const CmsSignOptions&) -> u8[>..], bool {
-    let r0, r1 = cms_sign_with(content_type, content, key, signer, others, alg, h, o, sign_data);
+// 8894 §3.5.2); nothing else should. The SignedData and OK; else
+// ERR_UNSUPPORTED_ALGORITHM (an algorithm or hash the key cannot sign
+// with), ERR_MALFORMED (by key identifier, and the certificate has none)
+// or ERR_SIGNING.
+fn cms_sign(content_type: const u8[:], content: const u8[:], signer: const Cert&, key: const PrivateKey&,
+            others: const u8[:], alg: i64, h: i64) -> u8[>..], i64 {
+    let o = CmsSignOptions { .. };
+    let r0, r1 = cms_sign(content_type, content, signer, key, others, alg, h, o, sign_data);
     return r0, r1;
 }
 
-fn cms_sign_with<F>(content_type: const u8[:], content: const u8[:], key: const PrivateKey&, signer: const Cert&,
-                 others: const u8[:], alg: i64, h: i64, o: const CmsSignOptions&) -> u8[>..], bool {
-    assert(alg == SIG_RSA_PKCS1 || alg == SIG_RSA_PSS || alg == SIG_ECDSA || alg == SIG_ED25519 || alg == SIG_ED448 ||
-           alg == SIG_MLDSA);
+fn cms_sign(content_type: const u8[:], content: const u8[:], signer: const Cert&, key: const PrivateKey&,
+            others: const u8[:], alg: i64, h: i64, o: const CmsSignOptions&) -> u8[>..], i64 {
+    let r0, r1 = cms_sign(content_type, content, signer, key, others, alg, h, o, sign_data);
+    return r0, r1;
+}
+
+fn cms_sign<F>(content_type: const u8[:], content: const u8[:], signer: const Cert&, key: const PrivateKey&,
+               others: const u8[:], alg: i64, h: i64) -> u8[>..], i64 {
+    let o = CmsSignOptions { .. };
+    let r0, r1 = cms_sign(content_type, content, signer, key, others, alg, h, o, F);
+    return r0, r1;
+}
+
+fn cms_sign<F>(content_type: const u8[:], content: const u8[:], signer: const Cert&, key: const PrivateKey&,
+               others: const u8[:], alg: i64, h: i64, o: const CmsSignOptions&) -> u8[>..], i64 {
     var none: u8[>..] = [];
+    if alg != SIG_RSA_PKCS1 && alg != SIG_RSA_PSS && alg != SIG_ECDSA && alg != SIG_ED25519 && alg != SIG_ED448 &&
+       alg != SIG_MLDSA { return none, ERR_UNSUPPORTED_ALGORITHM; }
     let ed = alg == SIG_ED25519 || alg == SIG_ED448;
     let ml = alg == SIG_MLDSA;
-    if ml && (!is_mldsa(key.kind) || (h != 0 && h != 256 && h != 384 && h != 512 && h != CMS_SHAKE256)) { return none, false; }
+    if ml && (!is_mldsa(key.kind) || (h != 0 && h != 256 && h != 384 && h != 512 && h != CMS_SHAKE256)) { return none, ERR_UNSUPPORTED_ALGORITHM; }
     let sha1 = alg == SIG_RSA_PKCS1 && h == 160 && key.kind == KEY_RSA;
-    if sha1 && is_external(key) { return none, false; }        // SHA-1 only with a key in memory
-    if !sha1 && !sig_fits_key(key.kind, alg, if ed { 0 } else if ml { mldsa_set(key.kind) } else { h }) { return none, false; }
+    if sha1 && is_external(key) { return none, ERR_UNSUPPORTED_ALGORITHM; }   // SHA-1 only with a key in memory
+    if !sha1 && !sig_fits_key(key.kind, alg, if ed { 0 } else if ml { mldsa_set(key.kind) } else { h }) { return none, ERR_UNSUPPORTED_ALGORITHM; }
     let dh = if alg == SIG_ED448 { CMS_SHAKE256_LEN } else if ed || (ml && h == 0) { 512 } else { h };   // the digest's hash
     let sh = if ed { 0 } else if ml { mldsa_set(key.kind) } else { h };   // the signature's (ML-DSA: the set)
     let d = signer.der[..];
-    if o.by_key_id && signer.ski.end == signer.ski.start { return none, false; }
+    if o.by_key_id && signer.ski.end == signer.ski.start { return none, ERR_MALFORMED; }
     let attrs = x509_detail::cms_signed_attrs_with(content_type, x509_detail::cms_hash(dh, content), o);
     var sig: u8[>..] = [];
     if sha1 {
         let s1, ok1 = bignum::rsa_sign_pkcs1(key.rsa, attrs, 160);
-        if !ok1 { return none, false; }
+        if !ok1 { return none, ERR_SIGNING; }
         sig = copy(s1);
     } else {
         let s2, ok2 = sign(key, alg, sh, attrs, F);
-        if !ok2 { return none, false; }
+        if !ok2 { return none, ERR_SIGNING; }
         sig = copy(s2);
     }
     var si: u8[>..] = [];
@@ -350,7 +352,7 @@ fn cms_sign_with<F>(content_type: const u8[:], content: const u8[:], key: const 
     asn1::put(sd, asn1::SET, sis);
     var sdq: u8[>..] = [];
     asn1::put(sdq, asn1::SEQUENCE, sd);
-    return x509_detail::cms_content_info(sdq), true;
+    return x509_detail::cms_content_info(sdq), OK;
 }
 
 // A ContentInfo holding a SignedData of `content` with no certificates

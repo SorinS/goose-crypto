@@ -122,7 +122,7 @@ fn enveloped_vector(text: const u8[:], label: const u8[:], whos: const u8[:], de
         let c, e = x509::parse(cd);
         let k, ok_e = x509::parse_private_key(kd);
         let ok = ok_e == x509::OK;
-        let pt, ct, ed = x509::cms_decrypt(der, k, c);
+        let pt, ct, ed = x509::cms_decrypt(der, c, k);
         if has_name(whos, who) {
             check(label, ed == x509::OK && pt == data && ct == "1.2.840.113549.1.7.1");
             if ed != x509::OK { print("  ", label, " ", who, ": ", x509::error_text(ed)); }
@@ -155,7 +155,8 @@ fn sign_round_trip_in(text: const u8[:], who: const u8[:]) {
         for detached in [true, false] {
             let o = x509::CmsSignOptions { detached: detached, signing_time: 1893456000, capabilities: true,
                                            by_key_id: i == 1 || k.kind == x509::KEY_ED25519 };
-            let der, oks = x509::cms_sign_with(x509::OID_CMS_DATA, data, k, c, "", algs[i], hs[i], o);
+            let der, oks_e = x509::cms_sign(x509::OID_CMS_DATA, data, c, k, "", algs[i], hs[i], o);
+            let oks = oks_e == x509::OK;
             check(who, oks);
             let sd, ep = x509::cms_parse_signed(der);
             check(who, ep == x509::OK && sd.has_content != detached);
@@ -187,7 +188,8 @@ fn sign_round_trip_in(text: const u8[:], who: const u8[:]) {
     }
     // Detached over other content: refused.
     let o = x509::CmsSignOptions { detached: true, .. };
-    let der, oks = x509::cms_sign_with(x509::OID_CMS_DATA, data, k, c, "", algs[0], hs[0], o);
+    let der, oks_e = x509::cms_sign(x509::OID_CMS_DATA, data, c, k, "", algs[0], hs[0], o);
+    let oks = oks_e == x509::OK;
     let sd, ep = x509::cms_parse_signed(der);
     let s, ev = x509::cms_verify_detached(sd, "Content-Type: text/plain\r\n\r\nsigned there\r\n");
     check(who, ev == x509::ERR_BAD_SIGNATURE);
@@ -222,7 +224,7 @@ fn encrypt_round_trip() {
             let c, ec = x509::parse(cd);
             let k, ok_e = x509::parse_private_key(kd);
             let ok = ok_e == x509::OK;
-            let pt, ct, ed = x509::cms_decrypt(der, k, c);
+            let pt, ct, ed = x509::cms_decrypt(der, c, k);
             check("decrypt", ed == x509::OK && pt == data);
             if ed != x509::OK { print("  ", who, " cipher ", cipher, ": ", x509::error_text(ed)); }
         }
@@ -231,7 +233,7 @@ fn encrypt_round_trip() {
         let dc, edc = x509::parse(dd);
         let dkey, okd_e = x509::parse_private_key(dk);
         let okd = okd_e == x509::OK;
-        let p0, c0, e0 = x509::cms_decrypt(der, dkey, dc);
+        let p0, c0, e0 = x509::cms_decrypt(der, dc, dkey);
         check("not a recipient", e0 == x509::ERR_CMS_NOT_RECIPIENT);
         // Bob's certificate with Carol's key: does not decrypt.
         let bd, bk = key_of("bob");
@@ -239,7 +241,7 @@ fn encrypt_round_trip() {
         let bc, ebc = x509::parse(bd);
         let ckey, okc_e = x509::parse_private_key(ck);
         let okc = okc_e == x509::OK;
-        let p1, c1, e1 = x509::cms_decrypt(der, ckey, bc);
+        let p1, c1, e1 = x509::cms_decrypt(der, bc, ckey);
         check("wrong key", e1 == x509::ERR_CMS_DECRYPT);
         // A byte of the ciphertext changed (the last block, or GCM's tag).
         var bad: u8[>..] = [];
@@ -247,7 +249,7 @@ fn encrypt_round_trip() {
         bad[bad.len - (if gcm { 3 } else { 20 })] ^= 1;
         let bkey, okb_e = x509::parse_private_key(bk);
         let okb = okb_e == x509::OK;
-        let p2, c2, e2 = x509::cms_decrypt(bad, bkey, bc);
+        let p2, c2, e2 = x509::cms_decrypt(bad, bc, bkey);
         check("changed ciphertext", e2 == x509::ERR_CMS_DECRYPT);
     }
     // Alice's encrypted key changed: OAEP refuses it, PKCS #1 v1.5 gives a
@@ -265,7 +267,7 @@ fn encrypt_round_trip() {
         let at = find(bad, "\x04\x82\x01\x00");
         check("encrypted key found", at > 0);
         bad[at + 40] ^= 1;
-        let p, ct, ed = x509::cms_decrypt(bad, akey, ac);
+        let p, ct, ed = x509::cms_decrypt(bad, ac, akey);
         check(if pkcs1 { "pkcs1 changed key" } else { "oaep changed key" }, ed == x509::ERR_CMS_DECRYPT);
     }
     // Recipients that cannot be: an Ed25519 key, and none.
@@ -360,7 +362,7 @@ fn pq_encrypt_round_trip() {
             let c, ec = x509::parse(cd);
             let k, ok_e = x509::parse_private_key(kd);
             let ok = ok_e == x509::OK;
-            let pt, ct, ed = x509::cms_decrypt(der, k, c);
+            let pt, ct, ed = x509::cms_decrypt(der, c, k);
             check(str("pq decrypt ", who), ed == x509::OK && pt == data);
             if ed != x509::OK { print("  ", who, " cipher ", cipher, ": ", x509::error_text(ed)); }
         }
@@ -368,7 +370,7 @@ fn pq_encrypt_round_trip() {
             let ac, eac = x509::parse(ad);
             let akey, oka_e = x509::parse_private_key(ak);
             let oka = oka_e == x509::OK;
-            let pt, ct, ed = x509::cms_decrypt(der, akey, ac);
+            let pt, ct, ed = x509::cms_decrypt(der, ac, akey);
             check("pq: rsa beside", ed == x509::OK && pt == data);
         }
         // Frank's encryption certificate with another ML-KEM-768 key: the
@@ -376,20 +378,20 @@ fn pq_encrypt_round_trip() {
         let fd, fk = key_in(PQ, "frank-kem");
         let fc, efc = x509::parse(fd);
         let other = x509::generate_key(x509::KEY_MLKEM768);
-        let p1, c1, e1 = x509::cms_decrypt(der, other, fc);
+        let p1, c1, e1 = x509::cms_decrypt(der, fc, other);
         check("pq wrong key", e1 == x509::ERR_CMS_DECRYPT);
         // Grace's key for Frank's certificate: not even the same set.
         let gd, gk = key_in(PQ, "grace-kem");
         let gkey, okg_e = x509::parse_private_key(gk);
         let okg = okg_e == x509::OK;
-        let p2, c2, e2 = x509::cms_decrypt(der, gkey, fc);
+        let p2, c2, e2 = x509::cms_decrypt(der, fc, gkey);
         check("pq wrong set", e2 == x509::ERR_CMS_DECRYPT);
         // Frank's signing certificate is not a recipient.
         let sd, sk = key_in(PQ, "frank");
         let sc, esc = x509::parse(sd);
         let skey, oks_e = x509::parse_private_key(sk);
         let oks = oks_e == x509::OK;
-        let p3, c3, e3 = x509::cms_decrypt(der, skey, sc);
+        let p3, c3, e3 = x509::cms_decrypt(der, sc, skey);
         check("pq not a recipient", e3 == x509::ERR_CMS_NOT_RECIPIENT);
         // A byte of the first KEM ciphertext changed: implicit rejection, no unwrap.
         var bad: u8[>..] = [];
@@ -399,7 +401,7 @@ fn pq_encrypt_round_trip() {
         bad[at + 100] ^= 1;
         let fkey, okf2_e = x509::parse_private_key(fk);
         let okf2 = okf2_e == x509::OK;
-        let p4, c4, e4 = x509::cms_decrypt(bad, fkey, fc);
+        let p4, c4, e4 = x509::cms_decrypt(bad, fc, fkey);
         check("pq changed kemct", e4 == x509::ERR_CMS_DECRYPT);
         i++;
     }

@@ -73,7 +73,8 @@ fn sign_to(dir: const u8[:], name: const u8[:], key: const x509::PrivateKey&, ce
     assert(e == x509::OK);
     let o = x509::CmsSignOptions { detached: false, signing_time: now, capabilities: true, by_key_id: by_key_id };
     let a, h = x509::default_sig(c.key_type);
-    let sd, ok = x509::cms_sign_with(x509::OID_CMS_DATA, CONTENT, key, c, inter, a, h, o);
+    let sd, ok_e = x509::cms_sign(x509::OID_CMS_DATA, CONTENT, c, key, inter, a, h, o);
+    let ok = ok_e == x509::OK;
     assert(ok);
     save_der(dir, str("sig_", name, ".der"), sd);
 }

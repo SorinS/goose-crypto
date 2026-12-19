@@ -91,7 +91,8 @@ fn main() {
     // CMS: signed by the Ed448 key, and checked.
     let content = "Signed with Ed448, sealed with X448.";
     let so = x509::CmsSignOptions { signing_time: now };
-    let signed, okd = x509::cms_sign_with(x509::OID_CMS_DATA, content, srv_key, srv, ca_der, x509::SIG_ED448, 0, so);
+    let signed, okd_e = x509::cms_sign(x509::OID_CMS_DATA, content, srv, srv_key, ca_der, x509::SIG_ED448, 0, so);
+    let okd = okd_e == x509::OK;
     guard okd else { fail("signing"); }
     let sd, epsd = x509::cms_parse_signed(signed);
     let signer, ev = x509::cms_verify(sd);
@@ -110,7 +111,7 @@ fn main() {
     let env, ee = x509::cms_encrypt(x509::OID_CMS_DATA, content, mail_der, eo);
     guard ee == x509::OK else { fail(str("encrypting: ", x509::error_text(ee))); }
     let mc, emc = x509::parse(mail_der);
-    let pt, ctype, ed = x509::cms_decrypt(env, mail_key, mc);
+    let pt, ctype, ed = x509::cms_decrypt(env, mc, mail_key);
     guard emc == x509::OK && ed == x509::OK && pt[..] == content else { fail(str("decrypting: ", x509::error_text(ed))); }
     print("AuthEnvelopedData to X448: ", env.len, " bytes, decrypted: \"", pt, "\"");
 }

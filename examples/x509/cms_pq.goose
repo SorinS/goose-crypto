@@ -50,7 +50,8 @@ fn main() {
 
     // Signed: pure ML-DSA-65 over the signed attributes, the digest SHA-512.
     let so = x509::CmsSignOptions { signing_time: now, .. };
-    let signed, oks = x509::cms_sign_with(x509::OID_CMS_DATA, doc, sign_key, signer, ca, x509::SIG_MLDSA, 0, so);
+    let signed, oks_e = x509::cms_sign(x509::OID_CMS_DATA, doc, signer, sign_key, ca, x509::SIG_MLDSA, 0, so);
+    let oks = oks_e == x509::OK;
     guard oks else { print("cms_pq: ML-DSA signing failed"); exit(1); }
     print("ML-DSA-65 SignedData: ", signed.len, " bytes");
     let sd, ep = x509::cms_parse_signed(signed);
@@ -75,14 +76,14 @@ fn main() {
     let sealed, ee = x509::cms_encrypt(x509::OID_CMS_DATA, doc, recipient.der, eo);
     guard ee == x509::OK else { fail("encrypt", ee); }
     print("ML-KEM-768 AuthEnvelopedData: ", sealed.len, " bytes");
-    let pt, ctype, ed = x509::cms_decrypt(sealed, kem_key, recipient);
+    let pt, ctype, ed = x509::cms_decrypt(sealed, recipient, kem_key);
     guard ed == x509::OK && pt == doc else { fail("decrypt", ed); }
     print("  decrypted: \"", pt[..pt.len - 1], "\"");
 
     // Another ML-KEM-768 key for the same certificate: ML-KEM's implicit
     // rejection gives it a wrong shared secret, and the key does not unwrap.
     let other = x509::generate_key(x509::KEY_MLKEM768);
-    let p2, c2, e2 = x509::cms_decrypt(sealed, other, recipient);
+    let p2, c2, e2 = x509::cms_decrypt(sealed, recipient, other);
     print("  with another key: ", x509::error_text(e2));
     guard e2 == x509::ERR_CMS_DECRYPT else { print("cms_pq: decrypted with the wrong key"); exit(1); }
 }

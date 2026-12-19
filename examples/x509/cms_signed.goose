@@ -60,7 +60,8 @@ fn main() {
     // ECDSA P-256 over SHA-256.
     let ec_der, ec_key = signer_cert(x509::KEY_EC_P256, ca, ca_key, now);
     let ec_signer, e1 = x509::parse(ec_der);
-    let s1, ok1 = x509::cms_sign(CONTENT_TYPE, doc, ec_key, ec_signer, ca, x509::SIG_ECDSA, 256);
+    let s1, ok1_e = x509::cms_sign(CONTENT_TYPE, doc, ec_signer, ec_key, ca, x509::SIG_ECDSA, 256);
+    let ok1 = ok1_e == x509::OK;
     guard ok1 else { print("cms_signed: ECDSA signing failed"); exit(1); }
     print("ECDSA SignedData: ", s1.len, " bytes");
     let r1 = receive(s1, ca, now);
@@ -69,7 +70,8 @@ fn main() {
     // RSA-PSS over SHA-384, without the CA certificate in the message.
     let rsa_der, rsa_key = signer_cert(x509::KEY_RSA, ca, ca_key, now);
     let rsa_signer, e2 = x509::parse(rsa_der);
-    let s2, ok2 = x509::cms_sign(CONTENT_TYPE, doc, rsa_key, rsa_signer, "", x509::SIG_RSA_PSS, 384);
+    let s2, ok2_e = x509::cms_sign(CONTENT_TYPE, doc, rsa_signer, rsa_key, "", x509::SIG_RSA_PSS, 384);
+    let ok2 = ok2_e == x509::OK;
     guard ok2 else { print("cms_signed: RSA-PSS signing failed"); exit(1); }
     print("RSA-PSS SignedData: ", s2.len, " bytes");
     let r2 = receive(s2, ca, now);
