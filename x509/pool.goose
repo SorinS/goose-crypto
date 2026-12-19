@@ -24,12 +24,14 @@ let x509_detail::PH_KEY_ID:   i64 = 4; // 0 without a subjectKeyIdentifier
 let x509_detail::PH_WHOLE:    i64 = 8;
 let x509_detail::PH_LEN:      i64 = 12;
 
+// Its fields are not API: pool_len, pool_der, pool_cert, pool_contains and
+// pool_issuers read a pool.
 struct CertPool {
-    n:    i64,
-    data: u8[>..],   // headers and DER, one certificate after another
+    n:    i64     = 0,
+    data: u8[>..] = [],   // headers and DER, one certificate after another
 }
 
-fn new_pool() -> CertPool { CertPool { n: 0, data: [] } }
+fn new_pool() -> CertPool { CertPool { .. } }
 
 fn x509_detail::pool_hash(b: const u8[:]) -> u32 { hash(b) as! u32 }
 

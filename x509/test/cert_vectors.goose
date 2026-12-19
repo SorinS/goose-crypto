@@ -83,8 +83,7 @@ fn options_of(text: const u8[:]) -> x509::Options {
         else if opt == "inhibit_map" { o.inhibit_policy_mapping = true; }
         else if opt == "inhibit_any" { o.inhibit_any_policy = true; }
         else if opt.len > 7 && opt[..7] == "policy=" {
-            if o.policies.len > 0 { o.policies.push(' '); }
-            o.policies.append(opt[7..]);
+            o.policies.push(opt[7..]);
         }
     }
     return o;

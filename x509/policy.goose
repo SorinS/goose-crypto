@@ -227,7 +227,7 @@ fn check_policies(certs: const u8[:], n: i64, opts: const Options&) -> i64 {
     // (g): intersect with the acceptable policies, unless they are any.
     var user: u8[..64][>..] = [];
     var user_any = opts.policies.len == 0;
-    for text in split(opts.policies, ' ') {
+    for text in opts.policies {
         if text.len == 0 { continue; }
         let enc, oke = asn1::oid_encode(text);
         if !oke || enc.len > 64 { return ERR_MALFORMED; }

@@ -43,7 +43,7 @@ fn ca(name: const u8[:], key: const x509::PrivateKey&, issuer: const u8[:], issu
     t.path_len = 0;
     x509::add_dns(t.permitted, "example.com");
     x509::add_dns(t.excluded, "internal.example.com");
-    t.policies.append(POLICY);
+    t.policies.push(POLICY);
     let ic, ep = x509::parse(issuer);
     let der, e = x509::create_certificate(t, spki, ic, issuer_key);
     guard ok && ep == x509::OK && e == x509::OK else { print("verify_pool: ", name, ": ", x509::error_text(e)); exit(1); }
@@ -56,7 +56,7 @@ fn leaf(host: const u8[:], eku: u32, issuer: const x509::Cert&, issuer_key: cons
     t.key_usage = x509::KU_DIGITAL_SIGNATURE;
     t.ext_key_usage = eku;
     x509::add_dns(t.san, host);
-    t.policies.append(POLICY);
+    t.policies.push(POLICY);
     let der, e = x509::create_certificate(t, x509::marshal_public_key(k), issuer, issuer_key);
     guard ok && e == x509::OK else { print("verify_pool: ", host, ": ", x509::error_text(e)); exit(1); }
     return der;
@@ -112,11 +112,11 @@ fn main() {
     // Policies: require ours, then require one nobody asserted.
     var want = x509::options();
     want.require_explicit_policy = true;
-    want.policies.append(POLICY);
+    want.policies.push(POLICY);
     expect("with our policy required", x509::verify_pools(www, inters, roots, "", now, "", want), x509::OK);
     var other_policy = x509::options();
     other_policy.require_explicit_policy = true;
-    other_policy.policies.append("1.3.6.1.4.1.55555.2");
+    other_policy.policies.push("1.3.6.1.4.1.55555.2");
     expect("with another policy required", x509::verify_pools(www, inters, roots, "", now, "", other_policy), x509::ERR_POLICY);
 
     // A client certificate (clientAuth) is checked for clientAuth, and a

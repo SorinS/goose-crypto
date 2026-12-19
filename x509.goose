@@ -1125,15 +1125,15 @@ let CRL_ALL: i64 = 2;
 // checking, the extended key usages the leaf is for (Go's KeyUsages, as
 // EKU_* masks: any one of them will do; EKU_ANY for any usage; server
 // authentication by default), and RFC 5280's policy inputs, with the
-// acceptable policies as dotted OIDs separated by spaces (empty for any
-// policy).
+// acceptable policies as dotted OIDs (none: any policy). Every field has
+// a default: options() and Options { .. } are the same.
 struct Options {
-    crl_check: i64, key_usages: u32,
-    require_explicit_policy: bool, inhibit_policy_mapping: bool, inhibit_any_policy: bool,
-    policies: u8[>..],
+    crl_check:               i64       = CRL_NONE,
+    key_usages:              u32       = EKU_SERVER_AUTH,
+    require_explicit_policy: bool      = false,
+    inhibit_policy_mapping:  bool      = false,
+    inhibit_any_policy:      bool      = false,
+    policies:                u8[][>..] = [],
 }
 
-fn options() -> Options {
-    Options { crl_check: CRL_NONE, key_usages: EKU_SERVER_AUTH, require_explicit_policy: false, inhibit_policy_mapping: false,
-              inhibit_any_policy: false, policies: [] }
-}
+fn options() -> Options { Options { .. } }

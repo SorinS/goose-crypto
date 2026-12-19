@@ -25,7 +25,7 @@ fn issue(host: const u8[:], ca: const x509::Cert&, ca_key: const x509::PrivateKe
     var t, ok = x509::template(str("CN=", host), now - DAY, now + 90 * DAY);
     t.key_usage = x509::KU_DIGITAL_SIGNATURE;
     x509::add_dns(t.san, host);
-    t.crl_urls.append("http://crl.example.com/ca.crl");     // where clients find the CRL
+    t.crl_urls.push("http://crl.example.com/ca.crl");     // where clients find the CRL
     let der, e = x509::create_certificate(t, x509::marshal_public_key(k), ca, ca_key);
     guard ok && e == x509::OK else { fail(host, e); }
     return der;

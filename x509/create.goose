@@ -111,20 +111,21 @@ fn name_der(text: const u8[:]) -> u8[>..], bool {
 // --- General names --------------------------------------------------------------
 
 // Builders for a GeneralNames list (subjectAltName) or GeneralSubtrees
-// (name constraints): each appends one entry.
-fn add_dns(list: u8[..4096]&, name: const u8[:]) {
+// (name constraints): each appends one entry to `list`, a Template's
+// field or any byte array of the caller's, bounded or growable.
+fn add_dns<T>(list: T&, name: const u8[:]) {
     var e: u8[>..] = [];
     asn1::put(e, asn1::ctx(2, false), name);
     list.append(e);
 }
 
-fn add_email(list: u8[..4096]&, mailbox: const u8[:]) {
+fn add_email<T>(list: T&, mailbox: const u8[:]) {
     var e: u8[>..] = [];
     asn1::put(e, asn1::ctx(1, false), mailbox);
     list.append(e);
 }
 
-fn add_uri(list: u8[..4096]&, uri: const u8[:]) {
+fn add_uri<T>(list: T&, uri: const u8[:]) {
     var e: u8[>..] = [];
     asn1::put(e, asn1::ctx(6, false), uri);
     list.append(e);
@@ -132,13 +133,13 @@ fn add_uri(list: u8[..4096]&, uri: const u8[:]) {
 
 // An address (4 or 16 bytes); in name constraints, the address followed
 // by its mask.
-fn add_ip(list: u8[..4096]&, addr: const u8[:]) {
+fn add_ip<T>(list: T&, addr: const u8[:]) {
     var e: u8[>..] = [];
     asn1::put(e, asn1::ctx(7, false), addr);
     list.append(e);
 }
 
-fn add_dirname(list: u8[..4096]&, name: const u8[:]) {
+fn add_dirname<T>(list: T&, name: const u8[:]) {
     var e: u8[>..] = [];
     asn1::put(e, asn1::ctx(4, true), name);
     list.append(e);
@@ -146,31 +147,37 @@ fn add_dirname(list: u8[..4096]&, name: const u8[:]) {
 
 // --- Certificates -----------------------------------------------------------------
 
-// A certificate's fields. A zero `sig_alg` means the issuer key's default;
-// an empty `serial` a random 16-byte one. `basic_constraints` writes the
-// extension (always for a CA); `path_len` -1 means none. `key_usage` and
-// `ext_key_usage` (KU_* and EKU_* masks) are left out at 0. SAN, the name
-// constraints' subtrees, and the policies (dotted OIDs separated by
-// spaces) and CRL URLs (separated by spaces) are left out when empty.
-// `extra` holds more Extension elements, DER, to append as they are.
+// A certificate's fields, each with a default. A zero `sig_alg` means the
+// issuer key's default; an empty `serial` (a magnitude) a random 16-byte
+// one. `subject` is Name DER (template fills it from text).
+// `basic_constraints` writes the extension (always for a CA); `path_len` -1
+// means none. `key_usage` and `ext_key_usage` (KU_* and EKU_* masks) are
+// left out at 0. SAN and the name constraints' subtrees (filled by the
+// add_* builders), the policies (dotted OIDs, up to 16) and the CRL URLs
+// (up to 4) are left out when empty. `extra` holds more Extension
+// elements, DER, to append as they are.
 struct Template {
-    serial: u8[..20], not_before: i64, not_after: i64,
-    subject: u8[..2048],
-    sig_alg: i64, sig_hash: i64,
-    basic_constraints: bool, is_ca: bool, path_len: i64,
-    key_usage: u32, ext_key_usage: u32,
-    san: u8[..4096],
-    permitted: u8[..4096], excluded: u8[..4096],
-    policies: u8[..1024], crl_urls: u8[..1024],
-    extra: u8[>..],
+    serial:            u8[..20]        = [],
+    not_before:        i64             = 0,
+    not_after:         i64             = 0,
+    subject:           u8[..2048]      = [],
+    sig_alg:           i64             = 0,
+    sig_hash:          i64             = 0,
+    basic_constraints: bool            = false,
+    is_ca:             bool            = false,
+    path_len:          i64             = -1,
+    key_usage:         u32             = 0,
+    ext_key_usage:     u32             = 0,
+    san:               u8[..4096]      = [],
+    permitted:         u8[..4096]      = [],
+    excluded:          u8[..4096]      = [],
+    policies:          u8[..128][..16] = [],
+    crl_urls:          u8[..512][..4]  = [],
+    extra:             u8[>..]         = [],
 }
 
 fn template(subject_text: const u8[:], not_before: i64, not_after: i64) -> Template, bool {
-    var t = Template {
-        serial: [], not_before: not_before, not_after: not_after, subject: [], sig_alg: 0, sig_hash: 0,
-        basic_constraints: false, is_ca: false, path_len: -1, key_usage: 0, ext_key_usage: 0,
-        san: [], permitted: [], excluded: [], policies: [], crl_urls: [], extra: [],
-    };
+    var t = Template { not_before: not_before, not_after: not_after, .. };
     let n, ok = name_der(subject_text);
     if ok { t.subject.append(n); }
     return t, ok;
@@ -292,8 +299,7 @@ fn x509_detail::put_extensions(out: u8[>..]&, t: const x509::Template&, spki: co
     }
     if t.policies.len > 0 {
         var body: u8[>..] = [];
-        for oid in split(t.policies, ' ') {
-            if oid.len == 0 { continue; }
+        for oid in t.policies {
             let enc, oke = asn1::oid_encode(oid);
             if !oke { return false; }
             var pi: u8[>..] = [];
@@ -306,8 +312,9 @@ fn x509_detail::put_extensions(out: u8[>..]&, t: const x509::Template&, spki: co
     }
     if t.crl_urls.len > 0 {
         var body: u8[>..] = [];
-        for url in split(t.crl_urls, ' ') {
-            if url.len == 0 { continue; }
+        for url in t.crl_urls {
+            if url.len == 0 { return false; }
+            for c in url { if c >= 0x80 { return false; } }        // an IA5String
             var gn: u8[>..] = [];
             asn1::put(gn, asn1::ctx(6, false), url);
             var full: u8[>..] = [];
@@ -604,7 +611,7 @@ fn csr_dns_names(r: const Csr&) -> u8[][>..] {
 
 // One revoked certificate: its serial (big-endian magnitude), when, and
 // why (a REASON_* value, or -1 for none given).
-struct Revoked { serial: u8[..20], time: i64, reason: i64 }
+struct Revoked { serial: u8[..20] = [], time: i64 = 0, reason: i64 = -1 }
 
 // A v2 CRL from `issuer` and its key, with an authority key identifier
 // and a CRL number. OK, or ERR_KEY_USAGE (the issuer may not sign CRLs),

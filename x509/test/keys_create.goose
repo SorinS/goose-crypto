@@ -241,8 +241,8 @@ fn main() {
     it.key_usage = x509::KU_KEY_CERT_SIGN | x509::KU_CRL_SIGN;
     x509::add_dns(it.permitted, "example.com");
     x509::add_dns(it.excluded, "bad.example.com");
-    it.policies.append("1.3.6.1.4.1.55555.1");
-    it.crl_urls.append("http://crl.example.com/issuing.crl");
+    it.policies.push("1.3.6.1.4.1.55555.1");
+    it.crl_urls.push("http://crl.example.com/issuing.crl");
     let issuer_c2, issuer_c2_e = x509::parse(root);
     let inter, ei = x509::create_certificate(it, x509::marshal_public_key(int_key), issuer_c2, root_key);
     check("intermediate", ei == x509::OK);
@@ -266,7 +266,7 @@ fn main() {
         x509::add_dns(lt.san, "api.example.com");
         let ip: u8[4] = [192, 0, 2, 9];
         x509::add_ip(lt.san, ip);
-        lt.policies.append("1.3.6.1.4.1.55555.1");
+        lt.policies.push("1.3.6.1.4.1.55555.1");
         if i == 2 { lt.sig_alg = x509::SIG_RSA_PSS; lt.sig_hash = 512; }
         if i == 1 { lt.sig_alg = x509::SIG_RSA_PKCS1; lt.sig_hash = 384; }
         let issuer_c3, issuer_c3_e = x509::parse(inter);
@@ -282,7 +282,7 @@ fn main() {
         check("leaf chain", x509::verify_chain(leaf, inter, root, NOW, "api.example.com") == x509::OK);
         var opts = x509::options();
         opts.require_explicit_policy = true;
-        opts.policies.append("1.3.6.1.4.1.55555.1");
+        opts.policies.push("1.3.6.1.4.1.55555.1");
         check("leaf policy", x509::verify_chain_with(leaf, inter, root, "", NOW, "", opts) == x509::OK);
         leaves.push(copy(leaf));
     }
@@ -459,7 +459,7 @@ fn main() {
     // without CRL distribution points cannot match.
     var pt, okpt = x509::template("CN=part.example.com", NOW - 10, NOW + YEAR);
     x509::add_dns(pt.san, "part.example.com");
-    pt.crl_urls.append("http://crl.example.com/b.crl");
+    pt.crl_urls.push("http://crl.example.com/b.crl");
     let pk = x509::generate_key(x509::KEY_EC_P256);
     let issuer_c15, issuer_c15_e = x509::parse(inter);
     let pleaf, epl = x509::create_certificate(pt, x509::marshal_public_key(pk), issuer_c15, int_key);
@@ -521,6 +521,25 @@ fn main() {
           bad_crl.len == 0);
     var xs: u8[>..] = [];
     check("put_ext refuses an OID that is not one", !x509::put_ext(xs, "2.5.29.x", false, "\x05\x00") && xs.len == 0);
+    var bu, okbu = x509::template("CN=bad URL", NOW, NOW + 86400);
+    bu.crl_urls.push("http://crl.example.com/\xc3\xa9.crl");
+    let bud, ebu = x509::create_certificate(bu, x509::marshal_public_key(fk), fk);
+    var bp, okbp = x509::template("CN=bad policy", NOW, NOW + 86400);
+    bp.policies.push("not.an.oid");
+    let bpd, ebp = x509::create_certificate(bp, x509::marshal_public_key(fk), fk);
+    check("a CRL URL that is not ASCII, a policy that is not an OID", ebu == x509::ERR_MALFORMED &&
+          ebp == x509::ERR_MALFORMED);
+    var two, oktwo = x509::template("CN=two of each", NOW, NOW + 86400);
+    two.policies.push("1.3.6.1.4.1.55555.1");
+    two.policies.push("1.3.6.1.4.1.55555.2");
+    two.crl_urls.push("http://a.example.com/a.crl");
+    two.crl_urls.push("http://b.example.com/b.crl");
+    let twod, etwo = x509::create_certificate(two, x509::marshal_public_key(fk), fk);
+    let twoc, etwop = x509::parse(twod);
+    var urls: u8[>..] = [];
+    for u in x509::crl_urls(twoc) { urls.append(u); urls.push(' '); }
+    check("two policies and two CRL URLs", etwo == x509::OK && etwop == x509::OK &&
+          urls == "http://a.example.com/a.crl http://b.example.com/b.crl ");
     print("keys and creation: ", checks, " checks, ", failures, " failed");
     assert(failures == 0);
 }

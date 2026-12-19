@@ -398,14 +398,19 @@ fn ocsp_check_response(r: const OcspResponse&, c: const Cert&, issuer: const Cer
 // the revocation time and reason (-1: none), the CertID hash, and the
 // signature algorithm and hash (0: the key's default).
 struct OcspTemplate {
-    status: i64, serial: u8[..64],
-    this_update: i64, next_update: i64, revoked_at: i64, reason: i64,
-    hash: i64, sig_alg: i64, sig_hash: i64,
+    status:      i64      = OCSP_STATUS_GOOD,
+    serial:      u8[..64] = [],
+    this_update: i64      = 0,
+    next_update: i64      = -1,
+    revoked_at:  i64      = -1,
+    reason:      i64      = -1,
+    hash:        i64      = 160,
+    sig_alg:     i64      = 0,
+    sig_hash:    i64      = 0,
 }
 
 fn ocsp_template(status: i64, serial: const u8[:], this_update: i64) -> OcspTemplate {
-    var t = OcspTemplate { status: status, serial: [], this_update: this_update, next_update: -1, revoked_at: -1,
-                           reason: -1, hash: 160, sig_alg: 0, sig_hash: 0 };
+    var t = OcspTemplate { status: status, this_update: this_update, .. };
     t.serial.append(serial);
     return t;
 }

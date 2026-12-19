@@ -185,7 +185,8 @@ first, so two roots of one name both work.
 - **Certificate policies** (§6.1). The policy tree is built from
   certificatePolicies, policyMappings, policyConstraints and
   inhibitAnyPolicy, and capped at 1,000 nodes. It is then intersected with
-  `opts.policies`: dotted OIDs separated by spaces, empty for anyPolicy.
+  `opts.policies`, a list of dotted OIDs (`opts.policies.push(oid)`; empty
+  for anyPolicy).
   `opts.require_explicit_policy`, `inhibit_policy_mapping` and
   `inhibit_any_policy` are the initial inputs. A CA's
   requireExplicitPolicy applies whatever the options say.
@@ -212,7 +213,8 @@ first, so two roots of one name both work.
 ## Pools and the system's roots
 
 `CertPool` corresponds to Go's `x509.CertPool`. It holds each
-certificate once (up to 4,096), indexed by subject and key identifier.
+certificate once, indexed by subject and key identifier; its fields are
+not API (the functions below read it).
 
 | Go | Here |
 |---|---|
@@ -359,16 +361,21 @@ x509::add_dns(t.san, "www.example.com");
 let der, err = x509::create_certificate(t, x509::marshal_public_key(key), ca, ca_key);   // ca: the issuer's Cert
 ```
 
-- **Fields.** A `Template` holds:
+- **Fields.** A `Template` holds, each with a default (so `Template { .. }`
+  is an empty one; `template` also fills the subject and validity):
   - serial (its magnitude; random when empty), validity, and the subject as Name DER;
   - basic constraints with path length, and key usage and extended key
     usage masks;
-  - SAN, permitted and excluded subtrees, policies, CRL URLs;
+  - SAN, permitted and excluded subtrees, the policies (up to 16 dotted
+    OIDs, `t.policies.push(oid)`) and CRL URLs (up to 4, `t.crl_urls.push(url)`);
+    a policy that is not an OID or a URL that is not ASCII fails with
+    `ERR_MALFORMED`;
   - the signature algorithm (the issuer key's default if left 0), and
     raw `extra` extensions.
 - **Names.** `name_der` builds a Name from RFC 4514 text, and the
   `add_dns` / `add_email` / `add_uri` / `add_ip` / `add_dirname` builders
-  fill SANs and subtrees.
+  fill SANs and subtrees: a Template's fields, or any byte array of the
+  caller's, bounded or growable.
 - **Extensions written.** Every certificate gets a subject key identifier
   (SHA-1 of the key, as Go and openssl compute it), and an authority key
   identifier from the issuer.

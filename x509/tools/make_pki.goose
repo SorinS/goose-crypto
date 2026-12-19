@@ -80,8 +80,8 @@ fn main() {
     it.key_usage = x509::KU_KEY_CERT_SIGN | x509::KU_CRL_SIGN;
     x509::add_dns(it.permitted, "example.com");
     x509::add_dns(it.excluded, "bad.example.com");
-    it.policies.append("1.3.6.1.4.1.55555.1");
-    it.crl_urls.append("http://crl.example.com/issuing.crl");
+    it.policies.push("1.3.6.1.4.1.55555.1");
+    it.crl_urls.push("http://crl.example.com/issuing.crl");
     let issuer_c3, issuer_c3_e = x509::parse(root);
     let inter, ei = x509::create_certificate(it, x509::marshal_public_key(int_key), issuer_c3, root_key);
     assert(ei == x509::OK);
@@ -97,7 +97,7 @@ fn main() {
         lt.ext_key_usage = x509::EKU_SERVER_AUTH;
         x509::add_dns(lt.san, "www.example.com");
         x509::add_dns(lt.san, "api.example.com");
-        lt.policies.append("1.3.6.1.4.1.55555.1");
+        lt.policies.push("1.3.6.1.4.1.55555.1");
         if i == 1 { lt.sig_alg = x509::SIG_RSA_PKCS1; lt.sig_hash = 384; }
         if i == 2 { lt.sig_alg = x509::SIG_RSA_PSS; lt.sig_hash = 512; }
         let issuer_c4, issuer_c4_e = x509::parse(inter);
