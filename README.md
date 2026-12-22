@@ -87,21 +87,16 @@ shapes or the order of arguments: a different shape gets a new name.
 
 From 0.9.x, the old names that could stay are deprecated functions, so
 the compiler names the new one at each call, and it catches the renamed
-constants and fields and the reordered arguments. It does not catch a
-result added to a function: Goose takes the first result of a call
-written where one value goes (`let s = f()`, `g(f())`), so look for
-these: asn1's `put_ia5`, `put_oid`, `put_printable`, `put_time` and
-`put_utf8_string`; bignum's `mldsa_sign` and `slhdsa_sign` (and their
-`_deterministic`, `_with` and `slhdsa_hash_` forms) and
-`ed25519_verifying_key` (was `ed25519_public_key`); ssh's
-`client_config`, `generate_key`, `marshal_private_key`,
-`packet_cipher`, `set_password` and `sftp_get_status`; tls's `start`,
-`quic_start`, `client_config`, `quic_client`, `quic_server` and
-`add_alpn`; x509's `cms_attr`, `cms_set_of`, `put_ext`,
-`cms_certs_only`, `cms_content_type`, `cms_unsigned`, `marshal_pkcs1`,
-`marshal_sec1`, `marshal_pkcs8` and `ocsp_error_response`. And a SHA-2
-context ends with its own final (`sha384_final` for `sha384_init`'s):
-`sha512_final` and `sha256_final` abort on another's.
+constants and fields and arguments whose types changed places. What it
+cannot catch compiles unchanged, and [CHANGES.md](CHANGES.md) lists all
+of it under "Upgrading from 0.9.x": results added to functions (Goose
+takes the first result of a call written where one value goes, as in
+`let s = f()`), arguments of the same type that swapped places
+(`ffdh_shared`, and the RSA-PSS functions' hash and salt length), and
+calls whose meaning changed (`ocsp_check_response`'s `now`, ssh's
+connection events on channel -1 and `EV_EXIT_SIGNAL`'s data, some x509
+error codes, `sha256_final` and `sha512_final` on another init's context,
+`hash_len` on an id that names no hash).
 
 ## Layout
 
