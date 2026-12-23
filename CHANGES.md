@@ -1,6 +1,6 @@
 # Changes
 
-## v1.0.0 (unreleased)
+## v1.0.0 (2026-12-23)
 
 1.0 is the API the 1.x releases keep: what each library's README describes
 and its API index lists. `crypto::VERSION` is `"1.0.0"`.
